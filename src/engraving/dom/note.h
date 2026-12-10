@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -34,22 +34,22 @@
 #include "tiejumppointlist.h"
 
 namespace mu::engraving {
-class Factory;
-class Tie;
-class Chord;
-class Text;
-class Score;
-class AccidentalState;
 class Accidental;
+class AccidentalState;
+class Chord;
+class Factory;
+class JianpuOctaveDot;
 class NoteDot;
+class NoteEditData;
+class Score;
 class Spanner;
 class StaffType;
-class NoteEditData;
+class Text;
+class Tie;
+class Transaction;
 enum class AccidentalType : unsigned char;
 enum class NoteType : unsigned char;
 struct NoteParenthesisInfo;
-
-static constexpr int MAX_DOTS = 4;
 
 //--------------------------------------------------------------------------------
 // LINE ATTACHMENT POINT
@@ -83,10 +83,11 @@ class NoteHead final : public Symbol
     DECLARE_CLASSOF(ElementType::NOTEHEAD)
 
 public:
-    NoteHead(Note* parent = 0);
+    NoteHead(DummyParentOr<Note> parent);
     NoteHead(const NoteHead&) = default;
     NoteHead& operator=(const NoteHead&) = delete;
     NoteHead* clone() const override { return new NoteHead(*this); }
+    void setOwnershipParent(DummyParentOr<Note> parent) { EngravingItem::setOwnershipParent(parent); }
 
     NoteHeadGroup headGroup() const;
 };
@@ -104,7 +105,7 @@ static const int INVALID_LINE = -10000;
 //   @P elements         array[EngravingItem]   list of elements attached to notehead
 //   @P fret             int              fret number in tablature
 //   @P ghost            bool             ghost note (guitar: death note)
-//   @P headScheme       enum (NoteHeadScheme.HEAD_AUTO, .HEAD_NORMAL, .HEAD_PITCHNAME, .HEAD_PITCHNAME_GERMAN, .HEAD_SHAPE_NOTE_4, .HEAD_SHAPE_NOTE_7_AIKIN, .HEAD_SHAPE_NOTE_7_FUNK, .HEAD_SHAPE_NOTE_7_WALKER, .HEAD_SOLFEGE, .HEAD_SOLFEGE_FIXED)
+//   @P headScheme       enum (NoteHeadScheme.HEAD_AUTO, .HEAD_NORMAL, .HEAD_PITCHNAME, .HEAD_PITCHNAME_NO_ACCIDENTALS, .HEAD_PITCHNAME_GERMAN, .HEAD_PITCHNAME_GERMAN_NO_ACCIDENTALS, .HEAD_SHAPE_NOTE_4, .HEAD_SHAPE_NOTE_7_AIKIN, .HEAD_SHAPE_NOTE_7_FUNK, .HEAD_SHAPE_NOTE_7_WALKER, .HEAD_SOLFEGE, .HEAD_SOLFEGE_FIXED)
 //   @P headGroup        enum (NoteHeadGroup.HEAD_NORMAL, .HEAD_BREVIS_ALT, .HEAD_CROSS, .HEAD_DIAMOND, .HEAD_DO, .HEAD_FA, .HEAD_LA, .HEAD_MI, .HEAD_RE, .HEAD_SLASH, .HEAD_LARGE_DIAMOND, .HEAD_SOL, .HEAD_TI, .HEAD_XCIRCLE, .HEAD_TRIANGLE)
 //   @P headType         enum (NoteHeadType.HEAD_AUTO, .HEAD_BREVIS, .HEAD_HALF, .HEAD_QUARTER, .HEAD_WHOLE)
 //   @P hidden           bool             hidden, not played note (read only)
@@ -156,8 +157,8 @@ public:
     Note& operator=(const Note&) = delete;
     virtual Note* clone() const override { return new Note(*this, false); }
 
-    Chord* chord() const { return (Chord*)explicitParent(); }
-    void setParent(Chord* ch);
+    Chord* chord() const { return (Chord*)ownershipParent(); }
+    void setOwnershipParent(DummyParentOr<Chord> ch);
 
     void undoUnlink() override;
 
@@ -166,6 +167,8 @@ public:
 
     void scanElements(std::function<void(EngravingItem*)> func) override;
     void setTrack(track_idx_t val) override;
+
+    staff_idx_t vStaffIdx() const override;
 
     int playTicks() const;
     Fraction playTicksFraction() const;
@@ -249,8 +252,6 @@ public:
     void setHarmonicPitchOffset(int val) { m_harmonicPitchOffset = val; }
     DisplayFretOption displayFret() const { return m_displayFret; }
     void setDisplayFret(DisplayFretOption val) { m_displayFret = val; }
-    String fretString() const { return m_fretString; }
-    void setFretString(const String& s) { m_fretString = s; }
     bool negativeFretUsed() const;
     int string() const { return m_string; }
     void setString(int val) { m_string = val; }
@@ -296,7 +297,7 @@ public:
     void setupAfterRead(const Fraction& tick, bool pasteMode);
 
     bool acceptDrop(EditData&) const override;
-    EngravingItem* drop(EditData&) override;
+    EngravingItem* drop(Transaction& tx, EditData&) override;
 
     bool hidden() const { return m_hidden; }
     void setHidden(bool val) { m_hidden = val; }
@@ -375,7 +376,6 @@ public:
     bool mark() const { return m_mark; }
     void setMark(bool v) const { m_mark = v; }
     void setScore(Score* s) override;
-    void setDotRelativeLine(int);
 
     static SymId noteHead(int direction, NoteHeadGroup, NoteHeadType, int tpc, Key key, NoteHeadScheme scheme);
     static SymId noteHead(int direction, NoteHeadGroup, NoteHeadType);
@@ -450,19 +450,28 @@ public:
     TieJumpPointList* tieJumpPoints() { return &m_jumpPoints; }
     const TieJumpPointList* tieJumpPoints() const { return &m_jumpPoints; }
 
+    bool isExactUnison(Note* other);
+
+    const std::vector<JianpuOctaveDot*>& jianpuOctaveDots() const { return m_jianpuOctaveDots; }
+    std::vector<JianpuOctaveDot*>& jianpuOctaveDots() { return m_jianpuOctaveDots; }
+    void setJianpuOctaveDotCount(size_t count);
+
     struct LayoutData : public EngravingItem::LayoutData {
         ld_field<bool> useTablature = { "[Note] useTablature", false };
         ld_field<SymId> cachedNoteheadSym = { "[Note] cachedNoteheadSym", SymId::noSym };    // use in draw to avoid recomputing at every update
         ld_field<SymId> cachedSymNull = { "[Note] cachedSymNull", SymId::noSym };            // additional symbol for some transparent notehead
         ld_field<bool> mirror = { "[Note] mirror", false };                                  // True if note is mirrored at stem.
         ld_field<bool> hasGeneratedParens = { "[Note] hasGeneratedParens", false };          // Should generated parens be created
+        ld_field<String> fretString = { "[Note] fretString", String() };                     // TAB fret text
+        ld_field<String> jianpuDigit = { "[Note] jianpuDigit", String() };
+        ld_field<String> jianpuAccidental = { "[Note] jianpuAccidental", String() };
     };
     DECLARE_LAYOUTDATA_METHODS(Note)
 
 private:
 
     friend class Factory;
-    Note(Chord* ch = 0);
+    Note(DummyParentOr<Chord> ch);
     Note(const Note&, bool link = false);
 
     void startDrag(EditData&) override;
@@ -553,7 +562,7 @@ private:
     std::vector<Spanner*> m_spannerFor;
     std::vector<Spanner*> m_spannerBack;
 
-    String m_fretString;
+    std::vector<JianpuOctaveDot*> m_jianpuOctaveDots;
 
     std::vector<LineAttachPoint> m_lineAttachPoints;
     TieJumpPointList m_jumpPoints { this };

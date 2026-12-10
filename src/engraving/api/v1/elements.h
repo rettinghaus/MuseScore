@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,8 +29,10 @@
 #include "engraving/dom/arpeggio.h"
 #include "engraving/dom/barline.h"
 #include "engraving/dom/beam.h"
-#include "engraving/dom/bracketItem.h"
+#include "engraving/dom/bracketitem.h"
 #include "engraving/dom/chord.h"
+#include "engraving/dom/fret.h"
+#include "engraving/dom/harmony.h"
 #include "engraving/dom/hook.h"
 #include "engraving/dom/lyrics.h"
 #include "engraving/dom/measure.h"
@@ -52,8 +54,6 @@
 #include "engraving/dom/tie.h"
 #include "engraving/dom/accidental.h"
 
-#include "engraving/editing/undo.h"
-
 #include "playevent.h"
 
 // api
@@ -63,6 +63,8 @@ Q_MOC_INCLUDE("engraving/api/v1/part.h")
 
 namespace mu::engraving::apiv1 {
 class Fraction;
+class FretDiagram;
+class Harmony;
 class IntervalWrapper;
 class EngravingItem;
 class Lyrics;
@@ -74,12 +76,6 @@ class Tie;
 class Tuplet;
 class Measure;
 class Beam;
-
-//---------------------------------------------------------
-//   wrap
-//---------------------------------------------------------
-
-extern EngravingItem* wrap(mu::engraving::EngravingItem* se, Ownership own = Ownership::SCORE);
 
 #define API_PROPERTY(name, pid) \
     Q_PROPERTY(QVariant name READ get_##name WRITE set_##name RESET reset_##name) \
@@ -263,6 +259,8 @@ class EngravingItem : public apiv1::ScoreElement
 
     /** APIDOC
      * Subtype of this element.
+     * For fermatas, this is a FermataType value as of MuseScore 5.0;
+     * prior to 5.0 it was a SymId value (always the "Above" variant).
      * @readonly
      * @q_property {Number}
      * @since 4.6
@@ -732,8 +730,10 @@ class EngravingItem : public apiv1::ScoreElement
     /// For time signatures:  The time signature type,
     /// one of PluginAPI::PluginAPI::TimeSigType values.
     API_PROPERTY_T(int, timesigType,      TIMESIG_TYPE)
+    /// For multimeasure rests: The vertical position of the number,
+    /// i.e. the style position plus mmRestNumberOffset.
     ///\since MuseScore 4.6
-    API_PROPERTY(mmRestNumberPos,         MMREST_NUMBER_POS)
+    Q_PROPERTY(QVariant mmRestNumberPos READ mmRestNumberPos WRITE setMmRestNumberPos RESET resetMmRestNumberPos)
     /// For multimeasure rests: The offset of the number.
     ///\since MuseScore 4.6
     API_PROPERTY(mmRestNumberOffset,      MMREST_NUMBER_OFFSET)
@@ -741,9 +741,13 @@ class EngravingItem : public apiv1::ScoreElement
     ///\since MuseScore 4.6
     API_PROPERTY_T(bool, mmRestNumberVisible, MMREST_NUMBER_VISIBLE)
 
-    /// For measure repeats: The position of the number.
+    /// For measure repeats: The vertical position of the number,
+    /// i.e. the style position plus measureRepeatNumberOffset.
     ///\since MuseScore 4.6
-    API_PROPERTY(measureRepeatNumberPos,  MEASURE_REPEAT_NUMBER_POS)
+    Q_PROPERTY(QVariant measureRepeatNumberPos READ measureRepeatNumberPos WRITE setMeasureRepeatNumberPos RESET resetMeasureRepeatNumberPos)
+    /// For measure repeats: The offset of the number.
+    ///\since MuseScore 5.0
+    API_PROPERTY(measureRepeatNumberOffset, MEASURE_REPEAT_NUMBER_OFFSET)
 
     /// For lyrics and lyrics lines: The verse they are assigned to.
     API_PROPERTY_T(int, verse,            VERSE)
@@ -822,6 +826,10 @@ class EngravingItem : public apiv1::ScoreElement
     /// one of PluginAPI::PluginAPI::SymId values.
     /// Valid for symbols, articulation, fermatas and breaths.
     API_PROPERTY(symbol,                  SYMBOL)
+    /// For fermatas: The fermata type,
+    /// one of PluginAPI::PluginAPI::FermataType values.
+    /// \since MuseScore 5.0
+    API_PROPERTY_T(int, fermataType,      FERMATA_TYPE)
     /// For jumps: Whether to play repeats.
     API_PROPERTY_T(bool, playRepeats,     PLAY_REPEATS)
     /// For horizontal frames: Whether to generate brackets,
@@ -991,6 +999,21 @@ class EngravingItem : public apiv1::ScoreElement
     /// For text-line-based elements, the offset face of the ending text.
     API_PROPERTY_T(QPointF, endTextOffset, END_TEXT_OFFSET)
 
+    /** APIDOC
+     * For box lines and their segments: the box height, in spatium units.
+     * @q_property {Number}
+     * @since 5.0
+     */
+    API_PROPERTY(boxLineHeight,           BOXLINE_HEIGHT)
+
+    /** APIDOC
+     * For box lines and their segments: whether the box is centred on the staff
+     * instead of being placed above or below it.
+     * @q_property {Boolean}
+     * @since 5.0
+     */
+    API_PROPERTY_T(bool, boxLineCenterOnStaff, BOXLINE_CENTER_ON_STAFF)
+
     /// For note-anchored-lines: Controls their placement relative to notes.
     /// One of PluginAPI::PluginAPI::NoteLineEndPlacement values.
     ///\since MuseScore 4.6
@@ -1062,7 +1085,7 @@ class EngravingItem : public apiv1::ScoreElement
     API_PROPERTY_T(int, clefToBarlinePos, CLEF_TO_BARLINE_POS)
     /// Whether this clef is a header clef.
     ///\since MuseScore 4.6
-    API_PROPERTY_T(bool, isHeader,        IS_HEADER)
+    Q_PROPERTY(bool isHeader READ isHeader)
     /// For key signatures: The key in concert pitch.
     ///\since MuseScore 4.6
     API_PROPERTY_T(int, concertKey,       KEY_CONCERT)
@@ -1162,10 +1185,6 @@ class EngravingItem : public apiv1::ScoreElement
     /// For section breaks: Whether to add an indentation before the next measure
     ///\since MuseScore 4.6
     API_PROPERTY_T(bool, firstSystemIndentation, FIRST_SYSTEM_INDENTATION)
-
-    /// For chord lines: Their line path.
-    ///\since MuseScore 4.6
-    API_PROPERTY(path,                    PATH)
 
     /// For parts: Whether this part prefers sharps or flats,
     /// one of PluginAPI::PluginAPI::PreferSharpFlat values.
@@ -1285,6 +1304,13 @@ class EngravingItem : public apiv1::ScoreElement
     void setOffsetX(qreal offX);
     void setOffsetY(qreal offY);
 
+    QVariant mmRestNumberPos() const;
+    void setMmRestNumberPos(const QVariant& pos);
+    void resetMmRestNumberPos();
+    QVariant measureRepeatNumberPos() const;
+    void setMeasureRepeatNumberPos(const QVariant& pos);
+    void resetMeasureRepeatNumberPos();
+
     qreal posX() const { return element()->pos().x() / element()->spatium(); }
     qreal posY() const { return element()->pos().y() / element()->spatium(); }
 
@@ -1292,7 +1318,9 @@ class EngravingItem : public apiv1::ScoreElement
     QPointF pagePos() const { return PointF(element()->pagePos() / element()->spatium()).toQPointF(); }
     QPointF canvasPos() const { return PointF(element()->canvasPos() / element()->spatium()).toQPointF(); }
 
-    apiv1::EngravingItem* parent() const { return wrap(element()->parentItem()); }
+    //! \note Plugins have always seen the visual parent here (a measure reports
+    //!       its system, a spanner segment its system), so keep layoutParent().
+    apiv1::EngravingItem* parent() const { return wrap(element()->layoutParent()); }
     Staff* staff() { return wrap<Staff>(element()->staff()); }
 
     QRectF bbox() const;
@@ -1304,6 +1332,7 @@ class EngravingItem : public apiv1::ScoreElement
     int vStaffIdx() const { return int(element()->vStaffIdx()); }
 
     bool up() const;
+    bool isHeader() const;
 
     /// \brief Current tick for this element
     /// \returns Tick of this element, i.e. fraction of ticks from the beginning
@@ -1319,8 +1348,8 @@ class EngravingItem : public apiv1::ScoreElement
 
 public:
     /// \cond MS_INTERNAL
-    EngravingItem(mu::engraving::EngravingItem* e = nullptr, Ownership own = Ownership::PLUGIN)
-        : apiv1::ScoreElement(e, own) {}
+    EngravingItem(mu::engraving::EngravingItem* e = nullptr, bool addedToScore = false)
+        : apiv1::ScoreElement(e, addedToScore) {}
 
     /// \brief muse::Returns the underlying mu::engraving::EngravingItem
     /// \{
@@ -1337,7 +1366,7 @@ public:
     /// \endcond
 
     /// Create a copy of the element
-    Q_INVOKABLE apiv1::EngravingItem* clone() const { return wrap(element()->clone(), Ownership::PLUGIN); }
+    Q_INVOKABLE apiv1::EngravingItem* clone() const { return wrap(element()->clone(), false); }
 
     Q_INVOKABLE QString subtypeName() const { return element()->translatedSubtypeUserName().toQString(); }
     /// Deprecated: same as ScoreElement::name. Left for compatibility purposes.
@@ -1445,8 +1474,8 @@ class Note : public EngravingItem
 
 public:
     /// \cond MS_INTERNAL
-    Note(mu::engraving::Note* c = nullptr, Ownership own = Ownership::PLUGIN)
-        : EngravingItem(c, own) {}
+    Note(mu::engraving::Note* c = nullptr, bool addedToScore = false)
+        : EngravingItem(c, addedToScore) {}
 
     mu::engraving::Note* note() { return toNote(e); }
     const mu::engraving::Note* note() const { return toNote(e); }
@@ -1536,8 +1565,8 @@ class DurationElement : public EngravingItem
 
 public:
     /// \cond MS_INTERNAL
-    DurationElement(mu::engraving::DurationElement* de = nullptr, Ownership own = Ownership::PLUGIN)
-        : EngravingItem(de, own) {}
+    DurationElement(mu::engraving::DurationElement* de = nullptr, bool addedToScore = false)
+        : EngravingItem(de, addedToScore) {}
 
     mu::engraving::DurationElement* durationElement() { return toDurationElement(e); }
     const mu::engraving::DurationElement* durationElement() const { return toDurationElement(e); }
@@ -1548,9 +1577,9 @@ public:
     Fraction* actualDuration() const;
 
     Tuplet* parentTuplet();
-    Tuplet* topTuplet() { return wrap<Tuplet>(durationElement()->topTuplet(), Ownership::SCORE); }
+    Tuplet* topTuplet() { return wrap<Tuplet>(durationElement()->topTuplet()); }
 
-    Measure* parentMeasure() { return wrap<Measure>(durationElement()->measure(), Ownership::SCORE); }
+    Measure* parentMeasure() { return wrap<Measure>(durationElement()->measure()); }
     /// \endcond
 };
 
@@ -1598,8 +1627,8 @@ class Tuplet : public DurationElement
 
 public:
     /// \cond MS_INTERNAL
-    Tuplet(mu::engraving::Tuplet* t = nullptr, Ownership own = Ownership::PLUGIN)
-        : DurationElement(t, own) {}
+    Tuplet(mu::engraving::Tuplet* t = nullptr, bool addedToScore = false)
+        : DurationElement(t, addedToScore) {}
 
     mu::engraving::Tuplet* tuplet() { return toTuplet(e); }
     const mu::engraving::Tuplet* tuplet() const { return toTuplet(e); }
@@ -1646,8 +1675,8 @@ class ChordRest : public DurationElement
 
 public:
     /// \cond MS_INTERNAL
-    ChordRest(mu::engraving::ChordRest* c = nullptr, Ownership own = Ownership::PLUGIN)
-        : DurationElement(c, own) {}
+    ChordRest(mu::engraving::ChordRest* c = nullptr, bool addedToScore = false)
+        : DurationElement(c, addedToScore) {}
 
     mu::engraving::ChordRest* chordRest() { return toChordRest(e); }
     const mu::engraving::ChordRest* chordRest() const { return toChordRest(e); }
@@ -1733,8 +1762,8 @@ class Chord : public ChordRest
 
 public:
     /// \cond MS_INTERNAL
-    Chord(mu::engraving::Chord* c = nullptr, Ownership own = Ownership::PLUGIN)
-        : ChordRest(c, own) {}
+    Chord(mu::engraving::Chord* c = nullptr, bool addedToScore = false)
+        : ChordRest(c, addedToScore) {}
 
     mu::engraving::Chord* chord() { return toChord(e); }
     const mu::engraving::Chord* chord() const { return toChord(e); }
@@ -1800,8 +1829,8 @@ class Beam : public EngravingItem
 
 public:
     /// \cond MS_INTERNAL
-    Beam(mu::engraving::Beam* b = nullptr, Ownership own = Ownership::PLUGIN)
-        : EngravingItem(b, own) {}
+    Beam(mu::engraving::Beam* b = nullptr, bool addedToScore = false)
+        : EngravingItem(b, addedToScore) {}
 
     mu::engraving::Beam* beam() { return toBeam(e); }
     const mu::engraving::Beam* beam() const { return toBeam(e); }
@@ -1867,8 +1896,8 @@ class Segment : public EngravingItem
 
 public:
     /// \cond MS_INTERNAL
-    Segment(mu::engraving::Segment* s = nullptr, Ownership own = Ownership::SCORE)
-        : EngravingItem(s, own) {}
+    Segment(mu::engraving::Segment* s = nullptr, bool addedToScore = true)
+        : EngravingItem(s, addedToScore) {}
 
     mu::engraving::Segment* segment() { return toSegment(e); }
     const mu::engraving::Segment* segment() const { return toSegment(e); }
@@ -1955,8 +1984,8 @@ class MeasureBase : public EngravingItem
 
 public:
     /// \cond MS_INTERNAL
-    MeasureBase(mu::engraving::MeasureBase* mb = nullptr, Ownership own = Ownership::SCORE)
-        : EngravingItem(mb, own) {}
+    MeasureBase(mu::engraving::MeasureBase* mb = nullptr, bool addedToScore = true)
+        : EngravingItem(mb, addedToScore) {}
 
     mu::engraving::MeasureBase* measureBase() { return toMeasureBase(e); }
     const mu::engraving::MeasureBase* measureBase() const { return toMeasureBase(e); }
@@ -1964,15 +1993,15 @@ public:
     Fraction* tick() const;
     Fraction* ticks() const;
 
-    Measure* prevMeasure() { return wrap<Measure>(measureBase()->prevMeasure(), Ownership::SCORE); }
-    Measure* nextMeasure() { return wrap<Measure>(measureBase()->nextMeasure(), Ownership::SCORE); }
-    Measure* prevMeasureMM() { return wrap<Measure>(measureBase()->prevMeasureMM(), Ownership::SCORE); }
-    Measure* nextMeasureMM() { return wrap<Measure>(measureBase()->nextMeasureMM(), Ownership::SCORE); }
+    Measure* prevMeasure() { return wrap<Measure>(measureBase()->prevMeasure()); }
+    Measure* nextMeasure() { return wrap<Measure>(measureBase()->nextMeasure()); }
+    Measure* prevMeasureMM() { return wrap<Measure>(measureBase()->prevMeasureMM()); }
+    Measure* nextMeasureMM() { return wrap<Measure>(measureBase()->nextMeasureMM()); }
 
-    MeasureBase* prev() { return wrap<MeasureBase>(measureBase()->prev(), Ownership::SCORE); }
-    MeasureBase* next() { return wrap<MeasureBase>(measureBase()->next(), Ownership::SCORE); }
-    MeasureBase* prevMM() { return wrap<MeasureBase>(measureBase()->prevMM(), Ownership::SCORE); }
-    MeasureBase* nextMM() { return wrap<MeasureBase>(measureBase()->nextMM(), Ownership::SCORE); }
+    MeasureBase* prev() { return wrap<MeasureBase>(measureBase()->prev()); }
+    MeasureBase* next() { return wrap<MeasureBase>(measureBase()->next()); }
+    MeasureBase* prevMM() { return wrap<MeasureBase>(measureBase()->prevMM()); }
+    MeasureBase* nextMM() { return wrap<MeasureBase>(measureBase()->nextMM()); }
 
     QQmlListProperty<EngravingItem> elements() { return wrapContainerProperty<EngravingItem>(this, measureBase()->el()); }
 
@@ -2092,8 +2121,8 @@ class Measure : public MeasureBase
 
 public:
     /// \cond MS_INTERNAL
-    Measure(mu::engraving::Measure* m = nullptr, Ownership own = Ownership::SCORE)
-        : MeasureBase(m, own) {}
+    Measure(mu::engraving::Measure* m = nullptr, bool addedToScore = true)
+        : MeasureBase(m, addedToScore) {}
 
     mu::engraving::Measure* measure() { return toMeasure(e); }
     const mu::engraving::Measure* measure() const { return toMeasure(e); }
@@ -2102,11 +2131,11 @@ public:
 
     bool showsMeasureNumberInAutoMode() { return measure()->showMeasureNumberInAutoMode(); }
 
-    Segment* firstSegment() { return wrap<Segment>(measure()->firstEnabled(), Ownership::SCORE); }
-    Segment* lastSegment() { return wrap<Segment>(measure()->last(), Ownership::SCORE); }
+    Segment* firstSegment() { return wrap<Segment>(measure()->firstEnabled()); }
+    Segment* lastSegment() { return wrap<Segment>(measure()->last()); }
 
     bool isMMRest() const { return measure()->isMMRest(); }
-    Measure* mmRest() const { return wrap<Measure>(measure()->mmRest(), Ownership::SCORE); }
+    Measure* mmRest() const { return wrap<Measure>(measure()->mmRest()); }
 
     QQmlListProperty<Segment> segments() { return wrapContainerProperty<Segment>(this, measure()->segments()); }
     /// \endcond
@@ -2174,23 +2203,23 @@ class System : public EngravingItem
 
 public:
     /// \cond MS_INTERNAL
-    System(mu::engraving::System* sys = nullptr, Ownership own = Ownership::SCORE)
-        : EngravingItem(sys, own) {}
+    System(mu::engraving::System* sys = nullptr, bool addedToScore = true)
+        : EngravingItem(sys, addedToScore) {}
 
     mu::engraving::System* system() { return toSystem(e); }
     const mu::engraving::System* system() const { return toSystem(e); }
 
     QQmlListProperty<MeasureBase> measures() { return wrapContainerProperty<MeasureBase>(this, system()->measures()); }
 
-    Measure* firstMeasure() { return wrap<Measure>(system()->firstMeasure(), Ownership::SCORE); }
-    Measure* lastMeasure() { return wrap<Measure>(system()->lastMeasure(), Ownership::SCORE); }
-    MeasureBase* first() { return wrap<MeasureBase>(system()->first(), Ownership::SCORE); }
-    MeasureBase* last() { return wrap<MeasureBase>(system()->last(), Ownership::SCORE); }
+    Measure* firstMeasure() { return wrap<Measure>(system()->firstMeasure()); }
+    Measure* lastMeasure() { return wrap<Measure>(system()->lastMeasure()); }
+    MeasureBase* first() { return wrap<MeasureBase>(system()->first()); }
+    MeasureBase* last() { return wrap<MeasureBase>(system()->last()); }
     bool isLocked() { return system()->isLocked(); }
     void setIsLocked(bool locked);
     bool pageBreak() { return system()->pageBreak(); }
-    EngravingItem* systemDividerLeft() { return wrap<EngravingItem>(system()->systemDividerLeft(), Ownership::SCORE); }
-    EngravingItem* systemDividerRight() { return wrap<EngravingItem>(system()->systemDividerRight(), Ownership::SCORE); }
+    EngravingItem* systemDividerLeft() { return wrap<EngravingItem>(system()->systemDividerLeft()); }
+    EngravingItem* systemDividerRight() { return wrap<EngravingItem>(system()->systemDividerRight()); }
     /// \endcond
 
     /// Bounding box for a given staff.
@@ -2241,8 +2270,8 @@ class Page : public EngravingItem
 
 public:
     /// \cond MS_INTERNAL
-    Page(mu::engraving::Page* p = nullptr, Ownership own = Ownership::SCORE)
-        : EngravingItem(p, own) {}
+    Page(mu::engraving::Page* p = nullptr, bool addedToScore = true)
+        : EngravingItem(p, addedToScore) {}
 
     mu::engraving::Page* page() { return toPage(e); }
     const mu::engraving::Page* page() const { return toPage(e); }
@@ -2267,6 +2296,9 @@ class Ornament : public EngravingItem
     Q_PROPERTY(bool hasIntervalBelow READ hasIntervalBelow)
     /// Whether this ornament displays a cue note.
     Q_PROPERTY(bool showCueNote READ showCueNote)
+    /// The chord containing this ornament's displayed cue note, if one exists.
+    /// \since MuseScore 5.0
+    Q_PROPERTY(apiv1::Chord * cueNoteChord READ cueNoteChord)
     /// The accidental for the interval above the attached note.
     Q_PROPERTY(apiv1::EngravingItem * accidentalAbove READ accidentalAbove)
     /// The accidental for the interval below the attached note.
@@ -2274,8 +2306,8 @@ class Ornament : public EngravingItem
 
 public:
     /// \cond MS_INTERNAL
-    Ornament(mu::engraving::Ornament* o = nullptr, Ownership own = Ownership::SCORE)
-        : EngravingItem(o, own) {}
+    Ornament(mu::engraving::Ornament* o = nullptr, bool addedToScore = true)
+        : EngravingItem(o, addedToScore) {}
 
     mu::engraving::Ornament* ornament() { return toOrnament(e); }
     const mu::engraving::Ornament* ornament() const { return toOrnament(e); }
@@ -2283,6 +2315,7 @@ public:
     bool hasIntervalAbove() const { return ornament()->hasIntervalAbove(); }
     bool hasIntervalBelow() const { return ornament()->hasIntervalBelow(); }
     bool showCueNote() { return ornament()->showCueNote(); }
+    Chord* cueNoteChord() const { return wrap<Chord>(ornament()->cueNoteChord()); }
     EngravingItem* accidentalAbove() const { return wrap<EngravingItem>(ornament()->accidentalAbove()); }
     EngravingItem* accidentalBelow() const { return wrap<EngravingItem>(ornament()->accidentalBelow()); }
     /// \endcond
@@ -2369,14 +2402,10 @@ class Staff : public ScoreElement
     /// \since MuseScore 4.6
     Q_PROPERTY(apiv1::Staff * primaryStaff READ primaryStaff)
 
-    /// List of bracket items for this staff.
-    /// \since MuseScore 4.6
-    Q_PROPERTY(QQmlListProperty<apiv1::EngravingItem> brackets READ brackets)
-
 public:
     /// \cond MS_INTERNAL
-    Staff(mu::engraving::Staff* staff, Ownership own = Ownership::PLUGIN)
-        : apiv1::ScoreElement(staff, own) {}
+    Staff(mu::engraving::Staff* staff, bool addedToScore = false)
+        : apiv1::ScoreElement(staff, addedToScore) {}
 
     mu::engraving::Staff* staff() { return toStaff(e); }
     const mu::engraving::Staff* staff() const { return toStaff(e); }
@@ -2385,7 +2414,6 @@ public:
     int idx() { return int(staff()->idx()); }
     bool show() { return staff()->show(); }
     Staff* primaryStaff() { return wrap<Staff>(staff()->primaryStaff()); }
-    QQmlListProperty<EngravingItem> brackets() { return wrapContainerProperty<EngravingItem>(this, staff()->brackets()); }
     /// \endcond
 
     /// The current clef type at a given tick in the score, one of
@@ -2518,22 +2546,22 @@ class SpannerSegment : public EngravingItem
     API_PROPERTY_T(QPointF, userOff2,     OFFSET2)
     /// For slur and tie segments:
     /// The manual offset applied to the first point.
-    API_PROPERTY_T(QPointF, slurUoff1,    SLUR_UOFF1)
+    API_PROPERTY_T(QPointF, slurUoff1,    BEZIER_OFFSET1)
     /// For slur and tie segments:
     /// The manual offset applied to the second point.
-    API_PROPERTY_T(QPointF, slurUoff2,    SLUR_UOFF2)
+    API_PROPERTY_T(QPointF, slurUoff2,    BEZIER_OFFSET2)
     /// For slur and tie segments:
     /// The manual offset applied to the third point.
-    API_PROPERTY_T(QPointF, slurUoff3,    SLUR_UOFF3)
+    API_PROPERTY_T(QPointF, slurUoff3,    BEZIER_OFFSET3)
     /// For slur and tie segments:
     /// The manual offset applied to the fourth point.
-    API_PROPERTY_T(QPointF, slurUoff4,    SLUR_UOFF4)
+    API_PROPERTY_T(QPointF, slurUoff4,    BEZIER_OFFSET4)
 
     /// \cond MS_INTERNAL
 
 public:
-    SpannerSegment(mu::engraving::SpannerSegment* spannerSegment, Ownership own = Ownership::PLUGIN)
-        : EngravingItem(spannerSegment, own) {}
+    SpannerSegment(mu::engraving::SpannerSegment* spannerSegment, bool addedToScore = false)
+        : EngravingItem(spannerSegment, addedToScore) {}
 
     mu::engraving::SpannerSegment* spannerSegment() { return toSpannerSegment(e); }
     const mu::engraving::SpannerSegment* spannerSegment() const { return toSpannerSegment(e); }
@@ -2557,14 +2585,10 @@ class Spanner : public EngravingItem
     Q_OBJECT
     /// The tick this spanner starts at.
     API_PROPERTY(spannerTick,             SPANNER_TICK)
-    /// The tick this spanner end at.
+    /// The duration of this spanner.
     API_PROPERTY(spannerTicks,            SPANNER_TICKS)
     /// The track this spanner end at.
     API_PROPERTY_T(int, spannerTrack2,    SPANNER_TRACK2)
-
-    /// The Anchor type for this spanner,
-    /// one of PluginAPI::PluginAPI::Anchor values.
-    API_PROPERTY_T(int, anchor,           ANCHOR)
 
     /// The starting element of the spanner.
     Q_PROPERTY(apiv1::EngravingItem * startElement READ startElement)
@@ -2577,8 +2601,8 @@ class Spanner : public EngravingItem
     /// \cond MS_INTERNAL
 
 public:
-    Spanner(mu::engraving::Spanner* spanner, Ownership own = Ownership::PLUGIN)
-        : EngravingItem(spanner, own) {}
+    Spanner(mu::engraving::Spanner* spanner, bool addedToScore = false)
+        : EngravingItem(spanner, addedToScore) {}
 
     mu::engraving::Spanner* spanner() { return toSpanner(e); }
     const mu::engraving::Spanner* spanner() const { return toSpanner(e); }
@@ -2616,8 +2640,8 @@ class Tie : public Spanner
     /// \cond MS_INTERNAL
 
 public:
-    Tie(mu::engraving::Tie* tie, Ownership own = Ownership::PLUGIN)
-        : Spanner(tie, own) {}
+    Tie(mu::engraving::Tie* tie, bool addedToScore = false)
+        : Spanner(tie, addedToScore) {}
 
     mu::engraving::Tie* tie() { return toTie(e); }
     const mu::engraving::Tie* tie() const { return toTie(e); }
@@ -2651,8 +2675,8 @@ class Lyrics : public EngravingItem
 
 public:
 
-    Lyrics(mu::engraving::Lyrics* l = nullptr, Ownership own = Ownership::PLUGIN)
-        : EngravingItem(l, own) {}
+    Lyrics(mu::engraving::Lyrics* l = nullptr, bool addedToScore = false)
+        : EngravingItem(l, addedToScore) {}
 
     mu::engraving::Lyrics* lyrics() { return toLyrics(e); }
     const mu::engraving::Lyrics* lyrics() const { return toLyrics(e); }
@@ -2663,6 +2687,162 @@ public:
     bool isMelisma() const { return lyrics()->isMelisma(); }
     /** APIDOC @property {EngravingItem} - the lyrics line for this lyric, if it exists */
     apiv1::EngravingItem* separator() const { return wrap(lyrics()->separator()); }
+};
+
+//---------------------------------------------------------
+//   Harmony
+//---------------------------------------------------------
+
+/** APIDOC
+ * Class representing a chord symbol (Harmony).
+ * @class Harmony
+ * @memberof Engraving
+ * @hideconstructor
+ * @since 4.7
+*/
+class Harmony : public EngravingItem
+{
+    Q_OBJECT
+    /// Plain text representation of the chord symbol (no formatting).
+    Q_PROPERTY(QString plainText READ plainText)
+    /// Display text of the chord symbol (with formatting).
+    Q_PROPERTY(QString displayText READ displayText)
+    /// Internal harmony name used for chord matching against the diagram database.
+    Q_PROPERTY(QString harmonyName READ harmonyName)
+
+public:
+    /// \cond MS_INTERNAL
+    Harmony(mu::engraving::Harmony* h = nullptr, bool addedToScore = false)
+        : EngravingItem(h, addedToScore) {}
+
+    mu::engraving::Harmony* harmony() { return toHarmony(e); }
+    const mu::engraving::Harmony* harmony() const { return toHarmony(e); }
+
+    QString plainText() const { return harmony()->plainText(); }
+    QString displayText() const { return harmony()->displayText().toQString(); }
+    QString harmonyName() const { return harmony()->harmonyName().toQString(); }
+    /// \endcond
+};
+
+//---------------------------------------------------------
+//   FretDiagram
+//---------------------------------------------------------
+
+/** APIDOC
+ * Class representing a fretboard diagram. The chord symbol that this diagram is
+ * associated with (when present) is nested inside it and can be reached via the
+ * `harmony` property.
+ * @class FretDiagram
+ * @memberof Engraving
+ * @hideconstructor
+ * @since 4.7
+*/
+class FretDiagram : public EngravingItem
+{
+    Q_OBJECT
+    /// The chord symbol nested inside this fretboard diagram, or null if none.
+    Q_PROPERTY(apiv1::Harmony * harmony READ harmony)
+    /// Plain text of the nested chord symbol, or an empty string if none.
+    Q_PROPERTY(QString harmonyPlainText READ harmonyPlainText)
+    /// Display text of the nested chord symbol, or an empty string if none.
+    Q_PROPERTY(QString harmonyDisplayText READ harmonyDisplayText)
+    /// Number of strings in this diagram.
+    Q_PROPERTY(int strings READ strings)
+    /// Number of frets displayed in this diagram.
+    Q_PROPERTY(int frets READ frets)
+    // fretOffset comes writable from EngravingItem; redeclaring it here would make it read-only
+
+public:
+    /// \cond MS_INTERNAL
+    FretDiagram(mu::engraving::FretDiagram* fd = nullptr, bool addedToScore = false)
+        : EngravingItem(fd, addedToScore) {}
+
+    mu::engraving::FretDiagram* fretDiagram() { return toFretDiagram(e); }
+    const mu::engraving::FretDiagram* fretDiagram() const { return toFretDiagram(e); }
+
+    apiv1::Harmony* harmony() const
+    {
+        return wrap<apiv1::Harmony>(fretDiagram()->harmony());
+    }
+
+    QString harmonyPlainText() const { return fretDiagram()->harmonyPlainText().toQString(); }
+    QString harmonyDisplayText() const { return fretDiagram()->harmonyDisplayText().toQString(); }
+
+    int strings() const { return fretDiagram()->strings(); }
+    int frets() const { return fretDiagram()->frets(); }
+    /// \endcond
+
+    /** APIDOC
+     * Return all dots currently placed on this diagram as a list of objects,
+     * each with `string` (0-based), `fret` (1-based), and `dotType`
+     * (one of PluginAPI::PluginAPI::FretDotType values).
+     * @method
+     * @returns {Array.<{string: Number, fret: Number, dotType: Number}>}
+     * @since 4.7
+     */
+    Q_INVOKABLE QVariantList dots() const;
+
+    /** APIDOC
+     * Return all string markers on this diagram as a list of objects,
+     * each with `string` (0-based) and `markerType`
+     * (one of PluginAPI::PluginAPI::FretMarkerType values).
+     * Only strings with an active marker (open or muted) are included.
+     * @method
+     * @returns {Array.<{string: Number, markerType: Number}>}
+     * @since 4.7
+     */
+    Q_INVOKABLE QVariantList markers() const;
+
+    /** APIDOC
+     * Return all barres on this diagram as a list of objects,
+     * each with `fret` (1-based), `startString` and `endString` (0-based).
+     * @method
+     * @returns {Array.<{fret: Number, startString: Number, endString: Number}>}
+     * @since 4.7
+     */
+    Q_INVOKABLE QVariantList barres() const;
+
+    /** APIDOC
+     * Place or remove a dot at the given fret on the given string. The change is
+     * undoable and propagates to all linked clones of the diagram.
+     * @method
+     * @param {Number} string  0-based string index (0 is the lowest pitched string).
+     * @param {Number} fret    fret number (1-based, relative to fretOffset).
+     *                         Pass 0 to clear the dots on that string.
+     * @param {Boolean} add    If true, append to existing dots instead of replacing.
+     * @param {Number} dotType One of PluginAPI::PluginAPI::FretDotType values.
+     * @since 4.7
+     */
+    Q_INVOKABLE void setDot(int string, int fret, bool add = false, int dotType = int(mu::engraving::FretDotType::NORMAL));
+
+    /** APIDOC
+     * Set the marker for a string (open circle / muted X / none). Undoable and
+     * propagates to all linked clones.
+     * @method
+     * @param {Number} string 0-based string index.
+     * @param {Number} marker One of PluginAPI::PluginAPI::FretMarkerType values.
+     * @since 4.7
+     */
+    Q_INVOKABLE void setMarker(int string, int marker);
+
+    /** APIDOC
+     * Add a barre at the given fret extending up to the given string. Undoable and
+     * propagates to all linked clones.
+     * @method
+     * @param {Number} string 0-based last string covered by the barre.
+     * @param {Number} fret   fret number (1-based, relative to fretOffset).
+     * @param {Boolean} add   If true, append to existing barres at that fret.
+     * @since 4.7
+     */
+    Q_INVOKABLE void setBarre(int string, int fret, bool add = false);
+
+    /** APIDOC
+     * Clear all dots, markers, and barres from this diagram. Undoable and
+     * propagates to all linked clones.
+     * @method
+     * @since 4.7
+     */
+    Q_INVOKABLE void clear();
 };
 
 #undef API_PROPERTY

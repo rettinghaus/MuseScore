@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,8 +29,6 @@
 #include "utils.h"
 
 #include "log.h"
-
-using namespace mu;
 
 namespace mu::engraving {
 // transposition table for microtonal accidentals
@@ -229,6 +227,10 @@ void KeySigEvent::setCustom(bool val)
 bool KeySigEvent::operator==(const KeySigEvent& e) const
 {
     if (e.m_custom != m_custom || e.m_mode != m_mode || e.m_forInstrumentChange != m_forInstrumentChange) {
+        return false;
+    }
+    if (e.m_jianpuNumbering != m_jianpuNumbering || e.m_jianpuTonicKey != m_jianpuTonicKey
+        || e.m_jianpuTonicMode != m_jianpuTonicMode) {
         return false;
     }
     if (m_custom && !isAtonal()) {

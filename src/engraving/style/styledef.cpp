@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,7 +27,6 @@
 #include "dom/mscore.h"
 #include "dom/realizedharmony.h"
 #include "dom/stafftype.h"
-#include "dom/tuplet.h"
 
 #include "types/types.h"
 
@@ -70,6 +69,26 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
     styleDef(instrumentNamesAlignShort,                  InstrumentNamesAlign::RIGHT_RIGHT),
     styleDef(instrumentNamesStackVertically,             false),
     styleDef(instrumentNamesAlignIncludeGroupBrackets,   true),
+
+    styleDef(instrumentNumeralsTrailingDotSingle,            false),
+    styleDef(instrumentNumeralsTrailingDotMultiple,          false),
+    styleDef(instrumentNumeralsOrientation,                  SharedLabelOrientation::HORIZONTAL),
+    styleDef(instrumentNumeralsVerticalThreshold,            2),
+    styleDef(instrumentNumeralsHorizontalThreshold,          2),
+    styleDef(instrumentNumeralsHyphenEnable,                 true),
+    styleDef(instrumentNumeralsHyphenThreshold,              1),
+
+    styleDef(textForUnisonLabel,                             String(u"a ")),
+    styleDef(unisonLabelRestateOnNewSystem,                  AutoOnOff::AUTO),
+    styleDef(sharedOnStaffNumeralsFollowInstrumentNumerals,  true),
+    styleDef(sharedOnStaffNumeralsTrailingDotSingle,         false),
+    styleDef(sharedOnStaffNumeralsTrailingDotMultiple,       false),
+    styleDef(sharedOnStaffNumeralsHyphenEnable,              true),
+    styleDef(sharedOnStaffNumeralsHyphenThreshold,           1),
+    styleDef(staveSharingInstrChangePlayerNum,               true),
+
+    styleDef(staveSharingChangeMinDistance,              0.5_sp),
+
     styleDef(windsNameByGroup,                           true),
     styleDef(vocalsNameByGroup,                          true),
     styleDef(stringsNameByGroup,                         false),
@@ -112,6 +131,9 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
     styleDef(lyricsMelismaMinLength,                     1.0_sp),
     styleDef(lyricsDashPosAtStartOfSystem,               int(LyricsDashSystemStart::STANDARD)),
     styleDef(lyricsAvoidBarlines,                        true),
+    styleDef(lyricsAutoCenterOnGrandStaff,               false),
+    styleDef(lyricsAutoCenterOnVocalStaves,              false),
+    styleDef(lyricsStackingOrder,                        int(LyricsStackingOrder::LYRICS_BEFORE_DYNAMICS)),
     styleDef(lyricsLimitDashCount,                       false),
     styleDef(lyricsMaxDashCount,                         1),
     styleDef(lyricsCenterDashedSyllables,                false),
@@ -161,6 +183,9 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
     styleDef(doubleBarWidth,                             0.18_sp),
 
     styleDef(endBarWidth,                                0.55_sp),
+    styleDef(dashBarWidth,                               0.18_sp),
+    styleDef(dashBarDash,                                0.6_sp),
+    styleDef(dashBarGap,                                 0.57_sp),
     styleDef(doubleBarDistance,                          0.37_sp),
     styleDef(endBarDistance,                             0.37_sp),
     styleDef(repeatBarlineDotSeparation,                 0.37_sp),
@@ -300,6 +325,9 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
     styleDef(articulationKeepTogether,                   true),
     styleDef(trillAlwaysShowCueNote,                  false),
     styleDef(lastSystemFillLimit,                        PropertyValue(0.3)),
+
+    styleDef(enableStaveSharing,                         false),
+    styleDef(allowVoiceCrossing,                         false),
 
     styleDef(hairpinPlacement,                           PlacementV::BELOW),
     styleDef(hairpinPosAbove,                            PointF(0.0, -1.75)),
@@ -595,6 +623,10 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
     styleDef(minWigglyGlissandoLength,                   2.0_sp),
     styleDef(slurMinDistance,                            0.5_sp),
     styleDef(tieMinDistance,                             0.5_sp),
+    styleDef(maskSlursOverSignatures,                    true),
+    styleDef(maskTiesOverSignatures,                     true),
+    styleDef(maskSlursOverMeasureNumbers,                false),
+    styleDef(maskTiesOverMeasureNumbers,                 false),
     styleDef(laissezVibMinDistance,                      0.5_sp),
     styleDef(headerToLineStartDistance,                  1.0_sp),
     styleDef(lineEndToBarlineDistance,                   0.25_sp),
@@ -778,6 +810,7 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
 
     styleDef(dynamicsHairpinVoiceBasedPlacement,         DirectionV::AUTO),
     styleDef(dynamicsHairpinsAutoCenterOnGrandStaff,     true),
+    styleDef(dynamicsHairpinsAutoCenterOnVocalStaves,    false),
     styleDef(dynamicsHairpinsAboveForVocalStaves,        true),
 
     styleDef(dynamicsOverrideFont,                       false),
@@ -1084,6 +1117,22 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
     styleDef(articulationOffset,                            PointF()),
     styleDef(articulationPosition,                          AlignH::LEFT),
 
+    styleDef(jianpuNumberFontFace,                      "FreeSans"),
+    styleDef(jianpuNumberFontSize,                      9.0),
+    styleDef(jianpuNumberLineSpacing,                   1.0),
+    styleDef(jianpuNumberFontSpatiumDependent,          true),
+    styleDef(jianpuNumberFontStyle,                     int(FontStyle::Normal)),
+    styleDef(jianpuNumberColor,                         PropertyValue::fromValue(Color::BLACK)),
+    styleDef(jianpuNumberAlign,                         Align(AlignH::LEFT, AlignV::BASELINE)),
+    styleDef(jianpuNumberOffset,                        PointF()),
+    styleDef(jianpuNumberFrameType,                     int(FrameType::NO_FRAME)),
+    styleDef(jianpuNumberFramePadding,                  0.2_sp),
+    styleDef(jianpuNumberFrameWidth,                    0.1_sp),
+    styleDef(jianpuNumberFrameRound,                    0.0_sp),
+    styleDef(jianpuNumberFrameFgColor,                  PropertyValue::fromValue(Color::BLACK)),
+    styleDef(jianpuNumberFrameBgColor,                  PropertyValue::fromValue(Color::transparent)),
+    styleDef(jianpuNumberPosition,                      AlignH::LEFT),
+
     styleDef(longInstrumentFontFace,                     "Edwin"),
     styleDef(longInstrumentFontSize,                     10.0),
     styleDef(longInstrumentLineSpacing,                  1.0),
@@ -1268,6 +1317,7 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
 
     styleDef(measureNumberTextStyle,                     TextStyleType::MEASURE_NUMBER),
     styleDef(measureNumberAlignToBarline,                true),
+    styleDef(measureNumberAvoidance,                     MeasureNumberAvoidance::FIT_IN_GAPS),
 
     styleDef(measureNumberAlternateFontFace,             "Edwin"),
     styleDef(measureNumberAlternateFontSize,             10.0),
@@ -1278,7 +1328,7 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
     styleDef(measureNumberAlternateAlign,                Align(AlignH::LEFT, AlignV::BASELINE)),
     styleDef(measureNumberAlternatePosAbove,             PointF(0.0, -4.0)),
     styleDef(measureNumberAlternatePosBelow,             PointF(0.0, 4.0)),
-    styleDef(measureNumberAlternateFrameType,            int(FrameType::SQUARE)),
+    styleDef(measureNumberAlternateFrameType,            int(FrameType::RECTANGLE)),
     styleDef(measureNumberAlternateFramePadding,         0.2_sp),
     styleDef(measureNumberAlternateFrameWidth,           0.1_sp),
     styleDef(measureNumberAlternateFrameRound,           0.0_sp),
@@ -1366,6 +1416,26 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
     styleDef(staffTextFrameBgColor,                      PropertyValue::fromValue(Color::transparent)),
     styleDef(staffTextPosition,                          AlignH::LEFT),
 
+    styleDef(staveSharingLabelFontFace,                          "Edwin"),
+    styleDef(staveSharingLabelFontSize,                          10.0),
+    styleDef(staveSharingLabelLineSpacing,                       1.0),
+    styleDef(staveSharingLabelFontSpatiumDependent,              true),
+    styleDef(staveSharingLabelFontStyle,                         int(FontStyle::Normal)),
+    styleDef(staveSharingLabelColor,                             PropertyValue::fromValue(Color::BLACK)),
+    styleDef(staveSharingLabelAlign,                             Align(AlignH::LEFT, AlignV::BASELINE)),
+    styleDef(staveSharingLabelOffsetType,                        int(OffsetType::SPATIUM)),
+    styleDef(staveSharingLabelPlacement,                         PlacementV::ABOVE),
+    styleDef(staveSharingLabelPosAbove,                          PointF(.0, -1.0)),
+    styleDef(staveSharingLabelPosBelow,                          PointF(.0, 2.5)),
+    styleDef(staveSharingLabelMinDistance,                       0.5_sp),
+    styleDef(staveSharingLabelFrameType,                         int(FrameType::NO_FRAME)),
+    styleDef(staveSharingLabelFramePadding,                      0.2_sp),
+    styleDef(staveSharingLabelFrameWidth,                        0.1_sp),
+    styleDef(staveSharingLabelFrameRound,                        0.0_sp),
+    styleDef(staveSharingLabelFrameFgColor,                      PropertyValue::fromValue(Color::BLACK)),
+    styleDef(staveSharingLabelFrameBgColor,                      PropertyValue::fromValue(Color::transparent)),
+    styleDef(staveSharingLabelPosition,                          AlignH::LEFT),
+
     styleDef(fretDiagramFingeringFontFace,               "FreeSans"),
     styleDef(fretDiagramFingeringFontSize,               6.0),
     styleDef(fretDiagramFingeringLineSpacing,            1.0),
@@ -1405,7 +1475,7 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
     styleDef(rehearsalMarkFontStyle,                     int(FontStyle::Bold)),
     styleDef(rehearsalMarkColor,                         PropertyValue::fromValue(Color::BLACK)),
     styleDef(rehearsalMarkAlign,                         Align(AlignH::HCENTER, AlignV::BASELINE)),
-    styleDef(rehearsalMarkFrameType,                     int(FrameType::SQUARE)),
+    styleDef(rehearsalMarkFrameType,                     int(FrameType::RECTANGLE)),
     styleDef(rehearsalMarkFramePadding,                  0.5_sp),
     styleDef(rehearsalMarkFrameWidth,                    0.16_sp),
     styleDef(rehearsalMarkFrameRound,                    0.0_sp),
@@ -1554,7 +1624,7 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
     styleDef(bendFontSpatiumDependent,                   true),
     styleDef(bendFontStyle,                              int(FontStyle::Normal)),
     styleDef(bendColor,                                  PropertyValue::fromValue(Color::BLACK)),
-    styleDef(bendAlign,                                  Align(AlignH::LEFT, AlignV::BASELINE)),
+    styleDef(bendAlign,                                  Align(AlignH::LEFT, AlignV::TOP)),
     styleDef(bendOffset,                                 PointF()),
     styleDef(bendFrameType,                              int(FrameType::NO_FRAME)),
     styleDef(bendFramePadding,                           0.2_sp),
@@ -2077,6 +2147,7 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
     styleDef(harpPedalTextDiagramMusicalSymbolSize,               8.0),
     styleDef(headerMusicalSymbolSize,                             9.0),
     styleDef(instrumentChangeMusicalSymbolSize,                   10.0),
+    styleDef(jianpuNumberMusicalSymbolSize,                       9.0),
     styleDef(letRingMusicalSymbolSize,                            10.0),
     styleDef(lhGuitarFingeringMusicalSymbolSize,                  8.0),
     styleDef(longInstrumentMusicalSymbolSize,                     10.0),
@@ -2208,6 +2279,15 @@ const std::array<StyleDef::StyleValue, size_t(Sid::STYLES)> StyleDef::styleValue
     styleDef(palmMuteBeginFilledArrowWidth,              0.85_sp),
     styleDef(palmMuteEndFilledArrowHeight,               1.0_sp),
     styleDef(palmMuteEndFilledArrowWidth,                0.85_sp),
+
+    styleDef(jianpuNumberVerticalDistance,               0.5_sp),
+    styleDef(jianpuVoiceVerticalDistance,                0.8_sp),
+    styleDef(jianpuOctaveDotRadius,                      0.1_sp),
+    styleDef(jianpuOctaveDotDistance,                    0.3_sp),
+    styleDef(jianpuDiminutionBeamThickness,              0.1_sp),
+    styleDef(jianpuDiminutionBeamDistance,               0.3_sp),
+    styleDef(jianpuDiminutionBeamPlacement,              PlacementV::BELOW),
+    styleDef(jianpuDurationLineThickness,                0.1_sp),
 } };
 
 #undef styleDef

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,16 +22,18 @@
 
 #pragma once
 
-#include "undo.h"
+#include "staffconfig.h"
+#include "transaction/undoablecommand.h"
 
 #include "../compat/midi/midipatch.h"
 #include "../dom/drumset.h"
-#include "../dom/instrument.h"
+#include "../dom/instrtemplate.h"
 #include "../dom/part.h"
 #include "../dom/score.h"
+#include "../dom/stringdata.h"
 
 namespace mu::engraving {
-class InsertPart : public UndoCommand
+class InsertPart : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, InsertPart)
 
@@ -40,8 +42,8 @@ class InsertPart : public UndoCommand
 
 public:
     InsertPart(Part* p, size_t targetPartIdx);
-    void undo(EditData*) override;
-    void redo(EditData*) override;
+    void undo() override;
+    void redo() override;
     void cleanup(bool) override;
 
     UNDO_TYPE(CommandType::InsertPart)
@@ -49,7 +51,7 @@ public:
     UNDO_CHANGED_OBJECTS({ m_part })
 };
 
-class RemovePart : public UndoCommand
+class RemovePart : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, RemovePart)
 
@@ -58,8 +60,8 @@ class RemovePart : public UndoCommand
 
 public:
     RemovePart(Part*, size_t partIdx);
-    void undo(EditData*) override;
-    void redo(EditData*) override;
+    void undo() override;
+    void redo() override;
     void cleanup(bool) override;
 
     UNDO_TYPE(CommandType::RemovePart)
@@ -67,7 +69,7 @@ public:
     UNDO_CHANGED_OBJECTS({ m_part })
 };
 
-class SetSoloist : public UndoCommand
+class SetSoloist : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, SetSoloist)
 
@@ -76,22 +78,22 @@ class SetSoloist : public UndoCommand
 
 public:
     SetSoloist(Part* p, bool b);
-    void undo(EditData*) override;
-    void redo(EditData*) override;
+    void undo() override;
+    void redo() override;
 
     UNDO_TYPE(CommandType::SetSoloist)
     UNDO_NAME("SetSoloist")
     UNDO_CHANGED_OBJECTS({ part })
 };
 
-class ChangePart : public UndoCommand
+class ChangePart : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, ChangePart)
 
     Part* part = nullptr;
     Instrument* instrument = nullptr;
 
-    void flip(EditData*) override;
+    void flip() override;
 
 public:
     ChangePart(Part*, Instrument*);
@@ -102,7 +104,7 @@ public:
     UNDO_CHANGED_OBJECTS({ part })
 };
 
-class ChangeInstrumentLong : public UndoCommand
+class ChangeInstrumentLong : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, ChangeInstrumentLong)
 
@@ -110,7 +112,7 @@ class ChangeInstrumentLong : public UndoCommand
     Fraction tick;
     String longName;
 
-    void flip(EditData*) override;
+    void flip() override;
 
 public:
     ChangeInstrumentLong(const Fraction&, Part*, const String&);
@@ -120,7 +122,7 @@ public:
     UNDO_CHANGED_OBJECTS({ part })
 };
 
-class ChangeInstrumentShort : public UndoCommand
+class ChangeInstrumentShort : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, ChangeInstrumentShort)
 
@@ -128,7 +130,7 @@ class ChangeInstrumentShort : public UndoCommand
     Fraction tick;
     String shortName;
 
-    void flip(EditData*) override;
+    void flip() override;
 
 public:
     ChangeInstrumentShort(const Fraction&, Part*, const String&);
@@ -138,7 +140,7 @@ public:
     UNDO_CHANGED_OBJECTS({ part })
 };
 
-class ChangeInstrumentGroupOptions : public UndoCommand
+class ChangeInstrumentGroupOptions : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, ChangeInstrumentGroupOptions)
 
@@ -148,7 +150,7 @@ class ChangeInstrumentGroupOptions : public UndoCommand
     String longName;
     String shortName;
 
-    void flip(EditData*) override;
+    void flip() override;
 
 public:
     ChangeInstrumentGroupOptions(const Fraction&, Part*, bool, const String&, const String&);
@@ -158,7 +160,7 @@ public:
     UNDO_CHANGED_OBJECTS({ part })
 };
 
-class ChangeInstrumentNumber : public UndoCommand
+class ChangeInstrumentNumber : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, ChangeInstrumentNumber)
 
@@ -166,7 +168,7 @@ class ChangeInstrumentNumber : public UndoCommand
     Fraction tick;
     int number;
 
-    void flip(EditData*) override;
+    void flip() override;
 
 public:
     ChangeInstrumentNumber(const Fraction&, Part*, int v);
@@ -176,7 +178,7 @@ public:
     UNDO_CHANGED_OBJECTS({ part })
 };
 
-class ChangeDrumset : public UndoCommand
+class ChangeDrumset : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, ChangeDrumset)
 
@@ -184,7 +186,7 @@ class ChangeDrumset : public UndoCommand
     Drumset drumset;
     Part* part = nullptr;
 
-    void flip(EditData*) override;
+    void flip() override;
 
 public:
     ChangeDrumset(Instrument* i, const Drumset& d, Part* p)
@@ -194,7 +196,7 @@ public:
     UNDO_NAME("ChangeDrumset")
 };
 
-class ChangeStringData : public UndoCommand
+class ChangeStringData : public UndoableCommand
 {
     Instrument* m_instrument = nullptr;
     StringTunings* m_stringTunings = nullptr;
@@ -206,11 +208,11 @@ public:
     ChangeStringData(Instrument* instrument, const StringData& stringData)
         : m_instrument(instrument), m_stringData(stringData) {}
 
-    void flip(EditData*) override;
+    void flip() override;
     UNDO_NAME("ChangeStringData")
 };
 
-class ChangePatch : public UndoCommand
+class ChangePatch : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, ChangePatch)
 
@@ -218,7 +220,7 @@ class ChangePatch : public UndoCommand
     InstrChannel* channel = nullptr;
     MidiPatch patch;
 
-    void flip(EditData*) override;
+    void flip() override;
 
 public:
     ChangePatch(Score* s, InstrChannel* c, const MidiPatch& pt)
@@ -227,14 +229,14 @@ public:
     UNDO_CHANGED_OBJECTS({ score })
 };
 
-class SetUserBankController : public UndoCommand
+class SetUserBankController : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, SetUserBankController)
 
     InstrChannel* channel = nullptr;
     bool val = false;
 
-    void flip(EditData*) override;
+    void flip() override;
 
 public:
     SetUserBankController(InstrChannel* c, bool v)
@@ -242,52 +244,133 @@ public:
     UNDO_NAME("SetUserBankController")
 };
 
-class InstrumentTemplate;
-struct ScoreOrder;
 class Staff;
 class StaffType;
-enum class PreferSharpFlat : char;
-enum class StaffTypes : signed char;
+class Transaction;
 
 class EditPart
 {
 public:
-    static void replacePartInstrument(Score* score, Part* part, const Instrument& newInstrument, const StaffType* newStaffType = nullptr);
+    struct PartEntry {
+        Part* part = nullptr;                                   // existing
+        const InstrumentTemplate* instrumentTemplate = nullptr; // new
+        bool isSoloist = false;
+        TablatureOption tablatureOption = TablatureOption::Notation; // new instruments that have a tablature version
+    };
 
-    static bool replaceInstrumentAtTick(Score* score, Part* part, const Fraction& tick, const Instrument& newInstrument);
+    struct SetPartsResult {
+        std::vector<Part*> addedParts;
+        std::vector<Part*> removedParts;
+    };
 
-    static void setPartVisible(Score* score, Part* part, bool visible);
-    static void setStaffVisible(Score* score, Staff* staff, bool visible);
-    static void setPartSharpFlat(Score* score, Part* part, PreferSharpFlat sharpFlat);
-    static void setInstrumentName(Score* score, Part* part, const Fraction& tick, const String& name);
-    static void setInstrumentAbbreviature(Score* score, Part* part, const Fraction& tick, const String& abbreviature);
-    static void setInstrumentGroupNameOptions(Score* score, Part* part, const Fraction& tick, bool useCustom, const String& longName,
-                                              const String& shortName);
-    static void setInstrumentCustomGroupAbbreviature(Score* score, Part* part, const Fraction& tick, const String& abbreviature);
-    static void setStaffType(Score* score, Staff* staff, StaffTypes typeId);
+    static SetPartsResult setParts(Transaction& tx, Score* score, const std::vector<PartEntry>& entries, const ScoreOrder& order);
+    static void setScoreOrder(Transaction& tx, Score* score, const ScoreOrder& order);
 
-    static void removeParts(Score* score, const std::vector<Part*>& parts);
-    static void removeStaves(Score* score, const std::vector<Staff*>& staves);
-    static void moveParts(Score* score, const std::vector<Part*>& sourceParts, Part* destinationPart, bool insertAfter);
-    static void moveStaves(Score* score, const std::vector<Staff*>& sourceStaves, Staff* destinationStaff, bool insertAfter);
+    static void setPartVisible(Transaction& tx, Score* score, Part* part, bool visible);
+    static bool setVoiceVisible(Transaction& tx, Score* score, Staff* staff, int voiceIndex, bool visible);
+    static void setStaffVisible(Transaction& tx, Score* score, Staff* staff, bool visible);
+    static void setPartSharpFlat(Transaction& tx, Score* score, Part* part, PreferSharpFlat sharpFlat);
+    static void setInstrumentName(Transaction& tx, Score* score, Part* part, const Fraction& tick, const String& name);
+    static void setInstrumentAbbreviature(Transaction& tx, Score* score, Part* part, const Fraction& tick, const String& abbreviature);
+    static bool setInstrumentGroupNameOptions(Transaction& tx, Score* score, Part* part, const Fraction& tick, bool useCustom,
+                                              const String& longName, const String& shortName);
+    static void setInstrumentNumber(Transaction& tx, Score* score, Part* part, const Fraction& tick, int number);
+    static void setStaffType(Transaction& tx, Score* score, Staff* staff, StaffTypes typeId);
+    static void setStaffConfig(Transaction& tx, Score* score, Staff* staff, const StaffConfig& config, const Fraction& tick = Fraction());
+    static void setSharedPartEnabled(Transaction& tx, Score* score, Part* part, bool enabled);
 
-    static void addSystemObjects(Score* score, const std::vector<Staff*>& staves);
-    static void removeSystemObjects(Score* score, const std::vector<Staff*>& staves);
-    static void moveSystemObjects(Score* score, Staff* sourceStaff, Staff* destinationStaff);
+    static void removeParts(Transaction& tx, Score* score, const std::vector<Part*>& parts);
+    static void removeStaves(Transaction& tx, Score* score, const std::vector<Staff*>& staves);
 
-    static Staff* appendStaff(Score* score, Part* destinationPart);
-    static Staff* appendLinkedStaff(Score* score, Staff* sourceStaff, Part* destinationPart);
+    struct SystemObjectsMove {
+        Staff* staff = nullptr;
+        Staff* destination = nullptr;
+        bool belowBottomStaff = false;
+    };
 
-    static bool setVoiceVisible(Score* score, Staff* staff, int voiceIndex, bool visible);
+    //! A part and its shared part afterwards
+    struct PartPlacement {
+        Part* part = nullptr;
+        SharedPart* sharedPart = nullptr; // nullptr: not in a shared part
+    };
 
-    static void replaceDrumset(Score* score, Part* part, const Fraction& tick, const Drumset& newDrumset);
+    //! The parts' new order and shared parts, and where their system markings go
+    struct PartsLayout {
+        std::vector<PartPlacement> parts;
+        std::vector<SystemObjectsMove> systemObjects;
+    };
 
-    static void insertPart(Score* score, const InstrumentTemplate* templ, size_t index);
-    static void replacePart(Score* score, Part* oldPart, const InstrumentTemplate* templ);
+    //! A non-empty layout must list each of the score's parts exactly once
+    static bool isValidPartsLayout(const Score* score, const PartsLayout& layout);
+    static bool partsLayoutChangesScore(const Score* score, const PartsLayout& layout);
+    static void setPartsLayout(Transaction& tx, Score* score, const PartsLayout& layout);
 
-    static void setScoreOrder(Score* score, const ScoreOrder& order);
+    static bool reorderStavesChangesScore(const std::vector<Staff*>& staves);
+    static void reorderStaves(Transaction& tx, Score* score, const std::vector<Staff*>& staves);
+
+    static void moveParts(Transaction& tx, Score* score, const std::vector<Part*>& sourceParts, Part* destinationPart, bool insertAfter);
+
+    static bool movePartsToSharedPartChangesScore(const std::vector<Part*>& parts, const SharedPart* sharedPart);
+    static void movePartsToSharedPart(Transaction& tx, Score* score, const std::vector<Part*>& parts, SharedPart* sharedPart);
+    static SharedPart* movePartsToNewSharedPart(Transaction& tx, Score* score, const std::vector<Part*>& parts);
+    static void moveStaves(Transaction& tx, Score* score, const std::vector<Staff*>& sourceStaves, Staff* destinationStaff,
+                           bool insertAfter);
+
+    static Staff* appendStaff(Transaction& tx, Score* score, Part* destinationPart);
+    static void appendStaff(Transaction& tx, Score* score, Staff* staff, Part* destinationPart, bool createRests = true);
+
+    static Staff* appendLinkedStaff(Transaction& tx, Score* score, Staff* sourceStaff, Part* destinationPart);
+    static void appendLinkedStaff(Transaction& tx, Score* score, Staff* staff, Staff* sourceStaff, Part* destinationPart);
+
+    static void insertPart(Transaction& tx, Score* score, const InstrumentTemplate* templ, size_t index);
+    static void insertPart(Transaction& tx, Score* score, Part* part, size_t index);
+
+    static void replacePart(Transaction& tx, Score* score, Part* oldPart, const InstrumentTemplate* templ);
+    static void replacePart(Transaction& tx, Score* score, Part* oldPart, Part* newPart);
+
+    static bool replaceInstrument(Transaction& tx, Score* score, Part* part, const Fraction& tick, const Instrument& newInstrument,
+                                  const StaffType* newStaffType = nullptr);
+    static void replacePartInstrument(Transaction& tx, Score* score, Part* part, const Instrument& newInstrument,
+                                      const StaffType* newStaffType = nullptr);
+    static void replaceDrumset(Transaction& tx, Score* score, Part* part, const Fraction& tick, const Drumset& newDrumset,
+                               bool undoable = true);
+
+    static void addSystemObjects(Transaction& tx, Score* score, const std::vector<Staff*>& staves);
+    static void removeSystemObjects(Transaction& tx, Score* score, const std::vector<Staff*>& staves);
+    static void moveSystemObjects(Transaction& tx, Score* score, Staff* sourceStaff, Staff* destinationStaff);
 
 private:
-    static void doAppendStaff(Score* score, Staff* staff, Part* destinationPart, bool createRests = true);
+    static bool doReplaceInstrument(Transaction& tx, Score* score, Part* part, const Fraction& tick, const Instrument& newInstrument,
+                                    const StaffType* newStaffType);
+    static void renameExcerptOfPart(Transaction& tx, MasterScore* master, const Part* part);
+
+    static void doRemoveParts(Transaction& tx, Score* score, const std::vector<Part*>& parts);
+    static void doRemoveStaves(Transaction& tx, Score* score, const std::vector<Staff*>& staves);
+    static void doReorderParts(Transaction& tx, Score* score, const std::vector<Part*>& parts, const std::vector<SystemObjectsMove>& moves);
+
+    static void doAppendStaff(Transaction& tx, Score* score, Staff* staff, Part* destinationPart, bool createRests);
+    static void doAppendLinkedStaff(Transaction& tx, Score* score, Staff* staff, Staff* sourceStaff, Part* destinationPart);
+
+    static void doReplaceDrumset(Transaction& tx, Score* score, Part* part, const Fraction& tick, const Drumset& newDrumset, bool undoable);
+
+    static void removeLocksContainingMMRests(Transaction& tx, Score* score);
+
+    static void appendStaves(Transaction& tx, Score* score, Part* part, const InstrumentTemplate& templ, const KeyList& keyList);
+    static Part* insertPart(Transaction& tx, Score* score, const InstrumentTemplate& templ, size_t index, const KeyList& keyList);
+    static void appendLinkedTablatureStaff(Transaction& tx, Score* score, Part* part, const InstrumentTemplate& tablatureTemplate);
+    static void doInsertPart(Transaction& tx, Score* score, Part* part, size_t index);
+    static void insertPartCopy(Transaction& tx, Score* score, Part* part, size_t index);
+
+    static std::vector<Part*> removeMissingParts(Transaction& tx, Score* score, const std::vector<PartEntry>& entries);
+    static std::vector<Part*> insertNewParts(Transaction& tx, Score* score, const std::vector<PartEntry>& entries, const KeyList& keyList);
+    static std::vector<int> resolveInstrumentNumbers(const std::vector<PartEntry>& entries,
+                                                     const std::vector<const InstrumentTemplate*>& insertionTemplates);
+    static void updateSoloist(Transaction& tx, Score* score, const std::vector<PartEntry>& entries);
+    static void sortParts(Transaction& tx, Score* score, const std::vector<PartEntry>& entries);
+    static void sortStaves(Transaction& tx, Score* score, const std::vector<Part*>& orderedParts);
+    static void pushSortStaves(Transaction& tx, Score* score, const std::vector<staff_idx_t>& staffMapping);
+
+    static void deleteExcerptsOfParts(Transaction& tx, MasterScore* master, const std::vector<Part*>& parts);
+    static bool moveSystemObjects(Transaction& tx, Score* score, std::vector<std::pair<staff_idx_t, Staff*> > moves, bool belowBottomStaff);
 };
 }

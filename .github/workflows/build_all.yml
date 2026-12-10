@@ -6,8 +6,7 @@ on:
     inputs:
       platforms:
         description: 'Platforms to build:'
-        # default: 'backend linux_arm32 linux_arm64 linux_x64 macos windows_x64 windows_portable'
-        default: 'backend linux_arm64 linux_x64 macos windows_x64 windows_portable'
+        default: 'backend linux_arm64 linux_x64 macos windows_arm64 windows_x64 windows_portable'
         required: true
       build_mode:
         description: 'Build mode: devel,nightly,testing,stable'
@@ -29,8 +28,7 @@ on:
     inputs:
       platforms:
         description: 'Platforms to build:'
-        # default: 'backend linux_arm32 linux_arm64 linux_x64 macos windows_x64 windows_portable'
-        default: 'backend linux_arm64 linux_x64 macos windows_x64 windows_portable'
+        default: 'backend linux_arm64 linux_x64 macos windows_arm64 windows_x64 windows_portable'
         type: string
         required: true
       build_mode:
@@ -67,7 +65,9 @@ jobs:
       build_number: ${{ steps.make_build_number.outputs.build_number }}
     steps:
       - name: Clone repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
       - name: Generate build number
         id: make_build_number
         run: |
@@ -80,7 +80,7 @@ jobs:
     name: Backend
     needs: generate_build_number
     if: ${{ contains(inputs.platforms, 'backend') }}
-    uses: ./.github/workflows/build_backend.yml
+    uses: $/.github/workflows/build_backend.yml
     secrets: inherit
     with:
       build_mode: ${{ inputs.build_mode }}
@@ -88,22 +88,10 @@ jobs:
       deploy: ${{ inputs.deploy_backend }}
       build_number: ${{ needs.generate_build_number.outputs.build_number }}
 
-  linux_arm32:
-    name: Linux ARM32
-    needs: generate_build_number
-    if: ${{ contains(inputs.platforms, 'linux_arm32') }}
-    uses: ./.github/workflows/build_linux_arm32.yml
-    secrets: inherit
-    with:
-      build_mode: ${{ inputs.build_mode }}
-      publish: ${{ inputs.publish }}
-      sentry_project: ${{ inputs.sentry_project }}
-      build_number: ${{ needs.generate_build_number.outputs.build_number }}
-
   linux:
     name: Linux
     needs: generate_build_number
-    uses: ./.github/workflows/build_linux.yml
+    uses: $/.github/workflows/build_linux.yml
     secrets: inherit
     with:
       platforms: ${{ inputs.platforms }}
@@ -116,7 +104,7 @@ jobs:
     name: macOS
     needs: generate_build_number
     if: ${{ contains(inputs.platforms, 'macos') }}
-    uses: ./.github/workflows/build_macos.yml
+    uses: $/.github/workflows/build_macos.yml
     secrets: inherit
     with:
       build_mode: ${{ inputs.build_mode }}
@@ -127,7 +115,7 @@ jobs:
   windows:
     name: Windows
     needs: generate_build_number
-    uses: ./.github/workflows/build_windows.yml
+    uses: $/.github/workflows/build_windows.yml
     secrets: inherit
     with:
       platforms: ${{ inputs.platforms }}
@@ -135,6 +123,27 @@ jobs:
       publish: ${{ inputs.publish }}
       sentry_project: ${{ inputs.sentry_project }}
       build_number: ${{ needs.generate_build_number.outputs.build_number }}
+
+  wasm:
+    name: Wasm
+    if: ${{ contains(inputs.platforms, 'wasm') }}
+    uses: $/.github/workflows/build_wasm.yml
+    secrets: inherit
+    with:
+      build_mode: ${{ inputs.build_mode }}
+      publish_web_build: ${{ inputs.publish == 'on' }}
+
+  utest:
+    name: Unit Tests
+    if: ${{ contains(inputs.platforms, 'utest') }}
+    uses: $/.github/workflows/check_unit_tests.yml
+    secrets: inherit
+
+  vtest:
+    name: Visual Tests
+    if: ${{ contains(inputs.platforms, 'vtest') }}
+    uses: $/.github/workflows/check_visual_tests.yml
+    secrets: inherit
 
   # Dummy build for testing purposes.
   dummy:
@@ -145,13 +154,16 @@ jobs:
         # Expose edge cases like different command versions, CRLF line endings, etc.
         # Use same OS versions as used in real build workflows.
         os:
-        - ubuntu-22.04 # linux_x64, backend, linux_arm32, linux_arm64
-        - macos-latest
+        - ubuntu-22.04 # linux_x64, backend, linux_arm64
+        - xcode-27 # macos
         - windows-2025 # windows_x64, windows_portable
+        - windows-11-arm # windows_arm64
     runs-on: ${{ matrix.os }}
     steps:
     - name: Clone repository
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
+      with:
+        submodules: recursive
     - name: Prepare dummy artifact
       run: |
         ARTIFACTS_DIR="build.artifacts"
@@ -182,7 +194,7 @@ jobs:
         ARTIFACT_NAME="$(<"${ARTIFACTS_DIR}/env/artifact_name.env")"
 
         echo "Hello, world!" >"${ARTIFACTS_DIR}/${ARTIFACT_NAME}"
-        buildscripts/ci/tools/checksum.sh
+        muse/buildscripts/ci/tools/checksum.sh
 
         UPLOAD_ARTIFACT_NAME="$(tr '":<>|*?/\\’' '_' <<<"MU4_${BUILD_NUMBER}_Dummy-${{ matrix.os }}_${BUILD_BRANCH}")"
         echo "UPLOAD_ARTIFACT_NAME=${UPLOAD_ARTIFACT_NAME}" | tee -a "${GITHUB_ENV}"

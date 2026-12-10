@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -33,7 +33,6 @@
 #include "log.h"
 
 using namespace muse;
-using namespace mu;
 using namespace mu::engraving;
 
 std::shared_ptr<EngravingProject> EngravingProject::create(const modularity::ContextPtr& iocCtx)
@@ -112,24 +111,13 @@ Ret EngravingProject::setupMasterScore(bool forceMode)
 {
     TRACEFUNC;
 
-    m_masterScore->createPaddingTable();
-    m_masterScore->connectTies();
-    m_masterScore->undoRemoveStaleTieJumpPoints(false);
-
-    for (Part* p : m_masterScore->parts()) {
-        p->updateHarmonyChannels(false);
-    }
-
-    m_masterScore->rebuildMidiMapping();
-
     for (Score* s : m_masterScore->scoreList()) {
-        s->setPlaylistDirty();
-        s->setLayoutAll();
-        s->createPaddingTable();
+        s->updatePaddingTables();
     }
 
-    m_masterScore->updateChannel();
+    m_masterScore->setLayoutAll();
     m_masterScore->update();
+    m_masterScore->initAutomation();
 
     Ret ret = checkCorrupted();
     m_isCorruptedUponLoading = !ret;
@@ -145,8 +133,6 @@ MasterScore* EngravingProject::masterScore() const
 Ret EngravingProject::loadMscz(const MscReader& msc, rw::ReadInOutData* data, bool ignoreVersionError)
 {
     TRACEFUNC;
-
-    MScore::setError(MsError::MS_NO_ERROR);
 
     MscLoader loader;
     return loader.loadMscz(m_masterScore, msc, data, ignoreVersionError);

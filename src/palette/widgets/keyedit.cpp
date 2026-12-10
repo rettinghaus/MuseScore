@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -32,13 +32,14 @@
 #include "modularity/ioc.h"
 #include "translation.h"
 
-#include "engraving/compat/dummyelement.h"
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/clef.h"
+#include "engraving/dom/dummyparent.h"
 #include "engraving/dom/factory.h"
 #include "engraving/dom/keysig.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/mscore.h"
+#include "engraving/rendering/iscorerenderer.h"
 #include "engraving/rw/rwregister.h"
 #include "engraving/style/defaultstyle.h"
 #include "engraving/types/symnames.h"
@@ -49,7 +50,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse::draw;
 using namespace mu::engraving;
 using namespace mu::palette;
@@ -71,7 +71,7 @@ KeyCanvas::KeyCanvas(QWidget* parent)
     QAction* a = new QAction("delete", this);
     a->setShortcut(Qt::Key_Delete);
     addAction(a);
-    clef = Factory::createClef(paletteScoreProvider()->paletteScore()->dummy()->segment());
+    clef = Factory::createClef(paletteScoreProvider()->paletteScore()->dummy());
     clef->setClefType(ClefType::G);
     connect(a, &QAction::triggered, this, &KeyCanvas::deleteElement);
 }
@@ -130,13 +130,12 @@ void KeyCanvas::paintEvent(QPaintEvent*)
     QRectF r = imatrix.mapRect(QRectF(x, y, w, wh));
 
     RectF background = RectF::fromQRectF(imatrix.mapRect(QRectF(0, 0, ww, wh)));
-    painter.fillRect(background, notationConfiguration()->foregroundColor());
+    painter.fillRect(background, notationViewConfiguration()->foregroundColor());
 
     rendering::PaintOptions opt;
-    opt.invertColors = notationConfiguration()->shouldInvertScore();
+    opt.invertColors = notationViewConfiguration()->shouldInvertScore();
 
-    muse::draw::Pen pen(opt.invertColors ? engravingConfiguration()->scoreInversionColor()
-                        : engravingConfiguration()->defaultColor());
+    muse::draw::Pen pen(engravingConfiguration()->displayedDefaultColor(opt.invertColors));
     pen.setWidthF(engraving::DefaultStyle::defaultStyle().styleS(
                       Sid::staffLineWidth).val() * paletteScoreSpatium);
     painter.setPen(pen);
@@ -236,7 +235,6 @@ void KeyCanvas::dragEnterEvent(QDragEnterEvent* event)
 
         event->acceptProposedAction();
         dragElement = static_cast<Accidental*>(Factory::createItem(type, paletteScoreProvider()->paletteScore()->dummy()));
-        dragElement->resetExplicitParent();
 
         rw::RWRegister::reader()->readItem(dragElement, e);
         engravingRender()->layoutItem(dragElement);
@@ -324,7 +322,7 @@ KeyEditor::KeyEditor(QWidget* parent)
     layout->setContentsMargins(0, 0, 0, 0);
     keySigframe->setLayout(layout);
 
-    m_keySigPaletteWidget = new PaletteWidget(this);
+    m_keySigPaletteWidget = new PaletteWidget(this, true /*setIocContext*/);
     m_keySigPaletteWidget->setPalette(PaletteCreator(iocContext()).newKeySigPalette());
     m_keySigPaletteWidget->setReadOnly(false);
 
@@ -342,7 +340,7 @@ KeyEditor::KeyEditor(QWidget* parent)
     layout->setContentsMargins(0, 0, 0, 0);
     accidentalsFrame->setLayout(layout);
 
-    m_accidentalsPaletteWidget = new PaletteWidget(this);
+    m_accidentalsPaletteWidget = new PaletteWidget(this, true /*setIocContext*/);
     m_accidentalsPaletteWidget->setPalette(PaletteCreator(iocContext()).newAccidentalsPalette());
     qreal adj = m_accidentalsPaletteWidget->mag();
     m_accidentalsPaletteWidget->setGridSize(m_accidentalsPaletteWidget->gridWidth() / adj, m_accidentalsPaletteWidget->gridHeight() / adj);
@@ -409,7 +407,7 @@ void KeyEditor::addClicked()
         c.octAlt = static_cast<int>((line - (line >= 0 ? 0 : 6)) / 7);
         e.customKeyDefs().push_back(c);
     }
-    auto ks = Factory::makeKeySig(paletteScoreProvider()->paletteScore()->dummy()->segment());
+    auto ks = Factory::makeKeySig(paletteScoreProvider()->paletteScore()->dummy());
     ks->setKeySigEvent(e);
     m_keySigPaletteWidget->appendElement(ks, "custom");
     m_dirty = true;

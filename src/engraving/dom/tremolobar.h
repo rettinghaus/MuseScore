@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -52,6 +52,7 @@ class TremoloBar final : public EngravingItem
 public:
 
     TremoloBar* clone() const override { return new TremoloBar(*this); }
+    void setOwnershipParent(DummyParentOr<Segment> parent) { EngravingItem::setOwnershipParent(parent); }
 
     PitchValues& points() { return m_points; }
     const PitchValues& points() const { return m_points; }
@@ -78,7 +79,7 @@ public:
 private:
 
     friend class Factory;
-    TremoloBar(EngravingItem* parent);
+    TremoloBar(DummyParentOr<Segment> parent);
 
     TremoloBarType parseTremoloBarTypeFromCurve(const PitchValues& curve) const;
     void updatePointsByTremoloBarType(const TremoloBarType type);

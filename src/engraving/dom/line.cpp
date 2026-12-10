@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,7 +26,11 @@
 
 #include "containers.h"
 
+#include "iengravingconfiguration.h" // IWYU pragma: keep
+
 #include "../editing/mscoreview.h"
+#include "../editing/navigation.h"
+#include "../rendering/iscorerenderer.h"
 
 #include "anchors.h"
 #include "barline.h"
@@ -44,17 +48,11 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 namespace mu::engraving {
-LineSegment::LineSegment(const ElementType& type, Spanner* sp, System* parent, ElementFlags f)
-    : SpannerSegment(type, sp, parent, f)
-{
-}
-
-LineSegment::LineSegment(const ElementType& type, System* parent, ElementFlags f)
-    : SpannerSegment(type, parent, f)
+LineSegment::LineSegment(const ElementType& type, SLine* sp, ElementFlags f)
+    : SpannerSegment(type, sp, f)
 {
 }
 
@@ -298,16 +296,16 @@ bool LineSegment::edit(EditData& ed)
             break;
         case Key_Up:
             if (moveStart) {
-                note1 = toNote(score()->upAlt(note1));
+                note1 = toNote(Navigation::chordNoteAbove(score(), note1));
             } else if (moveEnd) {
-                note2 = toNote(score()->upAlt(note2));
+                note2 = toNote(Navigation::chordNoteAbove(score(), note2));
             }
             break;
         case Key_Down:
             if (moveStart) {
-                note1 = toNote(score()->downAlt(note1));
+                note1 = toNote(Navigation::chordNoteBelow(score(), note1));
             } else if (moveEnd) {
-                note2 = toNote(score()->downAlt(note2));
+                note2 = toNote(Navigation::chordNoteBelow(score(), note2));
             }
             break;
         default:
@@ -322,8 +320,8 @@ bool LineSegment::edit(EditData& ed)
         if (!note1 || !note2
             || !note1->isNote() || !note2->isNote()
             || note1->chord()->tick() >= note2->chord()->tick()
-            || note1->chord()->staff()->part()->instrument(note1->chord()->tick())
-            != note2->chord()->staff()->part()->instrument(note2->chord()->tick())) {
+            || note1->chord()->originPart()->instrument(note1->chord()->tick())
+            != note2->chord()->originPart()->instrument(note2->chord()->tick())) {
             return true;
         }
         if (note1 != oldNote1 || note2 != oldNote2) {
@@ -332,7 +330,7 @@ bool LineSegment::edit(EditData& ed)
     }
     break;
     case Spanner::Anchor::MEASURE:
-    case Spanner::Anchor::CHORD:
+    case Spanner::Anchor::CHORDREST:
     {
         Measure* m1 = l->startMeasure();
         Measure* m2 = l->endMeasure();
@@ -430,7 +428,7 @@ Segment* LineSegment::findSegmentForGrip(Grip grip, PointF pos) const
     const double spacingFactor = 0.5;   // defines the point where canvas is divided between segments, systems etc.
 
     System* sys = system();
-    const std::vector<System*> foundSystems = score()->searchSystem(pos, sys, spacingFactor);
+    const std::vector<System*> foundSystems = score()->searchSystem(pos, /*includeMeasurelessSystems*/ false, sys, spacingFactor);
 
     if (!foundSystems.empty() && !muse::contains(foundSystems, sys) && foundSystems[0]->staves().size()) {
         sys = foundSystems[0];
@@ -580,7 +578,6 @@ void LineSegment::rebaseOffsetsOnAnchorChanged(Grip grip, const PointF& oldPos, 
     if (grip == Grip::START) {
         setOffset(offset() + delta);
         m_offset2 -= delta;
-        setOffsetChanged(true);
     } else {
         m_offset2 += delta;
     }
@@ -713,11 +710,6 @@ void LineSegment::dragGrip(EditData& ed)
     case Grip::START:         // Resize the begin of element (left grip)
         setOffset(offset() + deltaResize);
         m_offset2 -= deltaResize;
-
-        if (isStyled(Pid::OFFSET)) {
-            setPropertyFlags(Pid::OFFSET, PropertyFlags::UNSTYLED);
-        }
-
         rebaseAnchors(ed, ed.curGrip);
         break;
     case Grip::END:         // Resize the end of element (right grip)
@@ -728,10 +720,6 @@ void LineSegment::dragGrip(EditData& ed)
         // Only for moving, no y limitation
         const PointF deltaMove(ed.evtDelta);
         setOffset(offset() + deltaMove);
-        setOffsetChanged(true);
-        if (isStyled(Pid::OFFSET)) {
-            setPropertyFlags(Pid::OFFSET, PropertyFlags::UNSTYLED);
-        }
         rebaseAnchors(ed, ed.curGrip);
     }
     break;
@@ -793,7 +781,7 @@ void LineSegment::localSpatiumChanged(double ov, double nv)
 //   propertyDelegate
 //---------------------------------------------------------
 
-EngravingObject* LineSegment::propertyDelegate(Pid pid) const
+PropertyDelegate LineSegment::resolvePropertyDelegate(Pid pid) const
 {
     if (pid == Pid::DIAGONAL
         || pid == Pid::COLOR
@@ -801,9 +789,9 @@ EngravingObject* LineSegment::propertyDelegate(Pid pid) const
         || pid == Pid::LINE_STYLE
         || pid == Pid::DASH_LINE_LEN
         || pid == Pid::DASH_GAP_LEN) {
-        return spanner();
+        return PropertyDelegate(spanner());
     }
-    return SpannerSegment::propertyDelegate(pid);
+    return SpannerSegment::resolvePropertyDelegate(pid);
 }
 
 //---------------------------------------------------------
@@ -818,12 +806,6 @@ std::vector<LineF> LineSegment::dragAnchorLines() const
 RectF LineSegment::drag(EditData& ed)
 {
     setOffset(offset() + ed.evtDelta);
-    setOffsetChanged(true);
-
-    if (isStyled(Pid::OFFSET)) {
-        setPropertyFlags(Pid::OFFSET, PropertyFlags::UNSTYLED);
-    }
-
     rebaseAnchors(ed, Grip::MIDDLE);
 
     return canvasBoundingRect();
@@ -883,7 +865,7 @@ void LineSegment::undoMoveStartEndAndSnappedItems(EditData& ed, bool moveStart, 
 //   SLine
 //---------------------------------------------------------
 
-SLine::SLine(const ElementType& type, EngravingItem* parent, ElementFlags f)
+SLine::SLine(const ElementType& type, EngravingObject* parent, ElementFlags f)
     : Spanner(type, parent, f)
 {
     setTrack(0);
@@ -921,14 +903,14 @@ PointF SLine::linePos(Grip grip, System** system) const
         }
         return note->pagePos() - (*system)->pagePos();
     }
-    case Spanner::Anchor::CHORD:
+    case Spanner::Anchor::CHORDREST:
     case Spanner::Anchor::SEGMENT:
     {
         Segment* segment = start ? startSegment() : endSegment();
         if (!segment) {
             return PointF();
         }
-        if (anchor() == Spanner::Anchor::CHORD && !segment->isChordRestType()) {
+        if (anchor() == Spanner::Anchor::CHORDREST && !segment->isChordRestType()) {
             return PointF();
         }
         if (!start) {
@@ -969,7 +951,7 @@ PointF SLine::linePos(Grip grip, System** system) const
 void SLine::setLen(double l)
 {
     if (spannerSegments().empty()) {
-        add(createLineSegment(score()->dummy()->system()));
+        add(createLineSegment());
     }
     LineSegment* s = frontSegment();
     s->setPos(PointF());
@@ -1125,7 +1107,7 @@ Note* SLine::guessFinalNote(Note* startNote)
         }
     }
 
-    if (!chord->explicitParent()->isSegment()) {
+    if (!chord->ownershipParent()->isSegment()) {
         return 0;
     }
 

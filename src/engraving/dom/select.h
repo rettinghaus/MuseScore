@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,6 +22,9 @@
 
 #pragma once
 
+#include "global/types/ret.h"
+
+#include "chord.h"
 #include "durationtype.h"
 #include "mscore.h"
 #include "pitchspelling.h"
@@ -42,6 +45,7 @@ class MeasureBase;
 class Chord;
 class Tuplet;
 class GuitarBend;
+class Box;
 
 //---------------------------------------------------------
 //   ElementPattern
@@ -86,6 +90,17 @@ enum class SelState : char {
     // is selected
 };
 
+//---------------------------------------------------------
+//   SelectedSymbol
+//---------------------------------------------------------
+
+struct SelectedSymbol {
+    track_idx_t track = muse::nidx;
+    int tickOffset = 0;
+    int segDelta = 0;
+    EngravingItem* element = nullptr;
+};
+
 //-------------------------------------------------------------------
 //   Selection
 //    For SelState::LIST state only visible elements can be selected
@@ -115,7 +130,7 @@ public:
     std::vector<Note*> noteList(track_idx_t track = muse::nidx) const;
 
     const std::list<EngravingItem*> uniqueElements() const;
-    std::list<Note*> uniqueNotes(track_idx_t track = muse::nidx, bool tied = true) const;
+    std::vector<Note*> uniqueNotes(track_idx_t track = muse::nidx, bool tied = true) const;
 
     bool isSingle() const { return (m_state == SelState::LIST) && (m_el.size() == 1); }
     bool elementsSelected(const ElementTypeSet& types) const;
@@ -131,7 +146,9 @@ public:
     Measure* findMeasure() const;
     MeasureBase* startMeasureBase() const;
     MeasureBase* endMeasureBase() const;
+    std::vector<MeasureBase*> measureBasesInSelection() const;
     std::vector<System*> selectedSystems() const;
+    std::vector<Page*> pagesContainingSelection() const;
     void update();
     void updateState();
     void dump();
@@ -140,10 +157,17 @@ public:
 
     Segment* startSegment() const { return m_startSegment; }
     Segment* endSegment() const { return m_endSegment; }
-    void setStartSegment(Segment* s) { m_startSegment = s; }
-    void setEndSegment(Segment* s) { m_endSegment = s; }
-    void setRange(Segment* startSegment, Segment* endSegment, staff_idx_t staffStart, staff_idx_t staffEnd);
-    void setRangeTicks(const Fraction& tick1, const Fraction& tick2, staff_idx_t staffStart, staff_idx_t staffEnd);
+    void setStartSegment(Segment* s);
+    void setEndSegment(Segment* s);
+
+    Box* startBox() const { return m_startBox; }
+    Box* endBox() const { return m_endBox; }
+
+    void setRange(Segment* startSegment, Segment* endSegment, staff_idx_t staffStart, staff_idx_t staffEnd, Box* startBox = nullptr,
+                  Box* endBox = nullptr);
+    void setRangeTicks(const Fraction& tick1, const Fraction& tick2, staff_idx_t staffStart, staff_idx_t staffEnd, Box* startBox = nullptr,
+                       Box* endBox = nullptr);
+
     Segment* activeSegment() const { return m_activeSegment; }
     void setActiveSegment(Segment* s) { m_activeSegment = s; }
     ChordRest* activeCR() const;
@@ -158,11 +182,12 @@ public:
     void setStaffStart(int v) { m_staffStart = v; }
     void setStaffEnd(int v) { m_staffEnd = v; }
     void setActiveTrack(track_idx_t v) { m_activeTrack = v; }
-    bool canCopy() const;
+    muse::Ret canCopy() const;
     void updateSelectedElements();
-    bool measureRange(Measure** m1, Measure** m2) const;
+    bool measureBaseRange(MeasureBase** mb1, MeasureBase** mb2) const;
     void extendRangeSelection(ChordRest* cr);
-    void extendRangeSelection(Segment* seg, Segment* segAfter, staff_idx_t staffIdx, const Fraction& tick, const Fraction& etick);
+    void extendRangeSelection(Segment* seg, Segment* segAfter, staff_idx_t staffIdx, const Fraction& tick, const Fraction& etick,
+                              Box* box = nullptr);
     bool rangeContainsMultiNoteChords() const;
 
 private:
@@ -181,14 +206,22 @@ private:
     ChordRest* firstChordRestInRange(track_idx_t preferredTrack = muse::nidx) const;
     ChordRest* lastChordRestInRange(track_idx_t preferredTrack = muse::nidx) const;
 
+    void validateBoxesAndSegments(); // Checks that the Boxes/segments match (asserts and clears the Box if not)
+
+    bool rangeIsValid() const;
+
     Score* m_score = nullptr;
     SelState m_state = SelState::NONE;
     std::vector<EngravingItem*> m_el;            // valid in mode SelState::LIST
 
     staff_idx_t m_staffStart = 0;            // valid if selState is SelState::RANGE
     staff_idx_t m_staffEnd = 0;
+
     Segment* m_startSegment = nullptr;
     Segment* m_endSegment = nullptr; // next segment after selection
+
+    Box* m_startBox = nullptr;
+    Box* m_endBox = nullptr; // the last Box included in the selection
 
     Fraction m_plannedTick1 { -1, 1 };   // Will be actually selected on updateSelectedElements() call.
     Fraction m_plannedTick2 { -1, 1 };   // Used by setRangeTicks() to restore proper selection after

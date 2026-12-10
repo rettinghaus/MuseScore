@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,17 +26,17 @@
 
 #include "engraving/dom/beam.h"
 #include "engraving/dom/linkedobjects.h"
+#include "engraving/dom/measure.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/tuplet.h"
-#include "engraving/editing/undo.h"
+#include "engraving/editing/transaction/undostack.h"
 #include "engraving/types/types.h"
 
 #include "connectorinforeader.h"
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 using namespace mu::engraving::read400;
 
@@ -111,7 +111,7 @@ void ReadContext::setSpatium(double v)
     m_score->style().set(Sid::spatium, v);
 }
 
-compat::DummyElement* ReadContext::dummy() const
+DummyParent* ReadContext::dummy() const
 {
     return m_score->dummy();
 }
@@ -133,7 +133,7 @@ void ReadContext::addSpanner(Spanner* s)
 
 bool ReadContext::undoStackActive() const
 {
-    return m_score->undoStack()->hasActiveCommand();
+    return m_score->undoStack()->hasActiveTransaction();
 }
 
 bool ReadContext::isSameScore(const EngravingObject* obj) const

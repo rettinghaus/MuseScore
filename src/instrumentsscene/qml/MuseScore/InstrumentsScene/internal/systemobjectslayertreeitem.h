@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -46,7 +46,10 @@ public:
     void setSystemObjects(const SystemObjectGroups& systemObjects);
 
     Q_INVOKABLE QString staffId() const;
-    Q_INVOKABLE bool canAcceptDrop(const QVariant& item) const override;
+
+    bool canAcceptDrop(const AbstractLayoutPanelTreeItem* dragged, LayoutPanelItemType::DropPosition position) const override;
+
+    void collectRemoval(notation::INotationParts::ItemsRemoval& removal) const override;
 
 private:
     void onScoreChanged(const mu::engraving::ScoreChanges& changes) override;

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,37 +19,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #pragma once
 
+#include "async/channel.h"
 #include "async/notification.h"
+#include "draw/types/geometry.h"
+#include "modularity/ioc.h"
+#include "types/string.h"
 
-#include "inotationaccessibility.h"
-#include "inotationelements.h"
-#include "inotationinteraction.h"
-#include "inotationmidiinput.h"
-#include "inotationpainting.h"
-#include "inotationparts.h"
-#include "inotationsolomutestate.h"
-#include "inotationstyle.h"
-#include "inotationviewstate.h"
-#include "internal/inotationundostack.h"
-#include "notationtypes.h"
-
-class QString;
+#include "inotation_fwd.h" // IWYU pragma: export
+#include "types/viewmode.h"
 
 namespace mu::project {
 class INotationProject;
 }
 
 namespace mu::notation {
-class INotation;
-using INotationPtr = std::shared_ptr<INotation>;
-using INotationWeakPtr = std::weak_ptr<INotation>;
-using INotationPtrList = std::vector<INotationPtr>;
-
-class IMasterNotation;
-using IMasterNotationPtr = std::shared_ptr<IMasterNotation>;
-
 class INotation
 {
 public:
@@ -62,16 +48,16 @@ public:
 
     /// For MasterScores: the filename without extension
     /// For Scores: the excerpt name
-    virtual QString name() const = 0;
+    virtual muse::String name() const = 0;
 
     /// Filename without extension
-    virtual QString projectName() const = 0;
-    virtual QString projectNameAndPartName() const = 0;
+    virtual muse::String projectName() const = 0;
+    virtual muse::String projectNameAndPartName() const = 0;
 
     /// Title from score meta information; uses filename as fallback
-    virtual QString workTitle() const = 0;
-    virtual QString projectWorkTitle() const = 0;
-    virtual QString projectWorkTitleAndPartName() const = 0;
+    virtual muse::String workTitle() const = 0;
+    virtual muse::String projectWorkTitle() const = 0;
+    virtual muse::String projectWorkTitleAndPartName() const = 0;
 
     virtual bool isOpen() const = 0;
     virtual void setIsOpen(bool opened) = 0;
@@ -116,4 +102,6 @@ public:
     // notify
     virtual muse::async::Channel<muse::RectF> notationChanged() const = 0;
 };
+
+using INotationPtr = std::shared_ptr<INotation>;
 }

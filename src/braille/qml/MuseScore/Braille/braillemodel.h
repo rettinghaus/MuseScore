@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,8 +26,7 @@
 #include <qqmlintegration.h>
 
 #include "async/asyncable.h"
-#include "actions/actionable.h"
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
 #include "modularity/ioc.h"
 #include "notation/inotationconfiguration.h"
 
@@ -35,7 +34,7 @@
 #include "inotationbraille.h"
 
 namespace mu::braille {
-class BrailleModel : public QObject, public muse::Contextable, public muse::async::Asyncable, public muse::actions::Actionable
+class BrailleModel : public QObject, public muse::Contextable, public muse::async::Asyncable
 {
     Q_OBJECT
 
@@ -52,7 +51,7 @@ class BrailleModel : public QObject, public muse::Contextable, public muse::asyn
 
     muse::GlobalInject<notation::INotationConfiguration> notationConfiguration;
     muse::GlobalInject<braille::IBrailleConfiguration> brailleConfiguration;
-    muse::ContextInject<context::IGlobalContext> context = { this };
+    muse::ContextInject<project::IProjectSession> context = { this };
     muse::ContextInject<braille::INotationBraille> notationBraille = { this };
 
 public:

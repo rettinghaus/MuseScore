@@ -4,7 +4,7 @@
 # MuseScore Studio
 # Music Composition & Notation
 #
-# Copyright (C) 2021 MuseScore Limited
+# Copyright (C) 2021 MuseScore Limited and others
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License version 3 as
@@ -24,21 +24,24 @@ target_sources(notation PRIVATE
     notationmodule.cpp
     notationmodule.h
 
+    inotation_fwd.h
+    inotation.h
     imasternotation.h
     iexcerptnotation.h
-    inotation.h
     inotationpainting.h
     inotationviewstate.h
     inotationsolomutestate.h
     inotationnoteinput.h
     inotationselection.h
     inotationselectionfilter.h
+    inotationselectionrange.h
     inotationautomation.h
+    iclipboard.h
     inotationinteraction.h
     inotationstyle.h
+    inotationundostack.h
     inotationaccessibility.h
     inotationmidiinput.h
-    notationtypes.h
     inotationconfiguration.h
     inotationcontextconfiguration.h
     notationerrors.h
@@ -46,22 +49,75 @@ target_sources(notation PRIVATE
     inotationelements.h
     inotationparts.h
     iinstrumentsrepository.h
+    inotationcommandscontroller.h
+    inotationviewcontroller.h
+    iselectinstrumentscenario.h
 
-    internal/inotationundostack.h
+    notationcommands.h
+    notationcommandsenums.h
+    notationtypes.h
+    types/automationlane.h
+    types/editinputtypes.h
+    types/instrumentstypes.h
+    types/mimedata.h
+    types/loopboundaries.h
+    types/noteinputtypes.h
+    types/propertystyletypes.h
+    types/scorecreateoptions.h
+    types/staffparttypes.h
+    types/stringtunings.h
+    types/tempo.h
+    types/viewmode.h
+    types/zoomtype.h
+
+    view/controls/continuouspanel.cpp
+    view/controls/continuouspanel.h
+    view/controls/icontinuouspanelcontrol.h
+    view/controls/iloopmarkercontrol.h
+    view/controls/inotationscenecontrol.h
+    view/controls/iplaybackcursorcontrol.h
+    view/controls/loopmarker.cpp
+    view/controls/loopmarker.h
+    view/controls/notationruler.cpp
+    view/controls/notationruler.h
+    view/controls/notationscenecontrolslot.h
+    view/controls/noteinputcursor.cpp
+    view/controls/noteinputcursor.h
+    view/controls/pendingtupletmarker.cpp
+    view/controls/pendingtupletmarker.h
+    view/controls/playbackcursor.cpp
+    view/controls/playbackcursor.h
+    view/elementpopuptypes.cpp
+    view/elementpopuptypes.h
+    view/inotationscene.h
+    view/inotationview.h
+    view/inotationviewconfiguration.h
+    view/inotationviewplayback.h
+    view/notationscenebase.cpp
+    view/notationscenebase.h
+    view/notationviewbase.cpp
+    view/notationviewbase.h
+    view/notationviewcontroller.cpp
+    view/notationviewcontroller.h
+    view/notationviewinputcontroller.cpp
+    view/notationviewinputcontroller.h
+    view/outgoingdrag.h
+    view/viewcursor.h
+    view/viewtransform.cpp
+    view/viewtransform.h
+    view/viewtypes.h
+
+    internal/editerrorscontroller.cpp
+    internal/editerrorscontroller.h
     internal/excerptnotation.cpp
     internal/excerptnotation.h
     internal/igetscore.h
-    internal/inotationselectionrange.h
     internal/instrumentsrepository.cpp
     internal/instrumentsrepository.h
     internal/masternotation.cpp
     internal/masternotation.h
-    internal/masternotationparts.cpp
-    internal/masternotationparts.h
     internal/mscnotationwriter.cpp
     internal/mscnotationwriter.h
-    internal/mscoreerrorscontroller.cpp
-    internal/mscoreerrorscontroller.h
     internal/notation.cpp
     internal/notation.h
     internal/notationaccessibility.cpp
@@ -105,7 +161,14 @@ target_sources(notation PRIVATE
     internal/scorecallbacks.h
     internal/searchcommandsparser.cpp
     internal/searchcommandsparser.h
+    internal/notationactioncontroller.cpp
+    internal/notationactioncontroller.h
+    internal/notationcommandsregister.cpp
+    internal/notationcommandsregister.h
+    internal/notationcommandsstate.cpp
+    internal/notationcommandsstate.h
 
+    utilities/offsetutilities.h
     utilities/scorerangeutilities.cpp
     utilities/scorerangeutilities.h
 )
@@ -123,7 +186,7 @@ else()
     )
 endif()
 
-if(NOT OS_IS_WASM)
+if(NOT OS_IS_WASM AND MUSE_QT_SUPPORT)
     target_sources(notation PRIVATE
         internal/engravingfontscontroller.cpp
         internal/engravingfontscontroller.h

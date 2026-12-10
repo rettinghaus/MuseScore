@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -23,8 +23,10 @@
 #pragma once
 
 #include "modularity/imoduleinterface.h"
+#include "async/promise.h"
+#include "types/ret.h"
 
-#include "project/types/projecttypes.h"
+#include "project/types/projectfile.h"
 
 namespace mu::appshell {
 class IStartupScenario : MODULE_CONTEXT_INTERFACE
@@ -42,7 +44,7 @@ public:
     virtual void setStartupScoreFile(const std::optional<project::ProjectFile>& file) = 0;
 
     virtual void runOnSplashScreen() = 0;
-    virtual void runAfterSplashScreen() = 0;
+    virtual muse::async::Promise<muse::Ret> runAfterSplashScreen() = 0;
     virtual bool startupCompleted() const = 0;
 };
 }

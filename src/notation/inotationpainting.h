@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -24,10 +24,12 @@
 
 #include <memory>
 
-#include "notationtypes.h"
+#include "async/notification.h"
 
 #include "draw/painter.h"
 #include "engraving/rendering/iscorerenderer.h"
+
+#include "types/viewmode.h"
 
 namespace mu::notation {
 class INotationPainting
@@ -45,7 +47,19 @@ public:
     virtual muse::SizeF pageSizeInch() const = 0;
     virtual muse::SizeF pageSizeInch(const Options& opt) const = 0;
 
-    virtual void paintView(muse::draw::Painter* painter, const muse::RectF& frameRect, bool isPrinting, bool isAutomation) = 0;
+    struct ViewOptions {
+        muse::RectF frameRect;
+        bool isPrinting = false;
+        bool isAutomation = false;
+        muse::draw::Pixmap pageWallpaper; // the page background is filled with the color if it is not set
+        bool isPaintInteraction = true; // if false, only the score is painted, the interaction is painted by paintInteraction
+    };
+
+    virtual void paintView(muse::draw::Painter* painter, const ViewOptions& opt) = 0;
+
+    //! NOTE Paints the interaction over the score of the view: the selection, the grips, the shadow note, the lasso, the drop target...
+    //! The same as paintView paints after the score, so the score can be painted separately (e.g. cached)
+    virtual void paintInteraction(muse::draw::Painter* painter) = 0;
     virtual void paintPdf(muse::draw::Painter* painter, const Options& opt) = 0;
     virtual void paintPrint(muse::draw::Painter* painter, const Options& opt) = 0;
     virtual void paintPng(muse::draw::Painter* painter, const Options& opt) = 0;

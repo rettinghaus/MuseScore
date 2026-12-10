@@ -6,11 +6,15 @@
     <Style>
       <windsNameByGroup>0</windsNameByGroup>
       <vocalsNameByGroup>0</vocalsNameByGroup>
+      <lyricsStackingOrder>0</lyricsStackingOrder>
       <maskBarlinesForText>0</maskBarlinesForText>
       <dividerLeftAlignToSystemBarline>0</dividerLeftAlignToSystemBarline>
       <dividerRightAlignToSystemBarline>0</dividerRightAlignToSystemBarline>
       <scaleRythmicSpacingForSmallNotes>0</scaleRythmicSpacingForSmallNotes>
       <verticallyAlignChordSymbols>0</verticallyAlignChordSymbols>
+      <maskSlursOverSignatures>0</maskSlursOverSignatures>
+      <maskTiesOverSignatures>0</maskTiesOverSignatures>
+      <measureNumberAvoidance>move-clear</measureNumberAvoidance>
       <changesBeforeBarlineRepeats>0</changesBeforeBarlineRepeats>
       <changesBeforeBarlineOtherJumps>0</changesBeforeBarlineOtherJumps>
       <showCourtesiesRepeats>0</showCourtesiesRepeats>
@@ -35,10 +39,11 @@
     <metaTag name="workNumber"></metaTag>
     <metaTag name="workTitle">testpart1</metaTag>
     <Part id="1">
+      <eid>YE_YE</eid>
       <Staff>
         <eid>C_C</eid>
         <StaffType group="pitched">
-          <name>Standard</name>
+          <name>stdNormal</name>
           </StaffType>
         </Staff>
       <Instrument id="alto">
@@ -74,10 +79,11 @@
         </Instrument>
       </Part>
     <Part id="2">
+      <eid>ZE_ZE</eid>
       <Staff>
         <eid>D_D</eid>
         <StaffType group="pitched">
-          <name>Standard</name>
+          <name>stdNormal</name>
           </StaffType>
         </Staff>
       <Instrument id="tenor">
@@ -118,8 +124,8 @@
         <sizeIsSpatiumDependent>1</sizeIsSpatiumDependent>
         <eid>E_E</eid>
         <Text>
-          <eid>F_F</eid>
           <style>title</style>
+          <eid>F_F</eid>
           <text>testpart1</text>
           </Text>
         <Image>
@@ -825,8 +831,12 @@
       <Style>
         <windsNameByGroup>0</windsNameByGroup>
         <vocalsNameByGroup>0</vocalsNameByGroup>
+        <lyricsStackingOrder>0</lyricsStackingOrder>
         <dividerLeftAlignToSystemBarline>0</dividerLeftAlignToSystemBarline>
         <dividerRightAlignToSystemBarline>0</dividerRightAlignToSystemBarline>
+        <maskSlursOverSignatures>0</maskSlursOverSignatures>
+        <maskTiesOverSignatures>0</maskTiesOverSignatures>
+        <measureNumberAvoidance>move-clear</measureNumberAvoidance>
         <spatium>1.75</spatium>
         </Style>
       <showInvisible>1</showInvisible>
@@ -835,11 +845,12 @@
       <showMargins>0</showMargins>
       <metaTag name="partName">Alto</metaTag>
       <Part id="1">
+        <eid>aE_aE</eid>
         <Staff>
           <eid>7B_7B</eid>
           <linkedTo>C_C</linkedTo>
           <StaffType group="pitched">
-            <name>Standard</name>
+            <name>stdNormal</name>
             </StaffType>
           </Staff>
         <Instrument id="alto">
@@ -881,9 +892,9 @@
           <eid>8B_8B</eid>
           <linkedTo>E_E</linkedTo>
           <Text>
+            <style>title</style>
             <eid>9B_9B</eid>
             <linkedTo>F_F</linkedTo>
-            <style>title</style>
             <text>testpart1</text>
             </Text>
           <Image>
@@ -892,8 +903,8 @@
             <size w="38.52" h="38.64"/>
             </Image>
           <Text>
-            <eid>/B_/B</eid>
             <style>instrument_excerpt</style>
+            <eid>/B_/B</eid>
             <text>Alto</text>
             </Text>
           </VBox>
@@ -1303,8 +1314,12 @@
       <Style>
         <windsNameByGroup>0</windsNameByGroup>
         <vocalsNameByGroup>0</vocalsNameByGroup>
+        <lyricsStackingOrder>0</lyricsStackingOrder>
         <dividerLeftAlignToSystemBarline>0</dividerLeftAlignToSystemBarline>
         <dividerRightAlignToSystemBarline>0</dividerRightAlignToSystemBarline>
+        <maskSlursOverSignatures>0</maskSlursOverSignatures>
+        <maskTiesOverSignatures>0</maskTiesOverSignatures>
+        <measureNumberAvoidance>move-clear</measureNumberAvoidance>
         <spatium>1.75</spatium>
         </Style>
       <showInvisible>1</showInvisible>
@@ -1313,11 +1328,12 @@
       <showMargins>0</showMargins>
       <metaTag name="partName">Tenor</metaTag>
       <Part id="2">
+        <eid>bE_bE</eid>
         <Staff>
           <eid>LD_LD</eid>
           <linkedTo>D_D</linkedTo>
           <StaffType group="pitched">
-            <name>Standard</name>
+            <name>stdNormal</name>
             </StaffType>
           </Staff>
         <Instrument id="tenor">
@@ -1359,14 +1375,14 @@
           <eid>MD_MD</eid>
           <linkedTo>E_E</linkedTo>
           <Text>
+            <style>title</style>
             <eid>ND_ND</eid>
             <linkedTo>F_F</linkedTo>
-            <style>title</style>
             <text>testpart1</text>
             </Text>
           <Text>
-            <eid>OD_OD</eid>
             <style>instrument_excerpt</style>
+            <eid>OD_OD</eid>
             <text>Tenor</text>
             </Text>
           </VBox>

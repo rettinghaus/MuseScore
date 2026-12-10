@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,14 +22,16 @@
 
 #include "undoredotoolbarmodel.h"
 
+#include "notation/inotation.h"
+#include "notation/inotationundostack.h"
+
 #include "uicomponents/qml/Muse/UiComponents/toolbaritem.h"
+
+#include "notation/notationcommands.h"
 
 using namespace mu::notation;
 using namespace muse;
 using namespace muse::uicomponents;
-
-static const actions::ActionCode UNDO_ACTION_CODE("action://notation/undo");
-static const actions::ActionCode REDO_ACTION_CODE("action://notation/redo");
 
 UndoRedoToolbarModel::UndoRedoToolbarModel(QObject* parent)
     : AbstractToolBarModel(parent)
@@ -38,77 +40,43 @@ UndoRedoToolbarModel::UndoRedoToolbarModel(QObject* parent)
 
 void UndoRedoToolbarModel::load()
 {
-    actions::ActionCodeList itemsCodes = {
-        UNDO_ACTION_CODE,
-        REDO_ACTION_CODE
-    };
-
-    ToolBarItemList items;
-    for (const actions::ActionCode& code : itemsCodes) {
-        ToolBarItem* item = makeItem(code);
-        item->setIsTransparent(true);
-        items << item;
-    }
-
-    setItems(items);
-
     AbstractToolBarModel::load();
 
-    context()->currentNotationChanged().onNotify(this, [this]() {
-        updateItems();
+    ToolBarItemList items = {
+        makeItem(UndoCommand::id),
+        makeItem(RedoCommand::id),
+    };
 
-        subsribeOnUndoStackChanges();
-    });
-
-    subsribeOnUndoStackChanges();
+    setItems(items);
 }
 
-void UndoRedoToolbarModel::onActionsStateChanges(const muse::actions::ActionCodeList& codes)
+void UndoRedoToolbarModel::onCommandStateChanged(const muse::rcommand::Command& command, const muse::rcommand::CommandState& state)
 {
-    auto stack = undoStack();
+    AbstractToolBarModel::onCommandStateChanged(command, state);
 
-    for (const actions::ActionCode& code : codes) {
-        if (code == UNDO_ACTION_CODE) {
-            ToolBarItem* undoItem = findItemPtr(UNDO_ACTION_CODE);
-            if (undoItem) {
-                const TranslatableString undoActionName = stack ? stack->topMostUndoActionName() : TranslatableString();
-                undoItem->setTitle(undoActionName.isEmpty()
-                                   ? TranslatableString("action", "Undo")
-                                   : TranslatableString("action", "Undo ‘%1’").arg(undoActionName));
-            }
-        } else if (code == REDO_ACTION_CODE) {
-            ToolBarItem* redoItem = findItemPtr(REDO_ACTION_CODE);
-            if (redoItem) {
-                const TranslatableString redoActionName = stack ? stack->topMostRedoActionName() : TranslatableString();
-                redoItem->setTitle(redoActionName.isEmpty()
-                                   ? TranslatableString("action", "Redo")
-                                   : TranslatableString("action", "Redo ‘%1’").arg(redoActionName));
-            }
+    INotationUndoStackPtr stack = undoStack();
+
+    if (command == UndoCommand::id) {
+        ToolBarItem* undoItem = findItemPtr(UndoCommand::id);
+        if (undoItem) {
+            const TranslatableString undoActionName = stack ? stack->topMostUndoActionName() : TranslatableString();
+            undoItem->setTitle(undoActionName.isEmpty()
+                               ? TranslatableString("action", "Undo")
+                               : TranslatableString("action", "Undo ‘%1’").arg(undoActionName));
+        }
+    } else if (command == RedoCommand::id) {
+        ToolBarItem* redoItem = findItemPtr(RedoCommand::id);
+        if (redoItem) {
+            const TranslatableString redoActionName = stack ? stack->topMostRedoActionName() : TranslatableString();
+            redoItem->setTitle(redoActionName.isEmpty()
+                               ? TranslatableString("action", "Redo")
+                               : TranslatableString("action", "Redo ‘%1’").arg(redoActionName));
         }
     }
-
-    AbstractToolBarModel::onActionsStateChanges(codes);
 }
 
 INotationUndoStackPtr UndoRedoToolbarModel::undoStack() const
 {
     INotationPtr notation = context()->currentNotation();
     return notation ? notation->undoStack() : nullptr;
-}
-
-void UndoRedoToolbarModel::updateItems()
-{
-    onActionsStateChanges({ UNDO_ACTION_CODE, REDO_ACTION_CODE });
-}
-
-void UndoRedoToolbarModel::subsribeOnUndoStackChanges()
-{
-    auto stack = undoStack();
-    if (!stack) {
-        return;
-    }
-
-    stack->stackChanged().onNotify(this, [this]() {
-        updateItems();
-    }, Asyncable::Mode::SetReplace /* FIXME */);
 }

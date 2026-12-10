@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,9 +26,6 @@
 #include "draw/types/geometry.h"
 
 #include "modularity/ioc.h"
-#include "../iengravingconfiguration.h"
-#include "../iengravingcontextconfiguration.h"
-#include "../rendering/iscorerenderer.h"
 #include "../rendering/paintoptions.h"
 
 #include "../infrastructure/ld_access.h"
@@ -53,7 +50,16 @@ class Painter;
     LayoutData* mutldata() { return static_cast<Class::LayoutData*>(EngravingItem::mutldata()); } \
     LayoutData* createLayoutData() const override { return new Class::LayoutData(); } \
 
+namespace mu::engraving::rendering {
+class IScoreRenderer;
+}
+
 namespace mu::engraving {
+class IEngravingConfiguration;
+class IEngravingContextConfiguration;
+
+class Transaction;
+
 template<typename T>
 inline void dump(const ld_field<T>& f, std::stringstream& ss)
 {
@@ -74,16 +80,6 @@ typedef std::shared_ptr<AccessibleItem> AccessibleItemPtr;
 
 enum class Pid : short;
 class StaffType;
-
-//---------------------------------------------------------
-//   OffsetChange
-//---------------------------------------------------------
-
-enum class OffsetChange : signed char {
-    RELATIVE_OFFSET   = -1,
-    NONE              =  0,
-    ABSOLUTE_OFFSET   =  1
-};
 
 //---------------------------------------------------------
 //   ElementFlag
@@ -140,8 +136,6 @@ enum class KerningType : unsigned char
     ALLOW_COLLISION,
 };
 
-using EngravingItemList = std::vector<EngravingItem*>;
-
 //-------------------------------------------------------------------
 //    @@ EngravingItem
 ///     \brief Base class of score layout elements
@@ -167,8 +161,14 @@ public:
 
     void deleteLater();
 
-    EngravingItem* parentItem(bool explicitParent = true) const;
-    EngravingItemList childrenItems(bool all = false) const;
+    //! Item-typed variant of ownershipParent(); additionally null when the
+    //! owner is not an item.
+    EngravingItem* ownershipParentItem() const;
+
+    //! The parent in the visual hierarchy, which positions are relative to.
+    //! Defaults to the owner; overridden where placement differs from ownership
+    //! (e.g. measures are placed on systems, but not owned by them).
+    virtual EngravingItem* layoutParent() const;
 
     const std::shared_ptr<IEngravingConfiguration>& configuration() const;
     const muse::modularity::ContextPtr& iocContext() const;
@@ -223,6 +223,9 @@ public:
     bool sizeIsSpatiumDependent() const override { return !flag(ElementFlag::SIZE_SPATIUM_DEPENDENT); }
     void setSizeIsSpatiumDependent(bool v) { setFlag(ElementFlag::SIZE_SPATIUM_DEPENDENT, !v); }
     bool offsetIsSpatiumDependent() const override;
+
+    virtual PointF defaultPos() const;
+    virtual Sid defaultPosSid() const;
 
     PlacementV placement() const;
     void setPlacement(PlacementV val) { setFlag(ElementFlag::PLACE_ABOVE, !bool(val)); }
@@ -324,7 +327,7 @@ public:
     virtual void setTrack(track_idx_t val);
 
     int z() const;
-    void setZ(int val);
+    virtual void setZ(int val);
 
     staff_idx_t staffIdx() const;
     void setStaffIdx(staff_idx_t val);
@@ -337,7 +340,9 @@ public:
     bool hasStaff() const;
     const StaffType* staffType() const;
     bool onTabStaff() const;
+    bool onJianpuStaff() const;
     Part* part() const;
+    Part* originPart() const; // Delegates to an origin part for items in shared parts
 
     virtual void add(EngravingItem*);
     virtual void remove(EngravingItem*);
@@ -384,7 +389,7 @@ public:
 
  Reimplemented by elements that accept drops.
 */
-    virtual EngravingItem* drop(EditData&) { return 0; }
+    virtual EngravingItem* drop(Transaction&, EditData&) { return 0; }
 
     mutable bool itemDiscovered = false;       // helper flag for bsp
 
@@ -424,6 +429,7 @@ public:
     bool enabled() const { return flag(ElementFlag::ENABLED); }
     void setEnabled(bool val) { setFlag(ElementFlag::ENABLED, val); }
 
+    virtual bool autoplaceApplies() const { return autoplaceAppliesToType(type()); }
     bool autoplace() const;
     virtual void setAutoplace(bool v) { setFlag(ElementFlag::NO_AUTOPLACE, !v); }
     bool addToSkyline() const { return !(m_flags & (ElementFlag::INVISIBLE | ElementFlag::NO_AUTOPLACE)) && !ldata()->isSkipDraw(); }
@@ -470,6 +476,15 @@ public:
     bool accessibleEnabled() const;
     void setAccessibleEnabled(bool enabled);
 
+    //! Parent in the accessibility hierarchy: the layout parent when placed; the head of
+    //! the tree the unattached objects form when attached to nothing; null in between,
+    //! i.e. while attached to something that does not place it.
+    virtual EngravingItem* accessibleParentItem() const;
+    //! Children in the accessibility hierarchy: the items that name this one as their
+    //! accessibleParentItem(). Those are the children it owns, unless ownership and
+    //! placement diverge, in which case the item that places them lists them instead.
+    virtual EngravingItemList accessibleChildren() const;
+
     virtual String accessibleInfo() const;
     virtual String screenReaderInfo() const { return accessibleInfo(); }
     //  if the screen-reader needs a special string (see note for example)
@@ -502,15 +517,8 @@ public:
     virtual EngravingItem* findLinkedInScore(const Score* score) const;
     EngravingItem* findLinkedInStaff(const Staff* staff) const;
 
-    struct Autoplace {
-        OffsetChange offsetChanged = OffsetChange::NONE;     // set by user actions that change offset, used by autoplace
-        PointF changedPos;                                   // position set when changing offset
-    };
-
     struct LayoutData {
         virtual ~LayoutData() = default;
-
-        Autoplace autoplace;
 
         virtual void reset()
         {
@@ -588,8 +596,6 @@ public:
         void setMask(const Shape& m) { m_mask.set_value(m); }
         const Shape& mask() const { return m_mask.value(); }
 
-        OffsetChange offsetChanged() const { return autoplace.offsetChanged; }
-
         void connectItemSnappedBefore(EngravingItem* itemBefore);
         void disconnectItemSnappedBefore();
         void connectItemSnappedAfter(EngravingItem* itemAfter);
@@ -597,17 +603,7 @@ public:
         void disconnectSnappedItems() { disconnectItemSnappedBefore(); disconnectItemSnappedAfter(); }
         EngravingItem* itemSnappedBefore() const { return m_itemSnappedBefore; }
         EngravingItem* itemSnappedAfter() const { return m_itemSnappedAfter; }
-
-        struct StaffCenteringInfo {
-            double availableVertSpaceAbove = 0.0;
-            double availableVertSpaceBelow = 0.0;
-        };
-        const StaffCenteringInfo& staffCenteringInfo() const { return m_staffCenteringInfo; }
-        void setStaffCenteringInfo(double availSpaceAbove, double availSpaceBelow)
-        {
-            m_staffCenteringInfo.availableVertSpaceAbove = availSpaceAbove;
-            m_staffCenteringInfo.availableVertSpaceBelow = availSpaceBelow;
-        }
+        void scanConnectedItemsInSnappingChain(const System* system, const std::function<void(EngravingItem*)>& func) const;
 
         void dump(std::stringstream& ss) const;
 
@@ -644,7 +640,9 @@ public:
         EngravingItem* m_itemSnappedBefore = nullptr;
         EngravingItem* m_itemSnappedAfter = nullptr;
 
-        StaffCenteringInfo m_staffCenteringInfo;
+        // STAVE SHARING
+        EngravingItem* m_sharedItem = nullptr;
+        std::vector<EngravingItem*> m_originItems;
     };
 
     const LayoutData* ldata() const;
@@ -669,7 +667,20 @@ public:
     virtual bool canBeExcludedFromOtherParts() const { return false; }
     virtual void manageExclusionFromParts(bool exclude);
 
+    EngravingItem* sharedItem() const;
+    const std::vector<EngravingItem*>& originItems() const;
+    static void connectSharedItem(EngravingItem* sharedItem, EngravingItem* originItem);
+    static void disconnectSharedItem(EngravingItem* sharedItem, EngravingItem* originItem);
+    static void disconnectAllOriginItems(EngravingItem* sharedItem);
+    static void disconnectSharedTree(EngravingItem* item);
+
     virtual bool isBefore(const EngravingItem* item) const;
+
+    /** The staff this item would be centered against if it were centered between staves, or
+     * nullptr if there is none. `system` limits the search to the staves visible on that
+     * system; if null, the system this item is laid out on is used.
+     */
+    const Staff* staffToCenterAgainst(bool above, const System* system = nullptr) const;
 
     //! --- Old Interface ---
     void setbbox(const RectF& r) { mutldata()->setBbox(r); }
@@ -695,8 +706,6 @@ public:
     void checkVoiceAssignmentCompatibleWithTrack();
     virtual bool elementAppliesToTrack(const track_idx_t refTrack) const;
     void setPlacementBasedOnVoiceAssignment(DirectionV styledDirection);
-
-    void setOffsetChanged(bool val, bool absolute = true, const PointF& diff = PointF());
     //! ---------------------
 
 protected:

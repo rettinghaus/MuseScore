@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,8 +22,6 @@
 
 #include "systemtext.h"
 
-using namespace mu;
-
 namespace mu::engraving {
 //---------------------------------------------------------
 //   systemStyle
@@ -38,7 +36,7 @@ static const ElementStyle systemStyle {
 //   SystemText
 //---------------------------------------------------------
 
-SystemText::SystemText(Segment* parent, TextStyleType tid, ElementType type)
+SystemText::SystemText(DummyParentOr<Segment> parent, TextStyleType tid, ElementType type)
     : StaffTextBase(type, parent, tid, ElementFlag::SYSTEM | ElementFlag::MOVABLE | ElementFlag::ON_STAFF)
 {
     initElementStyle(&systemStyle);

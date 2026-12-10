@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2022 MuseScore Limited
+ * Copyright (C) 2022 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -25,15 +25,14 @@
 #include <qqmlintegration.h>
 
 #include "async/asyncable.h"
-#include "actions/actionable.h"
 
 #include "modularity/ioc.h"
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
 
 #include "engraving/dom/engravingitem.h"
 
 namespace mu::notation {
-class AbstractElementPopupModel : public QObject, public muse::Contextable, public muse::async::Asyncable, public muse::actions::Actionable
+class AbstractElementPopupModel : public QObject, public muse::Contextable, public muse::async::Asyncable
 {
     Q_OBJECT
     QML_ELEMENT;
@@ -43,8 +42,7 @@ class AbstractElementPopupModel : public QObject, public muse::Contextable, publ
     Q_PROPERTY(QRect itemRect READ itemRect NOTIFY itemRectChanged)
 
 public:
-    muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher = { this };
-    muse::ContextInject<context::IGlobalContext> globalContext = { this };
+    muse::ContextInject<project::IProjectSession> projectSession = { this };
 
 public:
     enum class PopupModelType {
@@ -57,7 +55,8 @@ public:
         TYPE_DYNAMIC,
         TYPE_TEXT,
         TYPE_PARTIAL_TIE,
-        TYPE_SHADOW_NOTE
+        TYPE_SHADOW_NOTE,
+        TYPE_STAVE_SHARING_CHANGE
     };
     Q_ENUM(PopupModelType)
 
@@ -79,6 +78,7 @@ signals:
 protected:
     virtual void updateItemRect();
     virtual bool ignoreTextEditingChanges() const { return true; }
+    virtual void onItemDestroyed();
 
     muse::PointF fromLogical(muse::PointF point) const;
     muse::RectF fromLogical(muse::RectF rect) const;
@@ -92,14 +92,15 @@ protected:
     notation::INotationPtr currentNotation() const;
     INotationInteractionPtr interaction() const;
 
-    void changeItemProperty(engraving::Pid id, const PropertyValue& value);
-    void changeItemProperty(engraving::Pid id, const PropertyValue& value, engraving::PropertyFlags flags);
+    void changeItemProperty(engraving::Pid id, const engraving::PropertyValue& value);
+    void changeItemProperty(engraving::Pid id, const engraving::PropertyValue& value, engraving::PropertyFlags flags);
 
-    EngravingItem* m_item = nullptr;
+    engraving::EngravingItem* m_item = nullptr;
     QRect m_itemRect;
 
 private:
     INotationSelectionPtr selection() const;
+    mu::engraving::Score* score() const;
 
     engraving::ElementType elementType() const;
     const engraving::ElementTypeSet& dependentElementTypes() const;

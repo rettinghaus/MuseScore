@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,10 +19,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #pragma once
 
 #include "../inotationviewstate.h"
 #include "async/asyncable.h"
+
+#include "draw/types/transform.h"
 
 #include "modularity/ioc.h"
 #include "../inotationcontextconfiguration.h"
@@ -43,8 +46,8 @@ public:
     void setMatrixInited(bool inited) override;
 
     const muse::draw::Transform& matrix() const override;
-    muse::async::Channel<muse::draw::Transform, NotationPaintView*> matrixChanged() const override;
-    void setMatrix(const muse::draw::Transform& matrix, NotationPaintView* sender) override;
+    muse::async::Channel<muse::draw::Transform, const void*> matrixChanged() const override;
+    void setMatrix(const muse::draw::Transform& matrix, const void* sender) override;
 
     muse::ValCh<int> zoomPercentage() const override;
 
@@ -67,7 +70,7 @@ public:
 private:
     bool m_isMatrixInited = false;
     muse::draw::Transform m_matrix;
-    muse::async::Channel<muse::draw::Transform, NotationPaintView*> m_matrixChanged;
+    muse::async::Channel<muse::draw::Transform, const void*> m_matrixChanged;
     muse::ValCh<int> m_zoomPercentage;
     muse::ValCh<ZoomType> m_zoomType;
 

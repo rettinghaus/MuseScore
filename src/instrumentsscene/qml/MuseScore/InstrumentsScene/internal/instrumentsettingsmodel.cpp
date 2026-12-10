@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,9 +19,15 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #include "instrumentsettingsmodel.h"
 
 #include "engraving/types/types.h"
+
+#include "notation/imasternotation.h"
+#include "notation/inotation.h"
+#include "notation/inotationparts.h"
+#include "notation/inotationundostack.h" // IWYU pragma: keep
 
 using namespace muse;
 using namespace mu::instrumentsscene;
@@ -108,7 +114,7 @@ void InstrumentSettingsModel::setInstrumentName(const QString& name)
     }
 
     m_instrumentName = name;
-    notationParts()->setInstrumentName(m_instrumentKey, name);
+    notationParts()->setInstrumentName(m_instrumentKey, muse::String::fromQString(name));
 }
 
 void InstrumentSettingsModel::setAbbreviature(const QString& abbreviature)
@@ -118,7 +124,7 @@ void InstrumentSettingsModel::setAbbreviature(const QString& abbreviature)
     }
 
     m_instrumentAbbreviature = abbreviature;
-    notationParts()->setInstrumentAbbreviature(m_instrumentKey, abbreviature);
+    notationParts()->setInstrumentAbbreviature(m_instrumentKey, muse::String::fromQString(abbreviature));
 }
 
 void InstrumentSettingsModel::setNumber(int v)
@@ -183,7 +189,7 @@ INotationPtr InstrumentSettingsModel::currentNotation() const
 
 INotationPtr InstrumentSettingsModel::currentMasterNotation() const
 {
-    IMasterNotationPtr master = context()->currentMasterNotation();
+    IMasterNotationPtr master = context()->masterNotation();
     return master ? master->notation() : nullptr;
 }
 

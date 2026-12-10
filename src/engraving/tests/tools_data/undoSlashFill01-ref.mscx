@@ -22,8 +22,9 @@
     <metaTag name="workNumber"></metaTag>
     <metaTag name="workTitle"></metaTag>
     <Part id="1">
+      <eid>C_C</eid>
       <Staff>
-        <eid>C_C</eid>
+        <eid>D_D</eid>
         <StaffType group="pitched">
           <name>stdNormal</name>
           </StaffType>
@@ -73,8 +74,9 @@
         </Instrument>
       </Part>
     <Part id="2">
+      <eid>E_E</eid>
       <Staff>
-        <eid>D_D</eid>
+        <eid>F_F</eid>
         <StaffType group="percussion">
           <name>perc5Line</name>
           <keysig>0</keysig>
@@ -310,29 +312,29 @@
       </Part>
     <Staff id="1">
       <Measure>
-        <eid>E_E</eid>
+        <eid>G_G</eid>
         <voice>
           <TimeSig>
-            <eid>F_F</eid>
+            <eid>H_H</eid>
             <sigN>4</sigN>
             <sigD>4</sigD>
             </TimeSig>
           <Chord>
-            <eid>G_G</eid>
+            <eid>I_I</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>H_H</eid>
+              <eid>J_J</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>I_I</eid>
+            <eid>j_j</eid>
             <durationType>quarter</durationType>
             <noStem>1</noStem>
             <StemDirection>down</StemDirection>
             <Note>
-              <eid>J_J</eid>
+              <eid>k_k</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               <head>slash</head>
@@ -342,12 +344,12 @@
               </Note>
             </Chord>
           <Chord>
-            <eid>K_K</eid>
+            <eid>l_l</eid>
             <durationType>quarter</durationType>
             <noStem>1</noStem>
             <StemDirection>down</StemDirection>
             <Note>
-              <eid>L_L</eid>
+              <eid>m_m</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               <head>slash</head>
@@ -359,26 +361,26 @@
           </voice>
         </Measure>
       <Measure>
-        <eid>M_M</eid>
+        <eid>L_L</eid>
         <voice>
           <Rest>
-            <eid>N_N</eid>
+            <eid>M_M</eid>
             <durationType>half</durationType>
             </Rest>
           <Chord>
-            <eid>O_O</eid>
+            <eid>N_N</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>P_P</eid>
+              <eid>O_O</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>Q_Q</eid>
+            <eid>P_P</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>R_R</eid>
+              <eid>Q_Q</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
@@ -386,99 +388,99 @@
           </voice>
         <voice>
           <Chord>
-            <eid>S_S</eid>
+            <eid>n_n</eid>
             <durationType>quarter</durationType>
             <noStem>1</noStem>
             <StemDirection>down</StemDirection>
             <Note>
-              <eid>T_T</eid>
+              <eid>o_o</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               <head>slash</head>
               <play>0</play>
               <fixed>1</fixed>
               <fixedLine>4</fixedLine>
+              </Note>
+            </Chord>
+          <Chord>
+            <eid>p_p</eid>
+            <durationType>quarter</durationType>
+            <noStem>1</noStem>
+            <StemDirection>down</StemDirection>
+            <Note>
+              <eid>q_q</eid>
+              <pitch>71</pitch>
+              <tpc>19</tpc>
+              <head>slash</head>
+              <play>0</play>
+              <fixed>1</fixed>
+              <fixedLine>4</fixedLine>
+              </Note>
+            </Chord>
+          <Chord>
+            <eid>r_r</eid>
+            <durationType>quarter</durationType>
+            <noStem>1</noStem>
+            <StemDirection>down</StemDirection>
+            <Note>
+              <eid>s_s</eid>
+              <pitch>71</pitch>
+              <tpc>19</tpc>
+              <head>slash</head>
+              <play>0</play>
+              <fixed>1</fixed>
+              <fixedLine>4</fixedLine>
+              </Note>
+            </Chord>
+          <Chord>
+            <eid>t_t</eid>
+            <durationType>quarter</durationType>
+            <noStem>1</noStem>
+            <StemDirection>down</StemDirection>
+            <Note>
+              <eid>u_u</eid>
+              <pitch>71</pitch>
+              <tpc>19</tpc>
+              <head>slash</head>
+              <play>0</play>
+              <fixed>1</fixed>
+              <fixedLine>4</fixedLine>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        <eid>R_R</eid>
+        <voice>
+          <Chord>
+            <eid>S_S</eid>
+            <durationType>quarter</durationType>
+            <Note>
+              <eid>T_T</eid>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
               </Note>
             </Chord>
           <Chord>
             <eid>U_U</eid>
             <durationType>quarter</durationType>
-            <noStem>1</noStem>
-            <StemDirection>down</StemDirection>
             <Note>
               <eid>V_V</eid>
-              <pitch>71</pitch>
-              <tpc>19</tpc>
-              <head>slash</head>
-              <play>0</play>
-              <fixed>1</fixed>
-              <fixedLine>4</fixedLine>
-              </Note>
-            </Chord>
-          <Chord>
-            <eid>W_W</eid>
-            <durationType>quarter</durationType>
-            <noStem>1</noStem>
-            <StemDirection>down</StemDirection>
-            <Note>
-              <eid>X_X</eid>
-              <pitch>71</pitch>
-              <tpc>19</tpc>
-              <head>slash</head>
-              <play>0</play>
-              <fixed>1</fixed>
-              <fixedLine>4</fixedLine>
-              </Note>
-            </Chord>
-          <Chord>
-            <eid>Y_Y</eid>
-            <durationType>quarter</durationType>
-            <noStem>1</noStem>
-            <StemDirection>down</StemDirection>
-            <Note>
-              <eid>Z_Z</eid>
-              <pitch>71</pitch>
-              <tpc>19</tpc>
-              <head>slash</head>
-              <play>0</play>
-              <fixed>1</fixed>
-              <fixedLine>4</fixedLine>
-              </Note>
-            </Chord>
-          </voice>
-        </Measure>
-      <Measure>
-        <eid>a_a</eid>
-        <voice>
-          <Chord>
-            <eid>b_b</eid>
-            <durationType>quarter</durationType>
-            <Note>
-              <eid>c_c</eid>
-              <pitch>72</pitch>
-              <tpc>14</tpc>
-              </Note>
-            </Chord>
-          <Chord>
-            <eid>d_d</eid>
-            <durationType>quarter</durationType>
-            <Note>
-              <eid>e_e</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
             </Chord>
           <Rest>
-            <eid>f_f</eid>
+            <eid>W_W</eid>
             <durationType>half</durationType>
             </Rest>
           </voice>
         <voice>
           <Chord>
-            <eid>g_g</eid>
+            <eid>X_X</eid>
             <durationType>whole</durationType>
             <Note>
-              <eid>h_h</eid>
+              <eid>Y_Y</eid>
               <pitch>64</pitch>
               <tpc>18</tpc>
               </Note>
@@ -486,13 +488,13 @@
           </voice>
         <voice>
           <Chord>
-            <eid>i_i</eid>
+            <eid>v_v</eid>
             <small>1</small>
             <durationType>quarter</durationType>
             <noStem>1</noStem>
             <StemDirection>up</StemDirection>
             <Note>
-              <eid>j_j</eid>
+              <eid>w_w</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               <head>slash</head>
@@ -502,13 +504,13 @@
               </Note>
             </Chord>
           <Chord>
-            <eid>k_k</eid>
+            <eid>x_x</eid>
             <small>1</small>
             <durationType>quarter</durationType>
             <noStem>1</noStem>
             <StemDirection>up</StemDirection>
             <Note>
-              <eid>l_l</eid>
+              <eid>y_y</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               <head>slash</head>
@@ -518,13 +520,13 @@
               </Note>
             </Chord>
           <Chord>
-            <eid>m_m</eid>
+            <eid>z_z</eid>
             <small>1</small>
             <durationType>quarter</durationType>
             <noStem>1</noStem>
             <StemDirection>up</StemDirection>
             <Note>
-              <eid>n_n</eid>
+              <eid>0_0</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               <head>slash</head>
@@ -534,13 +536,13 @@
               </Note>
             </Chord>
           <Chord>
-            <eid>o_o</eid>
+            <eid>1_1</eid>
             <small>1</small>
             <durationType>quarter</durationType>
             <noStem>1</noStem>
             <StemDirection>up</StemDirection>
             <Note>
-              <eid>p_p</eid>
+              <eid>2_2</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               <head>slash</head>
@@ -552,92 +554,12 @@
           </voice>
         </Measure>
       <Measure>
-        <eid>q_q</eid>
+        <eid>Z_Z</eid>
         <LayoutBreak>
-          <eid>r_r</eid>
+          <eid>a_a</eid>
           <subtype>line</subtype>
           </LayoutBreak>
         <voice>
-          <Chord>
-            <eid>s_s</eid>
-            <durationType>quarter</durationType>
-            <noStem>1</noStem>
-            <StemDirection>down</StemDirection>
-            <Note>
-              <eid>t_t</eid>
-              <pitch>71</pitch>
-              <tpc>19</tpc>
-              <head>slash</head>
-              <play>0</play>
-              <fixed>1</fixed>
-              <fixedLine>4</fixedLine>
-              </Note>
-            </Chord>
-          <Chord>
-            <eid>u_u</eid>
-            <durationType>quarter</durationType>
-            <noStem>1</noStem>
-            <StemDirection>down</StemDirection>
-            <Note>
-              <eid>v_v</eid>
-              <pitch>71</pitch>
-              <tpc>19</tpc>
-              <head>slash</head>
-              <play>0</play>
-              <fixed>1</fixed>
-              <fixedLine>4</fixedLine>
-              </Note>
-            </Chord>
-          <Chord>
-            <eid>w_w</eid>
-            <durationType>quarter</durationType>
-            <noStem>1</noStem>
-            <StemDirection>down</StemDirection>
-            <Note>
-              <eid>x_x</eid>
-              <pitch>71</pitch>
-              <tpc>19</tpc>
-              <head>slash</head>
-              <play>0</play>
-              <fixed>1</fixed>
-              <fixedLine>4</fixedLine>
-              </Note>
-            </Chord>
-          <Chord>
-            <eid>y_y</eid>
-            <durationType>quarter</durationType>
-            <noStem>1</noStem>
-            <StemDirection>down</StemDirection>
-            <Note>
-              <eid>z_z</eid>
-              <pitch>71</pitch>
-              <tpc>19</tpc>
-              <head>slash</head>
-              <play>0</play>
-              <fixed>1</fixed>
-              <fixedLine>4</fixedLine>
-              </Note>
-            </Chord>
-          <BarLine>
-            <subtype>end</subtype>
-            <span>1</span>
-            <eid>0_0</eid>
-            </BarLine>
-          </voice>
-        </Measure>
-      </Staff>
-    <Staff id="2">
-      <Measure>
-        <voice>
-          <TimeSig>
-            <eid>1_1</eid>
-            <sigN>4</sigN>
-            <sigD>4</sigD>
-            </TimeSig>
-          <Rest>
-            <eid>2_2</eid>
-            <durationType>half</durationType>
-            </Rest>
           <Chord>
             <eid>3_3</eid>
             <durationType>quarter</durationType>
@@ -645,8 +567,8 @@
             <StemDirection>down</StemDirection>
             <Note>
               <eid>4_4</eid>
-              <pitch>0</pitch>
-              <tpc>14</tpc>
+              <pitch>71</pitch>
+              <tpc>19</tpc>
               <head>slash</head>
               <play>0</play>
               <fixed>1</fixed>
@@ -660,18 +582,14 @@
             <StemDirection>down</StemDirection>
             <Note>
               <eid>6_6</eid>
-              <pitch>0</pitch>
-              <tpc>14</tpc>
+              <pitch>71</pitch>
+              <tpc>19</tpc>
               <head>slash</head>
               <play>0</play>
               <fixed>1</fixed>
               <fixedLine>4</fixedLine>
               </Note>
             </Chord>
-          </voice>
-        </Measure>
-      <Measure>
-        <voice>
           <Chord>
             <eid>7_7</eid>
             <durationType>quarter</durationType>
@@ -679,8 +597,8 @@
             <StemDirection>down</StemDirection>
             <Note>
               <eid>8_8</eid>
-              <pitch>0</pitch>
-              <tpc>14</tpc>
+              <pitch>71</pitch>
+              <tpc>19</tpc>
               <head>slash</head>
               <play>0</play>
               <fixed>1</fixed>
@@ -694,14 +612,34 @@
             <StemDirection>down</StemDirection>
             <Note>
               <eid>+_+</eid>
-              <pitch>0</pitch>
-              <tpc>14</tpc>
+              <pitch>71</pitch>
+              <tpc>19</tpc>
               <head>slash</head>
               <play>0</play>
               <fixed>1</fixed>
               <fixedLine>4</fixedLine>
               </Note>
             </Chord>
+          <BarLine>
+            <subtype>end</subtype>
+            <span>1</span>
+            <eid>c_c</eid>
+            </BarLine>
+          </voice>
+        </Measure>
+      </Staff>
+    <Staff id="2">
+      <Measure>
+        <voice>
+          <TimeSig>
+            <eid>d_d</eid>
+            <sigN>4</sigN>
+            <sigD>4</sigD>
+            </TimeSig>
+          <Rest>
+            <eid>e_e</eid>
+            <durationType>half</durationType>
+            </Rest>
           <Chord>
             <eid>/_/</eid>
             <durationType>quarter</durationType>
@@ -860,10 +798,74 @@
               <fixedLine>4</fixedLine>
               </Note>
             </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        <voice>
+          <Chord>
+            <eid>TB_TB</eid>
+            <durationType>quarter</durationType>
+            <noStem>1</noStem>
+            <StemDirection>down</StemDirection>
+            <Note>
+              <eid>UB_UB</eid>
+              <pitch>0</pitch>
+              <tpc>14</tpc>
+              <head>slash</head>
+              <play>0</play>
+              <fixed>1</fixed>
+              <fixedLine>4</fixedLine>
+              </Note>
+            </Chord>
+          <Chord>
+            <eid>VB_VB</eid>
+            <durationType>quarter</durationType>
+            <noStem>1</noStem>
+            <StemDirection>down</StemDirection>
+            <Note>
+              <eid>WB_WB</eid>
+              <pitch>0</pitch>
+              <tpc>14</tpc>
+              <head>slash</head>
+              <play>0</play>
+              <fixed>1</fixed>
+              <fixedLine>4</fixedLine>
+              </Note>
+            </Chord>
+          <Chord>
+            <eid>XB_XB</eid>
+            <durationType>quarter</durationType>
+            <noStem>1</noStem>
+            <StemDirection>down</StemDirection>
+            <Note>
+              <eid>YB_YB</eid>
+              <pitch>0</pitch>
+              <tpc>14</tpc>
+              <head>slash</head>
+              <play>0</play>
+              <fixed>1</fixed>
+              <fixedLine>4</fixedLine>
+              </Note>
+            </Chord>
+          <Chord>
+            <eid>ZB_ZB</eid>
+            <durationType>quarter</durationType>
+            <noStem>1</noStem>
+            <StemDirection>down</StemDirection>
+            <Note>
+              <eid>aB_aB</eid>
+              <pitch>0</pitch>
+              <tpc>14</tpc>
+              <head>slash</head>
+              <play>0</play>
+              <fixed>1</fixed>
+              <fixedLine>4</fixedLine>
+              </Note>
+            </Chord>
           <BarLine>
             <subtype>end</subtype>
             <span>1</span>
-            <eid>TB_TB</eid>
+            <eid>i_i</eid>
             </BarLine>
           </voice>
         </Measure>

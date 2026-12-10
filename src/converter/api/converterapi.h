@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -43,7 +43,7 @@ public:
     explicit ConverterApi(muse::api::IApiEngine* e);
 
     // work with FS
-    Q_INVOKABLE QString selectDir(const QString& title, const QString& dir = QString()) const;
+    Q_INVOKABLE QJSValue selectDir(const QString& title, const QString& dir = QString());
     Q_INVOKABLE QStringList scanDir(const QString& dir, const QStringList& filters = QStringList()) const;
     Q_INVOKABLE QString basename(const QString& filePath) const;
 

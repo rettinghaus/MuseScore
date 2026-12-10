@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,14 +22,20 @@
 
 #pragma once
 
+#include "modularity/ioc.h"
+
+#include "draw/types/pixmap.h"
+
 #include "bsymbol.h"
 
-#include "modularity/ioc.h"
-#include "draw/iimageprovider.h"
-
 namespace muse::draw {
+class IImageProvider;
 class Pixmap;
 class SvgRenderer;
+}
+
+namespace muse::io {
+struct path_t;
 }
 
 namespace mu::engraving {
@@ -43,7 +49,7 @@ enum class ImageType : char {
 //   @@ Image
 //---------------------------------------------------------
 
-class Image final : public BSymbol, public muse::Contextable
+class Image final : public BSymbol
 {
     OBJECT_ALLOCATOR(engraving, Image)
     DECLARE_CLASSOF(ElementType::IMAGE)
@@ -51,7 +57,7 @@ class Image final : public BSymbol, public muse::Contextable
     muse::GlobalInject<muse::draw::IImageProvider> imageProvider;
 
 public:
-    Image(EngravingItem* parent);
+    Image(DummyParentOr<EngravingItem> parent);
     Image(const Image&);
     ~Image();
 
@@ -96,9 +102,9 @@ public:
     const std::shared_ptr<muse::draw::Pixmap>& rasterImage() const { return m_rasterDoc; }
 
     bool needStartEditingAfterSelecting() const override { return true; }
-    int gripsCount() const override { return 2; }
-    Grip initialEditModeGrip() const override { return Grip(1); }
-    Grip defaultGrip() const override { return Grip(1); }
+    int gripsCount() const override { return 3; }
+    Grip initialEditModeGrip() const override { return Grip::MIDDLE; }
+    Grip defaultGrip() const override { return Grip::MIDDLE; }
     std::vector<PointF> gripsPositions(const EditData&) const override;
 
     SizeF pixel2size(const SizeF& s) const;

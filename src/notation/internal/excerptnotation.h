@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -25,6 +25,10 @@
 #include "iexcerptnotation.h"
 #include "notation.h"
 
+namespace mu::engraving {
+class Excerpt;
+}
+
 namespace mu::notation {
 class ExcerptNotation : public IExcerptNotation, public Notation, public std::enable_shared_from_this<ExcerptNotation>
 {
@@ -42,9 +46,9 @@ public:
     bool isCustom() const override;
     bool isEmpty() const override;
 
-    QString name() const override;
-    void setName(const QString& name) override;
-    void undoSetName(const QString& name) override;
+    muse::String name() const override;
+    void setName(const muse::String& name) override;
+    void undoSetName(const muse::String& name) override;
     muse::async::Notification nameChanged() const override;
 
     bool hasFileName() const override;

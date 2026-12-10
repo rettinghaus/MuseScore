@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,6 +21,8 @@
  */
 #include "notationnoteinput.h"
 
+#include "../notationerrors.h"
+
 #include "engraving/dom/articulation.h"
 #include "engraving/dom/chord.h"
 #include "engraving/dom/drumset.h"
@@ -28,6 +30,7 @@
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/mscore.h"
 #include "engraving/dom/note.h"
+#include "engraving/dom/part.h"
 #include "engraving/dom/segment.h"
 #include "engraving/dom/slur.h"
 #include "engraving/dom/staff.h"
@@ -36,11 +39,16 @@
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
 
+#include "engraving/editing/editerror.h"
 #include "engraving/editing/editnote.h"
+#include "engraving/editing/edittie.h"
+#include "engraving/editing/noteinput.h"
+#include "engraving/editing/transaction/transaction.h"
 
 #include "log.h"
 
 using namespace mu::notation;
+using namespace mu::engraving;
 using namespace muse;
 using namespace muse::async;
 
@@ -48,6 +56,7 @@ TranslatableString nameOfNoteInputMethod(NoteInputMethod method)
 {
     switch (method) {
     case NoteInputMethod::UNKNOWN:          break;
+    case NoteInputMethod::DEFAULT:          return TranslatableString("noteInputMethod", "Input by default mode");
     case NoteInputMethod::BY_NOTE_NAME:     return TranslatableString("noteInputMethod", "Input by note name mode");
     case NoteInputMethod::BY_DURATION:      return TranslatableString("noteInputMethod", "Input by duration mode");
     case NoteInputMethod::REPITCH:          return TranslatableString("noteInputMethod", "Re-pitch existing notes mode");
@@ -60,6 +69,35 @@ TranslatableString nameOfNoteInputMethod(NoteInputMethod method)
 
     UNREACHABLE;
     return TranslatableString("noteInputMethod", "Unknown note input mode");
+}
+
+static String pendingTupletAnnouncement(const PendingTuplet& pending, bool fits)
+{
+    if (!pending.duration) {
+        //: %1 is a tuplet type, e.g. "Triplet"
+        return muse::mtrc("notation", "%1 waiting for a duration").arg(Tuplet::typeUserName(pending.ratio.numerator()));
+    }
+
+    // the innermost tuplet, and the one it is nested in
+    const PendingTuplet& inner = pending.nested.empty() ? pending : pending.nested.back();
+    String type = Tuplet::typeUserName(inner.ratio.numerator());
+    if (!pending.nested.empty()) {
+        const PendingTuplet& outer = pending.nested.size() > 1 ? pending.nested[pending.nested.size() - 2] : pending;
+        //: %1 is a tuplet type, e.g. "Triplet"; %2 is the tuplet it is nested in, in lower case, e.g. "triplet"
+        type = muse::mtrc("notation", "%1 in a %2").arg(type, Tuplet::typeUserName(outer.ratio.numerator()).toLower());
+    }
+    if (!fits) {
+        //: %1 is a tuplet type, e.g. "Triplet"
+        return muse::mtrc("notation", "%1 waiting for a note, doesn’t fit").arg(type);
+    }
+    //: %1 is a tuplet type, e.g. "Triplet"
+    return muse::mtrc("notation", "%1 waiting for a note").arg(type);
+}
+
+static String cancelledTupletAnnouncement(const PendingTuplet& pending)
+{
+    //: %1 is a tuplet type, e.g. "Triplet"
+    return muse::mtrc("notation", "%1 cancelled").arg(Tuplet::typeUserName(pending.ratio.numerator()));
 }
 
 static bool noteInputMethodAvailable(NoteInputMethod method, const Staff* staff, const Fraction& tick)
@@ -80,13 +118,25 @@ NotationNoteInput::NotationNoteInput(const IGetScore* getScore, INotationInterac
             updateInputState();
         } else if (shouldSetupInputNote()) {
             const NoteInputState& is = state();
-            const staff_idx_t prevStaffIdx = mu::engraving::track2staff(is.prevTrack());
+            const staff_idx_t prevStaffIdx = track2staff(is.prevTrack());
 
             if (prevStaffIdx != is.staffIdx()) {
                 setupInputNote();
             }
         }
+
+        cancelPendingTupletIfMoved();
     });
+
+    // screen readers hear when undo brings a pending tuplet back
+    m_stateChanged.onNotify(this, [this]() {
+        announcePendingTupletChange();
+    });
+    if (m_undoStack) {
+        m_undoStack->stackChanged().onNotify(this, [this]() {
+            announcePendingTupletChange();
+        });
+    }
 }
 
 bool NotationNoteInput::isNoteInputMode() const
@@ -113,20 +163,24 @@ void NotationNoteInput::startNoteInput(NoteInputMethod method, bool focusNotatio
         return;
     }
 
+    if (Part* part = el->part(); part && part->isSharedPart()) {
+        return;
+    }
+
     m_interaction->select({ el }, SelectType::SINGLE, 0);
 
-    mu::engraving::InputState& is = score()->inputState();
+    InputState& is = score()->inputState();
 
     Duration d(is.duration());
     if (!d.isValid() || d.isZero() || d.type() == DurationType::V_MEASURE) {
         is.setDuration(Duration(DurationType::V_QUARTER));
     }
-    is.setAccidentalType(mu::engraving::AccidentalType::NONE);
+    is.setAccidentalType(AccidentalType::NONE);
 
     is.setRest(false);
     is.setNoteEntryMode(true);
 
-    const Staff* staff = score()->staff(is.track() / mu::engraving::VOICES);
+    const Staff* staff = score()->staff(is.track() / VOICES);
 
     if (noteInputMethodAvailable(method, staff, is.tick())) {
         is.setNoteEntryMethod(method);
@@ -139,9 +193,10 @@ void NotationNoteInput::startNoteInput(NoteInputMethod method, bool focusNotatio
     }
 
     switch (staff->staffType(is.tick())->group()) {
-    case mu::engraving::StaffGroup::STANDARD:
+    case StaffGroup::STANDARD:
+    case StaffGroup::JIANPU:
         break;
-    case mu::engraving::StaffGroup::TAB: {
+    case StaffGroup::TAB: {
         int strg = 0;                           // assume topmost string as current string
         // if entering note entry with a note selected and the note has a string
         // set InputState::_string to note physical string
@@ -151,7 +206,7 @@ void NotationNoteInput::startNoteInput(NoteInputMethod method, bool focusNotatio
         is.setString(strg);
         break;
     }
-    case mu::engraving::StaffGroup::PERCUSSION:
+    case StaffGroup::PERCUSSION:
         break;
     }
 
@@ -159,7 +214,7 @@ void NotationNoteInput::startNoteInput(NoteInputMethod method, bool focusNotatio
     notifyAboutStateChanged();
 
     m_interaction->showItem(el);
-    accessibilityController()->announce(nameOfNoteInputMethod(method).translated());
+    announce(nameOfNoteInputMethod(method).translated());
 }
 
 EngravingItem* NotationNoteInput::resolveNoteInputStartPosition() const
@@ -190,7 +245,7 @@ EngravingItem* NotationNoteInput::resolveNoteInputStartPosition() const
         }
 
         if (page) {
-            qreal tlY = 0.0;
+            double tlY = 0.0;
             Fraction tlTick = Fraction(0, 1);
             RectF pageRect  = page->ldata()->bbox().translated(page->x(), page->y());
             RectF intersect = viewRect & pageRect;
@@ -202,8 +257,8 @@ EngravingItem* NotationNoteInput::resolveNoteInputStartPosition() const
             if (lastSelected && lastSelected->voice()) {
                 // if last selected CR was not in voice 1,
                 // find CR in voice 1 instead
-                track_idx_t track = mu::engraving::trackZeroVoice(lastSelected->track());
-                const mu::engraving::Segment* s = lastSelected->segment();
+                track_idx_t track = trackZeroVoice(lastSelected->track());
+                const Segment* s = lastSelected->segment();
                 if (s) {
                     lastSelected = s->nextChordRest(track, true);
                 }
@@ -243,7 +298,7 @@ EngravingItem* NotationNoteInput::resolveNoteInputStartPosition() const
                     // compare staff Y position rather than note Y position
                     // to be sure we do not reject earliest note
                     // just because it is lower in pitch than subsequent notes
-                    qreal crY = 0.0;
+                    double crY = 0.0;
                     if (cr->measure() && cr->measure()->system()) {
                         crY = cr->measure()->system()->staffYpage(cr->staffIdx());
                     } else {
@@ -270,17 +325,17 @@ EngravingItem* NotationNoteInput::resolveNoteInputStartPosition() const
         el = score()->selection().firstChordRest();
     }
 
-    const mu::engraving::InputState& is = score()->inputState();
+    const InputState& is = score()->inputState();
 
     if (!el) {
-        if (const mu::engraving::Segment* segment = is.lastSegment()) {
+        if (const Segment* segment = is.lastSegment()) {
             el = segment->element(is.track());
         }
     }
 
     if (!el || (!el->isChordRest() && !el->isNote())) {
         // if no note/rest is selected, start with voice 0
-        engraving::track_idx_t track = is.track() == muse::nidx ? 0 : (is.track() / mu::engraving::VOICES) * mu::engraving::VOICES;
+        engraving::track_idx_t track = is.track() == muse::nidx ? 0 : (is.track() / VOICES) * VOICES;
         // try to find an appropriate measure to start in
         Fraction tick = el ? el->tick() : Fraction(0, 1);
         el = score()->searchNote(tick, track);
@@ -294,8 +349,8 @@ EngravingItem* NotationNoteInput::resolveNoteInputStartPosition() const
     }
 
     if (el->isChord()) {
-        mu::engraving::Chord* c = toChord(el);
-        mu::engraving::Note* note = c->selectedNote();
+        Chord* c = toChord(el);
+        Note* note = c->selectedNote();
         if (note == 0) {
             note = c->upNote();
         }
@@ -307,13 +362,16 @@ EngravingItem* NotationNoteInput::resolveNoteInputStartPosition() const
 
 bool NotationNoteInput::shouldSetupInputNote() const
 {
+    if (!score()->inputState().isValid()) {
+        return false;
+    }
     return usingNoteInputMethod(NoteInputMethod::BY_DURATION)
            || usingNoteInputMethod(NoteInputMethod::RHYTHM);
 }
 
 void NotationNoteInput::setupInputNote()
 {
-    mu::engraving::InputState& is = score()->inputState();
+    InputState& is = score()->inputState();
     const EngravingItem* selectedItem = score()->selection().element();
 
     if (selectedItem && selectedItem->isNote()) {
@@ -321,8 +379,12 @@ void NotationNoteInput::setupInputNote()
         return;
     }
 
-    const Fraction tick = is.tick();
     Staff* staff = is.staff();
+    IF_ASSERT_FAILED(staff) {
+        return;
+    }
+
+    const Fraction tick = is.tick();
     NoteVal nval;
 
     if (staff->isTabStaff(tick)) {
@@ -354,15 +416,15 @@ void NotationNoteInput::setupInputNote()
 
 NoteVal NotationNoteInput::noteValForLine(int line) const
 {
-    const mu::engraving::InputState& is = score()->inputState();
+    const InputState& is = score()->inputState();
 
-    mu::engraving::Position pos;
+    Position pos;
     pos.segment = is.segment();
     pos.staffIdx = is.staffIdx();
     pos.line = line;
 
     bool error = false;
-    const NoteVal nval = score()->noteValForPosition(pos, is.accidentalType(), error);
+    const NoteVal nval = NoteInput::noteValForPosition(score(), pos, is.accidentalType(), error);
     if (error) {
         LOGE() << "Could not find note val for position, staffIdx: " << pos.staffIdx << ", line: " << pos.line;
     }
@@ -378,11 +440,14 @@ void NotationNoteInput::endNoteInput(bool resetState)
         return;
     }
 
-    mu::engraving::InputState& is = score()->inputState();
+    InputState& is = score()->inputState();
     is.setNoteEntryMode(false);
+    is.setPendingTuplet(std::nullopt);
+    // the tuplets that waited so far don't come back with undo
+    is.forgetPendingTuplets();
 
     if (is.slur()) {
-        const std::vector<mu::engraving::SpannerSegment*>& el = is.slur()->spannerSegments();
+        const std::vector<SpannerSegment*>& el = is.slur()->spannerSegments();
         if (!el.empty()) {
             el.front()->setSelected(false);
         }
@@ -398,7 +463,7 @@ void NotationNoteInput::endNoteInput(bool resetState)
 
     notifyAboutNoteInputEnded();
     updateInputState();
-    accessibilityController()->announce(TranslatableString("noteInputMethod", "Normal mode").translated());
+    announce(TranslatableString("noteInputMethod", "Normal mode").translated());
 }
 
 Channel</*focusNotation*/ bool> NotationNoteInput::noteInputStarted() const
@@ -430,11 +495,31 @@ void NotationNoteInput::setNoteInputMethod(NoteInputMethod method)
     }
 
     is.setNoteEntryMethod(method);
+    // the tuplets that waited so far don't come back with undo
+    is.forgetPendingTuplets();
+    if (is.pendingTuplet()) {
+        // the input method comes first, as when note input starts
+        const String announcement = nameOfNoteInputMethod(method).translated() + u", "
+                                    + cancelledTupletAnnouncement(*is.pendingTuplet());
+        NoteInput::cancelPendingTuplet(score(), /*allLevels*/ true);
+        m_tupletWasPending = false;
+        announce(announcement);
+    }
     if (shouldSetupInputNote()) {
         setupInputNote();
     }
 
     notifyAboutStateChanged();
+}
+
+Ret NotationNoteInput::canAddNote(NoteAddingMode addingMode) const
+{
+    const bool addToUpOnCurrentChord = addingMode == NoteAddingMode::CurrentChord;
+    if (NoteInput::addPitchRemovesMeasureRepeat(score(), addToUpOnCurrentChord)) {
+        return make_ret(notation::Err::NoteInputRemovesMeasureRepeat);
+    }
+
+    return make_ok();
 }
 
 void NotationNoteInput::addNote(const NoteInputParams& params, NoteAddingMode addingMode)
@@ -446,16 +531,19 @@ void NotationNoteInput::addNote(const NoteInputParams& params, NoteAddingMode ad
     bool addToUpOnCurrentChord = addingMode == NoteAddingMode::CurrentChord;
     bool insertNewChord = addingMode == NoteAddingMode::InsertChord;
 
-    if (addToUpOnCurrentChord) {
-        startEdit(TranslatableString("undoableAction", "Add note to chord"));
-    } else if (insertNewChord) {
-        startEdit(TranslatableString("undoableAction", "Insert note"));
-    } else {
-        startEdit(TranslatableString("undoableAction", "Enter note"));
-    }
-    score()->cmdAddPitch(params, addToUpOnCurrentChord, insertNewChord);
+    const TranslatableString actionName = [&] {
+        if (addToUpOnCurrentChord) {
+            return TranslatableString("undoableAction", "Add note to chord");
+        } else if (insertNewChord) {
+            return TranslatableString("undoableAction", "Insert note");
+        } else {
+            return TranslatableString("undoableAction", "Enter note");
+        }
+    }();
 
-    apply();
+    transaction(actionName, [&](engraving::Transaction& tx) {
+        NoteInput::addPitch(tx, score(), params, addToUpOnCurrentChord, insertNewChord);
+    });
 
     if (shouldSetupInputNote()) {
         setupInputNote();
@@ -463,24 +551,49 @@ void NotationNoteInput::addNote(const NoteInputParams& params, NoteAddingMode ad
 
     notifyNoteAddedChanged();
     notifyAboutStateChanged();
-
-    m_interaction->checkAndShowError();
     m_interaction->showItem(state().cr());
 }
 
-void NotationNoteInput::padNote(const Pad& pad)
+void NotationNoteInput::applyNoteValueChange(const muse::TranslatableString& actionName,
+                                             const std::function<void(mu::engraving::Transaction&)>& change)
 {
     TRACEFUNC;
 
     m_interaction->hideShadowNote();
 
-    startEdit(TranslatableString("undoableAction", "Pad note"));
-    score()->padToggle(pad);
-    apply();
+    transaction(actionName, change);
 
     notifyAboutStateChanged();
+}
 
-    m_interaction->checkAndShowError();
+void NotationNoteInput::setDuration(DurationType duration)
+{
+    applyNoteValueChange(muse::TranslatableString("undoableAction", "Set duration"), [this, duration](mu::engraving::Transaction& tx) {
+        NoteInput::setDuration(tx, score(), duration);
+    });
+}
+
+void NotationNoteInput::toggleRest()
+{
+    applyNoteValueChange(muse::TranslatableString("undoableAction", "Toggle rest"), [this](mu::engraving::Transaction& tx) {
+        NoteInput::toggleRest(tx, score());
+    });
+}
+
+void NotationNoteInput::toggleDots(int dots)
+{
+    applyNoteValueChange(muse::TranslatableString("undoableAction", "Toggle dots"), [this, dots](mu::engraving::Transaction& tx) {
+        NoteInput::toggleDots(tx, score(), dots);
+    });
+}
+
+Ret NotationNoteInput::canPutNote(const PointF& pos) const
+{
+    if (NoteInput::putNoteRemovesMeasureRepeat(score(), pos)) {
+        return make_ret(notation::Err::NoteInputRemovesMeasureRepeat);
+    }
+
+    return make_ok();
 }
 
 Ret NotationNoteInput::putNote(const PointF& pos, bool replace, bool insert)
@@ -488,7 +601,7 @@ Ret NotationNoteInput::putNote(const PointF& pos, bool replace, bool insert)
     TRACEFUNC;
 
     startEdit(TranslatableString("undoableAction", "Enter note"));
-    Ret ret = score()->putNote(pos, replace, insert);
+    Ret ret = NoteInput::putNote(score()->transactionManager()->currentOrDummyTransaction(), score(), pos, replace, insert);
     apply();
 
     if (ret) {
@@ -500,8 +613,6 @@ Ret NotationNoteInput::putNote(const PointF& pos, bool replace, bool insert)
     notifyNoteAddedChanged();
     notifyAboutStateChanged();
 
-    m_interaction->checkAndShowError();
-
     return ret;
 }
 
@@ -509,18 +620,16 @@ void NotationNoteInput::removeNote(const PointF& pos)
 {
     TRACEFUNC;
 
-    mu::engraving::InputState& inputState = score()->inputState();
+    InputState& inputState = score()->inputState();
     bool restMode = inputState.rest();
 
     startEdit(TranslatableString("undoableAction", "Delete note"));
     inputState.setRest(!restMode);
-    score()->putNote(pos, false, false);
+    NoteInput::putNote(score()->transactionManager()->currentOrDummyTransaction(), score(), pos, false, false);
     inputState.setRest(restMode);
     apply();
 
     notifyAboutStateChanged();
-
-    m_interaction->checkAndShowError();
 }
 
 void NotationNoteInput::setInputNote(const NoteInputParams& params)
@@ -543,7 +652,7 @@ void NotationNoteInput::setInputNote(const NoteInputParams& params)
             nval.headGroup = drumset->noteHead(params.drumPitch);
         }
     } else {
-        nval = noteValForLine(mu::engraving::relStep(params.step, staff->clef(tick)));
+        nval = noteValForLine(relStep(params.step, staff->clef(tick)));
     }
 
     if (nval.pitch > 0) {
@@ -565,7 +674,7 @@ void NotationNoteInput::setInputNotes(const NoteValList& notes)
         if (const Drumset* drumset = is.drumset()) {
             const int pitch = notes.front().pitch;
             is.setDrumNote(pitch);
-            is.setVoice(drumset->voice(pitch));
+            is.moveToDrumVoice(drumset->voice(pitch));
         }
     }
 
@@ -577,7 +686,7 @@ void NotationNoteInput::moveInputNotes(bool up, PitchMode mode)
 {
     TRACEFUNC;
 
-    mu::engraving::InputState& is = score()->inputState();
+    InputState& is = score()->inputState();
     IF_ASSERT_FAILED(is.isValid()) {
         return;
     }
@@ -609,17 +718,17 @@ void NotationNoteInput::moveInputNotes(bool up, PitchMode mode)
             newVal.pitch = val.pitch + (up ? 1 : -1);
             break;
         case PitchMode::DIATONIC: {
-            const int oldLine = mu::engraving::noteValToLine(val, staff, tick);
+            const int oldLine = noteValToLine(val, staff, tick);
             const int newLine = oldLine + (up ? -1 : 1);
             newVal = noteValForLine(newLine);
         } break;
         case PitchMode::OCTAVE:
             newVal = val;
-            newVal.pitch += up ? mu::engraving::PITCH_DELTA_OCTAVE : -mu::engraving::PITCH_DELTA_OCTAVE;
+            newVal.pitch += up ? PITCH_DELTA_OCTAVE : -PITCH_DELTA_OCTAVE;
             break;
         }
 
-        newVal.pitch = mu::engraving::clampPitch(newVal.pitch);
+        newVal.pitch = clampPitch(newVal.pitch);
         notes.push_back(newVal);
     }
 
@@ -628,7 +737,7 @@ void NotationNoteInput::moveInputNotes(bool up, PitchMode mode)
 
 void NotationNoteInput::setRestMode(bool rest)
 {
-    mu::engraving::InputState& is = score()->inputState();
+    InputState& is = score()->inputState();
     if (is.rest() == rest) {
         return;
     }
@@ -641,33 +750,29 @@ void NotationNoteInput::setAccidental(AccidentalType accidentalType)
 {
     TRACEFUNC;
 
-    mu::engraving::EditNote::toggleAccidental(score(), accidentalType);
+    EditNote::toggleAccidental(score(), accidentalType);
 
     notifyAboutStateChanged();
-
-    m_interaction->checkAndShowError();
 }
 
 void NotationNoteInput::setArticulation(SymbolId articulationSymbolId)
 {
     TRACEFUNC;
 
-    mu::engraving::InputState& inputState = score()->inputState();
+    InputState& inputState = score()->inputState();
 
-    std::set<SymbolId> articulations = mu::engraving::updateArticulations(
-        inputState.articulationIds(), articulationSymbolId, mu::engraving::ArticulationsUpdateMode::Remove);
+    std::set<SymbolId> articulations = updateArticulations(
+        inputState.articulationIds(), articulationSymbolId, ArticulationsUpdateMode::Remove);
     inputState.setArticulationIds(articulations);
 
     notifyAboutStateChanged();
-
-    m_interaction->checkAndShowError();
 }
 
 void NotationNoteInput::setDrumNote(int note)
 {
     TRACEFUNC;
 
-    mu::engraving::InputState& is = score()->inputState();
+    InputState& is = score()->inputState();
     if (is.drumNote() == note) {
         return;
     }
@@ -684,12 +789,13 @@ void NotationNoteInput::setCurrentVoice(voice_idx_t voiceIndex)
 {
     TRACEFUNC;
 
-    mu::engraving::InputState& inputState = score()->inputState();
+    InputState& inputState = score()->inputState();
     if (!isVoiceIndexValid(voiceIndex) || voiceIndex == inputState.voice()) {
         return;
     }
 
     inputState.setVoice(voiceIndex);
+    cancelPendingTupletIfMoved();
     notifyAboutStateChanged();
 }
 
@@ -698,6 +804,7 @@ void NotationNoteInput::setCurrentTrack(track_idx_t trackIndex)
     TRACEFUNC;
 
     score()->inputState().setTrack(trackIndex);
+    cancelPendingTupletIfMoved();
     notifyAboutStateChanged();
 }
 
@@ -705,22 +812,148 @@ void NotationNoteInput::addTuplet(const TupletOptions& options)
 {
     TRACEFUNC;
 
-    const mu::engraving::InputState& inputState = score()->inputState();
+    const InputState& inputState = score()->inputState();
 
-    startEdit(TranslatableString("undoableAction", "Add tuplet"));
-    score()->expandVoice();
-    mu::engraving::ChordRest* chordRest = inputState.cr();
-    if (chordRest) {
-        Fraction ratio = options.ratio;
-        if (options.autoBaseLen) {
-            ratio.setDenominator(mu::engraving::Tuplet::computeTupletDenominator(ratio.numerator(), inputState.ticks()));
-        }
-        score()->changeCRlen(chordRest, inputState.duration());
-        score()->addTuplet(chordRest, ratio, options.numberType, options.bracketType);
+    const bool durationAsSubdivision = options.selectedDurationAs == TupletSelectedDuration::SUBDIVISION;
+    if (durationAsSubdivision
+        && !score()->canAddTuplet(inputState.segment(), inputState.track(), options.ratio, inputState.duration())) {
+        m_interaction->showError(EditError::NO_SPACE_FOR_TUPLET);
+        return;
     }
-    apply();
+
+    if (!durationAsSubdivision && !m_interaction->canAddTupletToSelectedChordRests()) {
+        m_interaction->showError(EditError::TUPLET_NOTE_VALUE_TOO_SHORT);
+        return;
+    }
+
+    transaction(TranslatableString("undoableAction", "Add tuplet"), [&](Transaction& tx) {
+        score()->expandVoice();
+        ChordRest* chordRest = inputState.cr();
+        if (!chordRest) {
+            return;
+        }
+
+        Tuplet* tuplet = nullptr;
+        if (durationAsSubdivision) {
+            tuplet = score()->addTuplet(tx, chordRest, options.ratio, inputState.duration(), options.numberType, options.bracketType);
+        } else {
+            Fraction ratio = options.ratio;
+            if (options.autoBaseLen) {
+                ratio.setDenominator(Tuplet::computeTupletDenominator(ratio.numerator(), inputState.ticks()));
+            }
+            score()->changeCRlen(chordRest, inputState.duration());
+            tuplet = score()->addTuplet(tx, chordRest, ratio, options.numberType, options.bracketType);
+        }
+        if (tuplet) {
+            score()->selectNewTuplet(tuplet);
+        }
+    });
 
     notifyAboutStateChanged();
+}
+
+bool NotationNoteInput::tupletPending() const
+{
+    return isNoteInputMode() && score()->inputState().pendingTupletHere();
+}
+
+void NotationNoteInput::setPendingTuplet(const TupletOptions& options)
+{
+    NoteInputState& is = score()->inputState();
+
+    PendingTuplet pending;
+    pending.ratio = options.ratio;
+    pending.numberType = options.numberType;
+    pending.bracketType = options.bracketType;
+    pending.autoBaseLen = options.autoBaseLen;
+    pending.durationAsSubdivision = options.selectedDurationAs == TupletSelectedDuration::SUBDIVISION;
+    if (is.usingNoteEntryMethod(NoteEntryMethod::BY_NOTE_NAME)) {
+        // sized by the input duration now
+        if (const muse::Ret ret = NoteInput::setPendingTuplet(score(), pending); !ret) {
+            m_interaction->showError(ret);
+            return;
+        }
+    } else {
+        // the tuplet waits in the voice the next drum goes into
+        NoteInput::useSelectedNoteForRhythm(score());
+        if (const std::optional<voice_idx_t> drumVoice = is.otherDrumVoice()) {
+            is.setVoice(*drumVoice);
+        }
+
+        pending.tick = is.tick();
+        pending.track = is.track();
+        pending.beyondScore = is.beyondScore();
+        is.setPendingTuplet(pending);
+    }
+
+    m_tupletWasPending = true;
+    announce(pendingTupletAnnouncement(*is.pendingTuplet(), NoteInput::pendingTupletFitsHere(score())));
+    notifyAboutStateChanged();
+}
+
+void NotationNoteInput::cancelPendingTuplet()
+{
+    NoteInputState& is = score()->inputState();
+    if (!is.pendingTuplet()) {
+        return;
+    }
+
+    // the innermost level
+    const PendingTuplet& pending = *is.pendingTuplet();
+    const bool nested = !pending.nested.empty();
+    const String type = Tuplet::typeUserName((nested ? pending.nested.back() : pending).ratio.numerator());
+    NoteInput::cancelPendingTuplet(score());
+
+    m_tupletWasPending = is.pendingTuplet().has_value();
+    announce(nested
+             //: %1 is a tuplet type in lower case, e.g. "triplet"
+             ? muse::mtrc("notation", "Nested %1 cancelled").arg(type.toLower())
+             //: %1 is a tuplet type, e.g. "Triplet"
+             : muse::mtrc("notation", "%1 cancelled").arg(type));
+    notifyAboutStateChanged();
+}
+
+void NotationNoteInput::forgetPendingTuplets()
+{
+    score()->inputState().forgetPendingTuplets();
+}
+
+String NotationNoteInput::pendingTupletInfo() const
+{
+    return tupletPending() ? pendingTupletAnnouncement(*score()->inputState().pendingTuplet(),
+                                                       NoteInput::pendingTupletFitsHere(score())) : String();
+}
+
+// Moving the input position elsewhere cancels a pending tuplet
+void NotationNoteInput::cancelPendingTupletIfMoved()
+{
+    NoteInputState& is = score()->inputState();
+    if (is.pendingTuplet() && !is.pendingTupletHere()) {
+        const String announcement = cancelledTupletAnnouncement(*is.pendingTuplet());
+        NoteInput::cancelPendingTuplet(score(), /*allLevels*/ true);
+        m_tupletWasPending = false;
+        announce(announcement);
+        notifyAboutStateChanged();
+    }
+}
+
+void NotationNoteInput::announce(const String& announcement)
+{
+#ifndef ENGRAVING_NO_ACCESSIBILITY
+    accessibilityController()->announce(announcement);
+#else
+    (void)announcement;
+#endif
+}
+
+void NotationNoteInput::announcePendingTupletChange()
+{
+    const bool pending = tupletPending();
+    if (pending && !m_tupletWasPending) {
+        announce(pendingTupletAnnouncement(*score()->inputState().pendingTuplet(),
+                                           NoteInput::pendingTupletFitsHere(score())));
+    }
+    m_tupletWasPending = pending;
 }
 
 static muse::RectF segmentContentRect(const Segment* segment, track_idx_t track)
@@ -756,19 +989,19 @@ muse::RectF NotationNoteInput::cursorRect() const
         return {};
     }
 
-    const mu::engraving::InputState& inputState = score()->inputState();
-    const mu::engraving::Segment* segment = inputState.segment();
+    const InputState& inputState = score()->inputState();
+    const Segment* segment = inputState.segment();
     if (!segment) {
         return {};
     }
 
-    const mu::engraving::System* system = segment->measure()->system();
+    const System* system = segment->measure()->system();
     if (!system) {
         return {};
     }
 
-    const mu::engraving::track_idx_t track = inputState.track() == muse::nidx ? 0 : inputState.track();
-    const mu::engraving::staff_idx_t staffIdx = mu::engraving::track2staff(track);
+    const track_idx_t track = inputState.track() == muse::nidx ? 0 : inputState.track();
+    const staff_idx_t staffIdx = track2staff(track);
 
     const Staff* staff = score()->staff(staffIdx);
     if (!staff) {
@@ -777,7 +1010,7 @@ muse::RectF NotationNoteInput::cursorRect() const
 
     const double globalSpatium = score()->style().spatium();
 
-    const mu::engraving::StaffType* staffType = staff->staffType(inputState.tick());
+    const StaffType* staffType = staff->staffType(inputState.tick());
     const bool isTabStaff = staffType->isTabStaff();
     const double localSpatium = staffType->spatium();
 
@@ -786,7 +1019,7 @@ muse::RectF NotationNoteInput::cursorRect() const
     const RectF segmentContentRect = ::segmentContentRect(segment, track);
     double x = segmentContentRect.x() + segment->pagePos().x();
 
-    const double barNoteDist = score()->style().styleAbsolute(mu::engraving::Sid::barNoteDistance);
+    const double barNoteDist = score()->style().styleAbsolute(Sid::barNoteDistance);
     if (segment->x() < barNoteDist) {
         x += barNoteDist - segment->x();
     }
@@ -852,15 +1085,15 @@ muse::RectF NotationNoteInput::cursorRect() const
     return result;
 }
 
-void NotationNoteInput::addSlur(mu::engraving::Slur* slur)
+void NotationNoteInput::addSlur(Slur* slur)
 {
     TRACEFUNC;
 
-    mu::engraving::InputState& inputState = score()->inputState();
+    InputState& inputState = score()->inputState();
     inputState.setSlur(slur);
 
     if (slur) {
-        std::vector<mu::engraving::SpannerSegment*> slurSpannerSegments = slur->spannerSegments();
+        std::vector<SpannerSegment*> slurSpannerSegments = slur->spannerSegments();
         if (!slurSpannerSegments.empty()) {
             slurSpannerSegments.front()->setSelected(true);
         }
@@ -873,8 +1106,8 @@ void NotationNoteInput::resetSlur()
 {
     TRACEFUNC;
 
-    mu::engraving::InputState& inputState = score()->inputState();
-    mu::engraving::Slur* slur = inputState.slur();
+    InputState& inputState = score()->inputState();
+    Slur* slur = inputState.slur();
     if (!slur) {
         return;
     }
@@ -889,10 +1122,10 @@ void NotationNoteInput::addTie()
     TRACEFUNC;
 
     // Calls `startEdit` internally
-    score()->cmdAddTie();
+    const muse::Ret ret = EditTie::cmdAddTie(score());
 
     notifyAboutStateChanged();
-    m_interaction->checkAndShowError();
+    m_interaction->showError(ret);
 }
 
 void NotationNoteInput::addLaissezVib()
@@ -900,10 +1133,9 @@ void NotationNoteInput::addLaissezVib()
     TRACEFUNC;
 
     // Calls `startEdit` internally
-    score()->cmdToggleLaissezVib();
+    EditTie::cmdToggleLaissezVib(score());
 
     notifyAboutStateChanged();
-    m_interaction->checkAndShowError();
 }
 
 Notification NotationNoteInput::noteAdded() const
@@ -921,9 +1153,20 @@ void NotationNoteInput::setGetViewRectFunc(const std::function<RectF()>& func)
     m_getViewRectFunc = func;
 }
 
-mu::engraving::Score* NotationNoteInput::score() const
+Score* NotationNoteInput::score() const
 {
     return m_getScore->score();
+}
+
+void NotationNoteInput::transaction(const muse::TranslatableString& actionName, std::function<void(mu::engraving::Transaction&)> func)
+{
+    const muse::Ret ret = m_undoStack->transaction(actionName, func);
+
+    m_interaction->showError(ret);
+
+    if (ChordRest* chordRest = score()->inputState().cr()) {
+        m_interaction->showItem(chordRest);
+    }
 }
 
 void NotationNoteInput::startEdit(const muse::TranslatableString& actionName)
@@ -933,9 +1176,11 @@ void NotationNoteInput::startEdit(const muse::TranslatableString& actionName)
 
 void NotationNoteInput::apply()
 {
-    m_undoStack->commitChanges();
+    const muse::Ret ret = m_undoStack->commitChanges();
 
-    if (mu::engraving::ChordRest* chordRest = score()->inputState().cr()) {
+    m_interaction->showError(ret);
+
+    if (ChordRest* chordRest = score()->inputState().cr()) {
         m_interaction->showItem(chordRest);
     }
 }
@@ -980,22 +1225,20 @@ void NotationNoteInput::doubleNoteInputDuration()
 {
     TRACEFUNC;
 
-    startEdit(TranslatableString("undoableAction", "Double note input duration"));
-    score()->cmdPadNoteIncreaseTAB();
-    apply();
+    transaction(TranslatableString("undoableAction", "Double note input duration"), [&](Transaction& tx) {
+        NoteInput::increaseDuration(tx, score());
+    });
 
     notifyAboutStateChanged();
-    m_interaction->checkAndShowError();
 }
 
 void NotationNoteInput::halveNoteInputDuration()
 {
     TRACEFUNC;
 
-    startEdit(TranslatableString("undoableAction", "Halve note input duration"));
-    score()->cmdPadNoteDecreaseTAB();
-    apply();
+    transaction(TranslatableString("undoableAction", "Halve note input duration"), [&](Transaction& tx) {
+        NoteInput::decreaseDuration(tx, score());
+    });
 
     notifyAboutStateChanged();
-    m_interaction->checkAndShowError();
 }

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -35,7 +35,6 @@
 
 using namespace muse;
 using namespace muse::io;
-using namespace mu;
 using namespace mu::engraving;
 
 MscReader::MscReader(const Params& params)
@@ -231,11 +230,6 @@ std::vector<String> MscReader::imageFileNames() const
         }
     }
     return names;
-}
-
-ByteArray MscReader::readAudioFile() const
-{
-    return fileData(u"audio.ogg");
 }
 
 ByteArray MscReader::readAudioSettingsJsonFile(const muse::io::path_t& pathPrefix) const

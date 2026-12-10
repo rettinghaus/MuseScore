@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -24,18 +24,19 @@
 
 #include <vector>
 
-#include "mscore.h"
 #include "instrument.h"
 #include "../types/types.h"
-
-namespace mu::engraving::read206 {
-class Read206;
-}
 
 namespace mu::engraving {
 class Staff;
 class Score;
+class SharedPart;
 class InstrumentTemplate;
+
+struct TrackRange {
+    track_idx_t startTrack = muse::nidx;
+    track_idx_t endTrack = muse::nidx;
+};
 
 //---------------------------------------------------------
 //   @@ Part
@@ -57,25 +58,21 @@ class InstrumentTemplate;
 //   @P volume          int
 //---------------------------------------------------------
 
-class Part final : public EngravingObject
+class Part : public EngravingObject
 {
     OBJECT_ALLOCATOR(engraving, Part)
     DECLARE_CLASSOF(ElementType::PART)
 
 public:
     static const Fraction MAIN_INSTRUMENT_TICK;
-    static const int DEFAULT_COLOR = 0x3399ff;
 
-    Part(Score* score = nullptr);
+    Part(Score* score = nullptr, ElementType type = ElementType::PART);
     void initFromInstrTemplate(const InstrumentTemplate*);
 
     const muse::ID& id() const;
     void setId(const muse::ID& id);
 
     Part* clone() const;
-
-    void read(XmlReader&);
-    bool readProperties(XmlReader&);
 
     size_t nstaves() const;
     size_t visibleStavesCount() const;
@@ -87,8 +84,7 @@ public:
     Staff* staff(staff_idx_t idx) const;
     String familyId() const;
 
-    track_idx_t startTrack() const;
-    track_idx_t endTrack() const;
+    TrackRange trackRange() const;
 
     InstrumentTrackIdList instrumentTrackIdList() const;
     InstrumentTrackIdSet instrumentTrackIdSet() const;
@@ -119,16 +115,13 @@ public:
     int midiProgram() const;
     void setMidiProgram(int, int bank = 0);
 
-    int capoFret() const;
-    void setCapoFret(int capoFret);
-
     int midiChannel() const;
     int midiPort() const;
     void setMidiChannel(int ch, int port = -1, const Fraction& tick = { -1, 1 });  // tick != -1 for InstrumentChange
 
     void insertStaff(Staff*, staff_idx_t idx);
     void removeStaff(Staff*);
-    bool show() const { return m_show; }
+    virtual bool show() const;
     void setShow(bool val) { m_show = val; }
     bool soloist() const { return m_soloist; }
     void setSoloist(bool val) { m_soloist = val; }
@@ -141,16 +134,19 @@ public:
     void setInstrument(const Instrument&&, Fraction = { -1, 1 });
     void setInstrument(const Instrument&, Fraction = { -1, 1 });
     void setInstruments(const InstrumentList& instruments);
-    void removeInstrument(const Fraction&);
+    void removeInstrument(Instrument*, const Fraction&);
     void removeNonPrimaryInstruments();
     const InstrumentList& instruments() const;
 
+    const std::map<int, StringTunings*>& stringTunings() const { return m_stringTunings; }
     const StringData* stringData(const Fraction& tick, staff_idx_t staffIdx) const;
     void addStringTunings(StringTunings* stringTunings);
     void removeStringTunings(StringTunings* stringTunings);
+    StringTunings* nextStringTuning(const Fraction& tick) const;
 
-    void insertTime(const Fraction& tick, const Fraction& len);
+    virtual void insertTime(const Fraction& tick, const Fraction& len);
 
+    const std::map<int, HarpPedalDiagram*>& harpDiagrams() const { return m_harpDiagrams; }
     void addHarpDiagram(HarpPedalDiagram*);
     void removeHarpDiagram(HarpPedalDiagram*);
     void clearHarpDiagrams();
@@ -159,10 +155,7 @@ public:
     HarpPedalDiagram* prevHarpDiagram(const Fraction&) const;
     Fraction currentHarpDiagramTick(const Fraction&) const;
 
-    String partName() const;
-
-    int color() const { return m_color; }
-    void setColor(int value) { m_color = value; }
+    virtual String partName() const;
 
     bool isVisible() const;
 
@@ -191,24 +184,20 @@ public:
     PreferSharpFlat preferSharpFlat() const { return m_preferSharpFlat; }
     void setPreferSharpFlat(PreferSharpFlat v) { m_preferSharpFlat = v; }
 
-    // Allows not reading the same instrument twice on importing 2.X scores.
-    // TODO: do we need instruments info in parts at all?
-    friend void readPart206(Part*, XmlReader&);
+    virtual const Part* originPart(track_idx_t track, const Fraction& tick) const;
+    Part* originPart(track_idx_t track, const Fraction& tick);
 
-    std::map<int, HarpPedalDiagram*> harpDiagrams;
-
-    const std::map<int, StringTunings*>& stringTunings() const { return m_stringTunings; }
+    SharedPart* sharedPart() const { return m_sharedPart; }
+    void setSharedPart(SharedPart* p) { m_sharedPart = p; }
 
 private:
-    friend class read206::Read206;
+    friend class SharedPart;
 
     InstrumentList m_instruments;
     std::vector<Staff*> m_staves;
     muse::ID m_id = INVALID_ID;       ///< used for MusicXML import
     bool m_show = false;              ///< show part in partitur if true
     bool m_soloist = false;           ///< used in score ordering
-    int m_capoFret = 0;
-    int m_color = 0;                  ///User specified color for helping to label parts
 
     /// Hide staves in this part when empty
     AutoOnOff m_hideWhenEmpty = AutoOnOff::AUTO;
@@ -218,6 +207,9 @@ private:
 
     PreferSharpFlat m_preferSharpFlat = PreferSharpFlat::AUTO;
 
+    std::map<int, HarpPedalDiagram*> m_harpDiagrams;
     std::map<int, StringTunings*> m_stringTunings;
+
+    SharedPart* m_sharedPart = nullptr;
 };
 }

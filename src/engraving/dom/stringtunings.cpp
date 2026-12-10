@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2022 MuseScore Limited
+ * Copyright (C) 2022 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -28,12 +28,12 @@
 #include "part.h"
 #include "score.h"
 #include "segment.h"
+#include "staff.h"
 #include "../editing/editpart.h"
 
 #include "containers.h"
 #include "translation.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 // STYLE
@@ -42,7 +42,7 @@ static const ElementStyle STRING_TUNINGS_STYLE {
     { Sid::staffTextMinDistance, Pid::MIN_DISTANCE },
 };
 
-StringTunings::StringTunings(Segment* parent, TextStyleType textStyleType)
+StringTunings::StringTunings(DummyParentOr<Segment> parent, TextStyleType textStyleType)
     : StaffTextBase(ElementType::STRING_TUNINGS, parent, textStyleType, ElementFlag::MOVABLE | ElementFlag::ON_STAFF)
 {
     initElementStyle(&STRING_TUNINGS_STYLE);
@@ -252,10 +252,7 @@ void StringTunings::triggerLayout() const
 
     Fraction startTick = tick();
 
-    const std::map<int, StringTunings*>& allStringTuningsOnThisPart = part()->stringTunings();
-    auto iterOfNextStringTuningOnThisPart = allStringTuningsOnThisPart.upper_bound(startTick.ticks());
-    StringTunings* nextStringTuning = iterOfNextStringTuningOnThisPart != allStringTuningsOnThisPart.end()
-                                      ? iterOfNextStringTuningOnThisPart->second : nullptr;
+    StringTunings* nextStringTuning = originPart()->nextStringTuning(startTick);
 
     Fraction endTick = nextStringTuning ? nextStringTuning->tick() : score()->endTick();
 

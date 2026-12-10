@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -38,13 +38,13 @@ class VibratoSegment final : public LineSegment
     DECLARE_CLASSOF(ElementType::VIBRATO_SEGMENT)
 
 public:
-    VibratoSegment(Vibrato* sp, System* parent);
+    VibratoSegment(Vibrato* sp);
 
     VibratoSegment* clone() const override { return new VibratoSegment(*this); }
 
     Vibrato* vibrato() const { return toVibrato(spanner()); }
 
-    EngravingObject* propertyDelegate(Pid) const override;
+    PropertyDelegate resolvePropertyDelegate(Pid) const override;
 
     const SymIdList& symbols() const { return m_symbols; }
     void setSymbols(const SymIdList& s) { m_symbols = s; }
@@ -53,8 +53,6 @@ public:
     void symbolLine(SymId start, SymId fill, SymId end);
 
 private:
-    virtual Sid getPropertyStyle(Pid) const override;
-
     SymIdList m_symbols;
 };
 
@@ -68,19 +66,20 @@ class Vibrato final : public SLine
     DECLARE_CLASSOF(ElementType::VIBRATO)
 
 public:
-    Vibrato(EngravingItem* parent);
+    Vibrato(DummyParent* parent);
     ~Vibrato();
 
     Vibrato* clone() const override { return new Vibrato(*this); }
+    void setOwnershipParent(EngravingObject*) = delete;
 
-    LineSegment* createLineSegment(System* parent) override;
+    Anchor anchor() const override { return Anchor::SEGMENT; }
+
+    LineSegment* createLineSegment() override;
     PointF linePos(Grip grip, System** system) const override;
 
     void setVibratoType(VibratoType tt) { m_vibratoType = tt; }
     VibratoType vibratoType() const { return m_vibratoType; }
     String vibratoTypeUserName() const;
-
-    Segment* segment() const { return (Segment*)explicitParent(); }
 
     PropertyValue getProperty(Pid propertyId) const override;
     bool setProperty(Pid propertyId, const PropertyValue&) override;
@@ -90,10 +89,10 @@ public:
     int subtype() const override { return int(m_vibratoType); }
     TranslatableString subtypeUserName() const override;
 
+protected:
+    Sid defaultPosSid() const override;
+
 private:
-
-    Sid getPropertyStyle(Pid) const override;
-
     VibratoType m_vibratoType = VibratoType::GUITAR_VIBRATO;
 };
 } // namespace mu::engraving

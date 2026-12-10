@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2023 MuseScore Limited
+ * Copyright (C) 2023 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -62,7 +62,7 @@ public:
     double minDistanceToShapeAbove(const Shape&, double minHorizontalClearance = 0.0) const;
     double minDistanceToShapeBelow(const Shape&, double minHorizontalClearance = 0.0) const;
     double verticalClearanceAbove(const Shape& shapeAbove) const;
-    double verticalClaranceBelow(const Shape& shapeBelow) const;
+    double verticalClearanceBelow(const Shape& shapeBelow) const;
     double max() const;
     bool valid() const;
 

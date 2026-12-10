@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -32,10 +32,10 @@
 #include "palettewidget.h"
 #include "internal/palettecreator.h"
 
+#include "engraving/dom/dummyparent.h"
 #include "engraving/dom/factory.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/timesig.h"
-#include "engraving/compat/dummyelement.h"
 
 using namespace mu::palette;
 using namespace mu::engraving;
@@ -44,12 +44,17 @@ TimeEditor::TimeEditor(QWidget* parent)
     : QWidget(parent), muse::Contextable(muse::iocCtxForQWidget(this))
 {
     setupUi(this);
+}
+
+void TimeEditor::classBegin()
+{
+    groups->classBegin();
 
     QLayout* l = new QVBoxLayout();
     l->setContentsMargins(0, 0, 0, 0);
     frame->setLayout(l);
 
-    sp = new PaletteWidget(this);
+    sp = new PaletteWidget(this, true /*setIocContext*/);
     sp->setPalette(PaletteCreator(iocContext()).newTimePalette());
     sp->setReadOnly(false);
     sp->setSelectable(true);
@@ -106,7 +111,7 @@ bool TimeEditor::showTimePalette() const
 
 void TimeEditor::addClicked()
 {
-    auto ts = mu::engraving::Factory::makeTimeSig(paletteScoreProvider()->paletteScore()->dummy()->segment());
+    auto ts = mu::engraving::Factory::makeTimeSig(paletteScoreProvider()->paletteScore()->dummy());
     ts->setSig(Fraction(zNominal->value(), denominator()));
     ts->setGroups(groups->groups());
 
@@ -290,9 +295,12 @@ TimeEditorDialog::TimeEditorDialog(QWidget* parent)
 void TimeEditorDialog::classBegin()
 {
     m_timeEditor = new TimeEditor(this);
+    m_timeEditor->classBegin();
+
+    this->resize(m_timeEditor->size());
+
     QVBoxLayout* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSizeConstraint(QLayout::SetFixedSize);
     layout->addWidget(m_timeEditor);
 }
 

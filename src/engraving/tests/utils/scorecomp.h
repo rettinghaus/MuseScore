@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -20,20 +20,25 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef MU_ENGRAVING_SCORECOMP_H
-#define MU_ENGRAVING_SCORECOMP_H
+#pragma once
 
-#include "engraving/dom/score.h"
+#include "global/io/ifilesystem.h"
+#include "global/io/path.h"
+#include "global/modularity/ioc.h"
+#include "global/types/bytearray.h"
 
 namespace mu::engraving {
+class Score;
+
 class ScoreComp
 {
-public:
+    static inline muse::GlobalInject<muse::io::IFileSystem> fileSystem;
 
-    static bool saveCompareScore(Score*, const String& saveName, const String& compareWithLocalPath);
-    static bool saveCompareMimeData(muse::ByteArray mimeData, const String& saveName, const String& compareWithLocalPath);
-    static bool compareFiles(const String& fullPath1, const String& fullPath2);
+public:
+    static bool saveCompareScore(Score*, const muse::io::path_t& saveName, const muse::io::path_t& compareWith,
+                                 bool compareWithSavedFile = false);
+    static bool saveCompareMimeData(muse::ByteArray mimeData, const muse::io::path_t& saveName,
+                                    const muse::io::path_t& compareWithLocalPath);
+    static bool compareFiles(const muse::io::path_t& fullPath1, const muse::io::path_t& fullPath2);
 };
 }
-
-#endif // MU_ENGRAVING_SCORECOMP_H

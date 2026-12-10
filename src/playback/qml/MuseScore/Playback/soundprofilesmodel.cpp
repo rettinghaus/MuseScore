@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2022 MuseScore Limited
+ * Copyright (C) 2022 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,7 +22,11 @@
 
 #include "soundprofilesmodel.h"
 
+#include "notation/imasternotation.h" // IWYU pragma: keep
+#include "notation/inotationplayback.h"
+
 #include "project/inotationproject.h"
+#include "project/iprojectaudiosettings.h" // IWYU pragma: keep
 
 using namespace mu::playback;
 using namespace mu::project;
@@ -50,7 +54,7 @@ void SoundProfilesModel::init()
         return false;
     });
 
-    if (INotationProjectPtr project = context()->currentProject()) {
+    if (INotationProjectPtr project = context()->project()) {
         m_activeProfile = project->audioSettings()->activeSoundProfile().toQString();
         m_currentlySelectedProfile = m_activeProfile;
     }
@@ -106,13 +110,22 @@ void SoundProfilesModel::setActiveProfile(const QString& newActiveProfile)
         return;
     }
 
-    if (!askAboutChangingSounds()) {
+    askAboutChangingSounds().onResolve(this, [this, newActiveProfile](bool change) {
+        if (change) {
+            applyActiveProfile(newActiveProfile);
+        }
+    });
+}
+
+void SoundProfilesModel::applyActiveProfile(const QString& newActiveProfile)
+{
+    if (m_activeProfile == newActiveProfile) {
         return;
     }
 
     m_activeProfile = newActiveProfile;
 
-    if (INotationProjectPtr project = context()->currentProject()) {
+    if (INotationProjectPtr project = context()->project()) {
         SoundProfileName activeProfileName = SoundProfileName::fromQString(newActiveProfile);
         project->audioSettings()->setActiveSoundProfile(activeProfileName);
         controller()->applyProfile(activeProfileName);
@@ -140,41 +153,46 @@ void SoundProfilesModel::setDefaultProjectsProfile(const QString& newDefaultProj
 
 mu::notation::INotationPlaybackPtr SoundProfilesModel::notationPlayback() const
 {
-    project::INotationProjectPtr project = context()->currentProject();
+    project::INotationProjectPtr project = context()->project();
     return project ? project->masterNotation()->playback() : nullptr;
 }
 
-bool SoundProfilesModel::askAboutChangingSounds()
+muse::async::Promise<bool> SoundProfilesModel::askAboutChangingSounds()
 {
-    if (!config()->needToShowResetSoundFlagsWhenChangePlaybackProfileWarning()) {
-        return true;
+    if (!config()->needToShowResetSoundFlagsWhenChangePlaybackProfileWarning()
+        || !notationPlayback()->hasSoundFlags(notationPlayback()->existingTrackIdSet())) {
+        return muse::async::make_promise<bool>([](auto resolve) {
+            return resolve(true);
+        });
     }
 
-    if (!notationPlayback()->hasSoundFlags(notationPlayback()->existingTrackIdSet())) {
-        return true;
-    }
+    return muse::async::make_promise<bool>([this](auto resolve) {
+        int changeBtn = int(muse::IInteractive::Button::Apply);
+        muse::IInteractive::Options options = muse::IInteractive::Option::WithIcon | muse::IInteractive::Option::WithDontShowAgainCheckBox;
+        muse::IInteractive::ButtonDatas buttons = {
+            interactive()->buttonData(muse::IInteractive::Button::Cancel),
+            muse::IInteractive::ButtonData(changeBtn, muse::trc("playback", "Change sounds"), true /*accent*/)
+        };
 
-    int changeBtn = int(muse::IInteractive::Button::Apply);
-    muse::IInteractive::Options options = muse::IInteractive::Option::WithIcon | muse::IInteractive::Option::WithDontShowAgainCheckBox;
-    muse::IInteractive::ButtonDatas buttons = {
-        interactive()->buttonData(muse::IInteractive::Button::Cancel),
-        muse::IInteractive::ButtonData(changeBtn, muse::trc("playback", "Change sounds"), true /*accent*/)
-    };
+        interactive()->warning(muse::trc("playback", "Are you sure you want to change sounds?"),
+                               muse::IInteractive::Text(muse::trc("playback",
+                                                                  "Sound flags may be reset, but staff text will remain. This action can’t be undone.")),
+                               buttons, changeBtn, options)
+        .onResolve(this, [this, changeBtn, resolve](const muse::IInteractive::Result& result) {
+            if (result.button() != changeBtn) {
+                (void)resolve(false);
+                return;
+            }
 
-    muse::IInteractive::Result result = interactive()->warningSync(muse::trc("playback", "Are you sure you want to change sounds?"),
-                                                                   muse::trc("playback",
-                                                                             "Sound flags may be reset, but staff text will remain. This action can’t be undone."),
-                                                                   buttons, changeBtn, options);
+            if (!result.showAgain()) {
+                config()->setNeedToShowResetSoundFlagsWhenChangePlaybackProfileWarning(false);
+            }
 
-    if (result.button() == changeBtn) {
-        if (!result.showAgain()) {
-            config()->setNeedToShowResetSoundFlagsWhenChangePlaybackProfileWarning(false);
-        }
+            (void)resolve(true);
+        });
 
-        return true;
-    } else {
-        return false;
-    }
+        return muse::async::Promise<bool>::dummy_result();
+    }, muse::async::PromiseType::AsyncByBody);
 }
 
 const QString& SoundProfilesModel::currentlySelectedProfile() const

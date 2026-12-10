@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -355,7 +355,7 @@ public:
     muse::String tremoloSmufl() const { return m_tremoloSmufl; }
     engraving::Color tremoloColor() const { return m_tremoloColor; }
     int tremoloNr() const { return m_tremoloNr; }
-    bool mustStopGraceAFter() const { return m_slurStop || m_wavyLineStop; }
+    bool mustStopGraceAfter() const { return (m_slurStop && !m_slurStart) || m_wavyLineStop; }
 private:
     void addError(const muse::String& error);      // Add an error to be shown in the GUI
     void addNotation(const Notation& notation, engraving::ChordRest* const cr, engraving::Note* const note);
@@ -451,7 +451,7 @@ private:
     void partList();
     void scorePart();
     void part();
-    void measure(const muse::String& partId, const engraving::Fraction time);
+    void measure(const muse::String& partId, const engraving::Fraction time, const engraving::Fraction& octaveShiftTimeOffset);
     void measureLayout(engraving::Measure* measure);
     void setMeasureRepeats(const engraving::staff_idx_t scoreRelStaff, engraving::Measure* measure);
     void attributes(const muse::String& partId, engraving::Measure* measure, const engraving::Fraction& tick);
@@ -462,10 +462,10 @@ private:
     void time(const muse::String& partId, engraving::Measure* measure, const engraving::Fraction& tick);
     void divisions();
     engraving::Note* note(const muse::String& partId, engraving::Measure* measure, const engraving::Fraction sTime,
-                          const engraving::Fraction prevTime, engraving::Fraction& missingPrev, engraving::Fraction& dura,
-                          engraving::Fraction& missingCurr, muse::String& currentVoice, GraceChordList& gcl, size_t& gac, Beams& currBeams,
-                          FiguredBassList& fbl, int& alt, MusicXmlTupletStates& tupletStates, Tuplets& tuplets, ArpeggioMap& arpMap,
-                          DelayedArpMap& delayedArps);
+                          const engraving::Fraction prevTime, const engraving::Fraction& octaveShiftTimeOffset,
+                          engraving::Fraction& missingPrev, engraving::Fraction& dura, engraving::Fraction& missingCurr,
+                          muse::String& currentVoice, GraceChordList& gcl, size_t& gac, Beams& currBeams, FiguredBassList& fbl, int& alt,
+                          MusicXmlTupletStates& tupletStates, Tuplets& tuplets, ArpeggioMap& arpMap, DelayedArpMap& delayedArps);
     void notePrintSpacingNo(engraving::Fraction& dura);
     engraving::FiguredBassItem* figure(const int idx, const bool paren, engraving::FiguredBass* parent);
     engraving::FiguredBass* figuredBass();

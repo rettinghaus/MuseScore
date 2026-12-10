@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -23,8 +23,12 @@
 #include "partialtiepopupmodel.h"
 
 #include "engraving/dom/partialtie.h"
+#include "engraving/dom/score.h"
 #include "engraving/dom/tie.h"
-#include "engraving/editing/undo.h"
+
+#include "notation/inotationinteraction.h" // IWYU pragma: keep
+#include "notation/inotationundostack.h" // IWYU pragma: keep
+#include "notation/view/elementpopuptypes.h"
 
 using namespace mu::notation;
 using namespace mu::engraving;
@@ -47,20 +51,7 @@ bool PartialTiePopupModel::tieDirection() const
 
 bool PartialTiePopupModel::canOpen(const EngravingItem* element)
 {
-    if (!element->isTieSegment()) {
-        return false;
-    }
-
-    Tie* tieItem = toTieSegment(element)->tie();
-    if (!tieItem || !tieItem->tieJumpPoints()) {
-        return false;
-    }
-
-    if (tieItem->tieJumpPoints()->size() < 2) {
-        return false;
-    }
-
-    return tieItem->isPartialTie() ? toPartialTie(tieItem)->isOutgoing() : true;
+    return canOpenPartialTiePopup(element);
 }
 
 QPointF PartialTiePopupModel::dialogPosition() const
@@ -113,9 +104,7 @@ void PartialTiePopupModel::toggleItemChecked(const QString& id)
         if (item->id() != id) {
             continue;
         }
-        UiActionState state = item->state();
-        state.checked = !state.checked;
-        item->setState(state);
+        item->setChecked(!item->checked());
         break;
     }
 
@@ -183,16 +172,9 @@ muse::uicomponents::MenuItem* PartialTiePopupModel::makeMenuItem(const engraving
 {
     MenuItem* item = new MenuItem(this);
     item->setId(jumpPoint->id());
-
-    UiAction action;
-    action.title = jumpPoint->menuTitle();
-    action.checkable = Checkable::Yes;
-    item->setAction(action);
-
-    UiActionState state;
-    state.enabled = true;
-    state.checked = jumpPoint->active();
-    item->setState(state);
+    item->setTitle(jumpPoint->menuTitle());
+    item->setCheckable(true);
+    item->setChecked(jumpPoint->active());
 
     return item;
 }
@@ -226,6 +208,6 @@ void mu::notation::PartialTiePopupModel::onClosed()
         }
 
         // Combine this with the last undoable action (which will be to remove a tie) so the user cannot undo to get a translucent tie
-        undoStack()->mergeCommands(undoStack()->currentStateIndex() - 2);
+        undoStack()->mergeTransactions(undoStack()->currentStateIndex() - 2);
     }
 }

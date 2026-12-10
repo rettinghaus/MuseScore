@@ -4,7 +4,7 @@
 # MuseScore Studio
 # Music Composition & Notation
 #
-# Copyright (C) 2026 MuseScore Limited
+# Copyright (C) 2026 MuseScore Limited and others
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License version 3 as
@@ -42,8 +42,6 @@ qt_add_qml_module(appshell_qml
         mainwindowtitleprovider.h
         notationpagemodel.cpp
         notationpagemodel.h
-        notationstatusbarmodel.cpp
-        notationstatusbarmodel.h
         PublishPage/publishtoolbarmodel.cpp
         PublishPage/publishtoolbarmodel.h
         welcomedialogmodel.cpp
@@ -73,9 +71,9 @@ qt_add_qml_module(appshell_qml
         HomePage/HomeMenu.qml
         HomePage/HomePage.qml
         HomePage/PluginsPage.qml
-        MainToolBar.qml
         NotationPage/NotationPage.qml
-        NotationPage/NotationStatusBar.qml
+        NotationReviewPage/NotationReviewPage.qml
+        NotationReviewPage/ReviewNotationView.qml
         platform/AppButtonBackground.qml
         platform/AppMenuBar.qml
         platform/PlatformMenuBar.qml
@@ -98,9 +96,10 @@ qt_add_qml_module(appshell_qml
         TARGET muse_learn_qml
         TARGET muse_mpe_qml
         TARGET muse_shortcuts_qml
+        TARGET muse_toast_qml
         TARGET muse_tours_qml
         TARGET engraving_qml
-        TARGET inspector_qml
+        TARGET propertiespanel_qml
         TARGET instrumentsscene_qml
         TARGET musesounds_qml
         TARGET notationscene_qml
@@ -143,6 +142,8 @@ if (NOT OS_IS_MAC)
 endif(NOT OS_IS_MAC)
 
 fixup_qml_module_dependencies(appshell_qml)
+
+target_link_libraries(appshell_qml PRIVATE muse::uicomponents_qml)
 
 # Not adding this to the QML module because it isn't really part of the QML code
 qt_add_resources(appshell_qml appshell_qml_resources

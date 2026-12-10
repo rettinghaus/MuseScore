@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -225,7 +225,8 @@ public:
 
     static void read(Chord* ch, XmlReader& xml, ReadContext& ctx);
     static void read(ChordLine* l, XmlReader& xml, ReadContext& ctx);
-    static void read(Clef* c, XmlReader& xml, ReadContext& ctx);
+    /// @param isHeader receives whether the clef belongs in a header clef segment
+    static void read(Clef* c, XmlReader& xml, ReadContext& ctx, bool* isHeader = nullptr);
     static void read(Capo* c, XmlReader& xml, ReadContext& ctx);
 
     static void read(Excerpt* item, XmlReader& xml, ReadContext& ctx);
@@ -395,11 +396,6 @@ public:
     static void readItemEID(EngravingObject* item, XmlReader& xml);
     static void readItemLink(EngravingItem* item, XmlReader& xml, ReadContext& ctx);
 
-    static String readLegacyStaffName(XmlReader& xml);
-
-    static void readStaffLabel(StaffLabel& item, XmlReader& xml);
-    static void readInstrumentLabel(InstrumentLabel& item, XmlReader& xml);
-
 private:
     static bool readProperties(Box* b, XmlReader& xml, ReadContext& ctx);
     static bool readProperties(HBox* b, XmlReader& xml, ReadContext& ctx);
@@ -414,10 +410,5 @@ private:
     static String lineBreakFromTag(const String& str);
 
     static void readNoteParenGroup(Chord* ch, XmlReader& e, ReadContext& ctx);
-
-    static bool readProperties(StaffLabel& item, XmlReader& xml);
-    static bool readProperties(InstrumentLabel& item, XmlReader& xml);
-
-    static void read(BracketItem* b, XmlReader& xml, ReadContext& ctx);
 };
 }

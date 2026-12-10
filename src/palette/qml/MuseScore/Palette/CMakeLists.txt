@@ -4,7 +4,7 @@
 # MuseScore Studio
 # Music Composition & Notation
 #
-# Copyright (C) 2026 MuseScore Limited
+# Copyright (C) 2026 MuseScore Limited and others
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License version 3 as
@@ -24,8 +24,6 @@ qt_add_qml_module(palette_qml
     URI MuseScore.Palette
     VERSION 1.0
     SOURCES
-        internal/drumsetpanelview.cpp
-        internal/drumsetpanelview.h
         internal/palettepropertiesmodel.cpp
         internal/palettepropertiesmodel.h
         internal/paletterootmodel.cpp
@@ -37,7 +35,6 @@ qt_add_qml_module(palette_qml
         internal/palettecellpropertiesmodel.h
         internal/palettecellpropertiesmodel.cpp
     QML_FILES
-        DrumsetPanel.qml
         internal/AddPalettesPopup.qml
         internal/CreateCustomPalettePopup.qml
         internal/MoreElementsPopup.qml
@@ -58,6 +55,8 @@ qt_add_qml_module(palette_qml
 )
 
 fixup_qml_module_dependencies(palette_qml)
+
+target_link_libraries(palette_qml PRIVATE muse::uicomponents_qml)
 
 # Necessary for the auto-generated sources
 target_include_directories(palette_qml PRIVATE internal)

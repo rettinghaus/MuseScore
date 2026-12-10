@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,10 +26,11 @@
 #include "../iconvertercontroller.h"
 
 #include "modularity/ioc.h"
+#include "io/ifilesystem.h"
+#include "notation/notationtypes.h"
 #include "project/iprojectcreator.h"
 #include "project/inotationwritersregister.h"
-#include "project/iprojectrwregister.h"
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
 #include "extensions/iextensionsprovider.h"
 
 #include "types/retval.h"
@@ -37,10 +38,11 @@
 namespace mu::converter {
 class ConverterController : public IConverterController, public muse::Contextable
 {
+public:
+    muse::GlobalInject<muse::io::IFileSystem> fileSystem;
     muse::GlobalInject<project::IProjectCreator> notationCreator;
     muse::GlobalInject<project::INotationWritersRegister> writers;
-    muse::GlobalInject<project::IProjectRWRegister> projectRW;
-    muse::ContextInject<context::IGlobalContext> globalContext = { this };
+    muse::ContextInject<project::IProjectSession> projectSession = { this };
     muse::ContextInject<muse::extensions::IExtensionsProvider> extensionsProvider = { this };
 
 public:
@@ -67,7 +69,8 @@ public:
 
     muse::Ret exportScoreElements(const muse::io::path_t& in, const muse::io::path_t& out, const OpenParams& openParams = {}) override;
 
-    muse::Ret exportScoreVideo(const muse::io::path_t& in, const muse::io::path_t& out, const OpenParams& openParams = {}) override;
+    muse::Ret exportScoreVideo(const muse::io::path_t& in, const muse::io::path_t& out, const OpenParams& openParams = {},
+                               bool withAudio = true) override;
 
     muse::Ret updateSource(const muse::io::path_t& in, const std::string& newSource, bool forceMode = false) override;
 
@@ -109,7 +112,11 @@ private:
     muse::Ret convertPageByPage(project::INotationWriterPtr writer, notation::INotationPtr notation, const muse::io::path_t& out) const;
     muse::Ret convertPage(project::INotationWriterPtr writer, notation::INotationPtr notation, const size_t pageNum,
                           const muse::io::path_t& filePath, const muse::io::path_t& dirPath = {}) const;
-    muse::Ret convertFullNotation(project::INotationWriterPtr writer, notation::INotationPtr notation, const muse::io::path_t& out) const;
+    muse::Ret convertFullNotation(project::INotationWriterPtr writer, notation::INotationPtr notation, const muse::io::path_t& out,
+                                  const project::INotationWriter::Options& options = {}) const;
+
+    muse::Ret writeNotationToFile(project::INotationWriterPtr writer, notation::INotationPtr notation, const muse::io::path_t& filePath,
+                                  const project::INotationWriter::Options& options = {}, const muse::io::path_t& dirPath = {}) const;
 
     muse::Ret convertScorePartsToPdf(project::INotationWriterPtr writer, notation::IMasterNotationPtr masterNotation,
                                      const muse::io::path_t& out) const;

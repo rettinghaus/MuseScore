@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -46,6 +46,8 @@ PreferencesPage {
             noteInputMethods: noteInputModel.noteInputMethods()
             defaultNoteInputMethod: noteInputModel.defaultNoteInputMethod
             addAccidentalDotsArticulationsToNextNoteEntered: noteInputModel.addAccidentalDotsArticulationsToNextNoteEntered
+            tupletCommandsSelectedDurationAsOptions: noteInputModel.tupletCommandsSelectedDurationAsOptions()
+            tupletCommandsSelectedDurationAs: noteInputModel.tupletCommandsSelectedDurationAs
             useNoteInputCursorInInputByDuration: noteInputModel.useNoteInputCursorInInputByDuration
 
             navigation.section: root.navigationSection
@@ -57,6 +59,10 @@ PreferencesPage {
 
             onAddAccidentalDotsArticulationsToNextNoteEnteredChangeRequested: function(add) {
                 noteInputModel.addAccidentalDotsArticulationsToNextNoteEntered = add
+            }
+
+            onTupletCommandsSelectedDurationAsChangeRequested: function(selectedDurationAs) {
+                noteInputModel.tupletCommandsSelectedDurationAs = selectedDurationAs
             }
 
             onUseNoteInputCursorInInputByDurationChangeRequested: function(use) {

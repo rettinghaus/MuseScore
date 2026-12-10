@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,9 +19,15 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #include "staffsettingsmodel.h"
 
 #include "engraving/types/types.h"
+
+#include "notation/imasternotation.h"
+#include "notation/inotation.h"
+#include "notation/inotationparts.h"
+#include "notation/inotationundostack.h" // IWYU pragma: keep
 
 using namespace mu::instrumentsscene;
 using namespace mu::notation;
@@ -103,11 +109,14 @@ QVariantList StaffSettingsModel::allStaffTypes() const
         isPercussion = instrument->useDrumset();
     }
 
-    auto isTypeAllowed = [maxLines, isPercussion](const mu::engraving::StaffType& type) {
+    const bool enableJianpu = notationConfiguration()->enableJianpu();
+
+    auto isTypeAllowed = [maxLines, isPercussion, enableJianpu](const mu::engraving::StaffType& type) {
         switch (type.group()) {
         case mu::engraving::StaffGroup::PERCUSSION: return isPercussion;
         case mu::engraving::StaffGroup::TAB: return type.lines() <= maxLines;
         case mu::engraving::StaffGroup::STANDARD: return true;
+        case mu::engraving::StaffGroup::JIANPU: return enableJianpu;
         }
 
         return false;
@@ -117,7 +126,7 @@ QVariantList StaffSettingsModel::allStaffTypes() const
         if (isTypeAllowed(type)) {
             QVariantMap obj;
 
-            obj["text"] = staffTypeToString(type.type());
+            obj["text"] = staffTypeToString(type.type()).toQString();
             obj["value"] = static_cast<int>(type.type());
 
             result << obj;
@@ -129,7 +138,7 @@ QVariantList StaffSettingsModel::allStaffTypes() const
 
 bool StaffSettingsModel::isMainScore() const
 {
-    return currentNotation() == currentMasterNotation();
+    return currentNotation()->isMaster();
 }
 
 int StaffSettingsModel::staffType() const
@@ -177,7 +186,7 @@ INotationPtr StaffSettingsModel::currentNotation() const
 
 INotationPtr StaffSettingsModel::currentMasterNotation() const
 {
-    return context()->currentMasterNotation()->notation();
+    return context()->masterNotation()->notation();
 }
 
 bool StaffSettingsModel::isSmallStaff() const
@@ -356,8 +365,8 @@ void StaffSettingsModel::createLinkedStaff()
 
 INotationPartsPtr StaffSettingsModel::notationParts() const
 {
-    if (context()->currentNotation()) {
-        return context()->currentNotation()->parts();
+    if (INotationPtr notation = context()->currentNotation()) {
+        return notation->parts();
     }
 
     return nullptr;
@@ -365,8 +374,8 @@ INotationPartsPtr StaffSettingsModel::notationParts() const
 
 INotationPartsPtr StaffSettingsModel::masterNotationParts() const
 {
-    if (context()->currentMasterNotation()) {
-        return context()->currentMasterNotation()->parts();
+    if (IMasterNotationPtr master = context()->masterNotation()) {
+        return master->parts();
     }
 
     return nullptr;

@@ -3,7 +3,7 @@ run-name: "${{ format('Build: Nightly - {0}', github.ref_name) }}"
 
 on:
   schedule:
-    - cron: "0 3 * * *" # Every night at 03:00 for master branch
+    - cron: "0 3 * * *" # Every night at 03:00 for main branch
     - cron: "0 4 * * *" # Every night at 04:00 for current release branch
   workflow_dispatch:
 
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-slim
     steps:
       - name: Trigger nightly builds
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             let ref;
@@ -33,7 +33,7 @@ jobs:
                   return;
                 }
               } else {
-                ref = 'master';
+                ref = 'main';
               }
             } else {
               ref = context.ref.replace(/^(refs\/heads\/)/, "");
@@ -45,9 +45,8 @@ jobs:
               workflow_id: 'build_all.yml',
               ref: ref,
               inputs: {
-                platforms: 'linux_arm64 linux_x64 macos windows_x64 windows_portable',
+                platforms: 'linux_arm64 linux_x64 macos windows_arm64 windows_x64 windows_portable wasm utest vtest',
                 build_mode: 'nightly',
-                publish: 'on',
-                sentry_project: 'sandbox'
+                publish: 'on'
               }
             })

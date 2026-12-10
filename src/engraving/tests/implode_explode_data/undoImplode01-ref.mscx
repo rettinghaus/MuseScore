@@ -22,57 +22,7 @@
     <metaTag name="workNumber"></metaTag>
     <metaTag name="workTitle"></metaTag>
     <Part id="1">
-      <Staff>
-        <eid>C_C</eid>
-        <StaffType group="pitched">
-          <name>stdNormal</name>
-          </StaffType>
-        </Staff>
-      <Instrument id="flute">
-        <InstrumentLabel>
-          <longName>Flute</longName>
-          <shortName>Fl.</shortName>
-          </InstrumentLabel>
-        <trackName>Flute</trackName>
-        <minPitchP>59</minPitchP>
-        <maxPitchP>98</maxPitchP>
-        <minPitchA>60</minPitchA>
-        <maxPitchA>93</maxPitchA>
-        <instrumentId>wind.flutes.flute</instrumentId>
-        <Articulation>
-          <velocity>100</velocity>
-          <gateTime>95</gateTime>
-          </Articulation>
-        <Articulation name="staccatissimo">
-          <velocity>100</velocity>
-          <gateTime>33</gateTime>
-          </Articulation>
-        <Articulation name="staccato">
-          <velocity>100</velocity>
-          <gateTime>50</gateTime>
-          </Articulation>
-        <Articulation name="portato">
-          <velocity>100</velocity>
-          <gateTime>67</gateTime>
-          </Articulation>
-        <Articulation name="tenuto">
-          <velocity>100</velocity>
-          <gateTime>100</gateTime>
-          </Articulation>
-        <Articulation name="marcato">
-          <velocity>120</velocity>
-          <gateTime>67</gateTime>
-          </Articulation>
-        <Articulation name="sforzato">
-          <velocity>120</velocity>
-          <gateTime>100</gateTime>
-          </Articulation>
-        <Channel>
-          <program value="73"/>
-          </Channel>
-        </Instrument>
-      </Part>
-    <Part id="2">
+      <eid>C_C</eid>
       <Staff>
         <eid>D_D</eid>
         <StaffType group="pitched">
@@ -123,9 +73,62 @@
           </Channel>
         </Instrument>
       </Part>
-    <Part id="3">
+    <Part id="2">
+      <eid>E_E</eid>
       <Staff>
-        <eid>E_E</eid>
+        <eid>F_F</eid>
+        <StaffType group="pitched">
+          <name>stdNormal</name>
+          </StaffType>
+        </Staff>
+      <Instrument id="flute">
+        <InstrumentLabel>
+          <longName>Flute</longName>
+          <shortName>Fl.</shortName>
+          </InstrumentLabel>
+        <trackName>Flute</trackName>
+        <minPitchP>59</minPitchP>
+        <maxPitchP>98</maxPitchP>
+        <minPitchA>60</minPitchA>
+        <maxPitchA>93</maxPitchA>
+        <instrumentId>wind.flutes.flute</instrumentId>
+        <Articulation>
+          <velocity>100</velocity>
+          <gateTime>95</gateTime>
+          </Articulation>
+        <Articulation name="staccatissimo">
+          <velocity>100</velocity>
+          <gateTime>33</gateTime>
+          </Articulation>
+        <Articulation name="staccato">
+          <velocity>100</velocity>
+          <gateTime>50</gateTime>
+          </Articulation>
+        <Articulation name="portato">
+          <velocity>100</velocity>
+          <gateTime>67</gateTime>
+          </Articulation>
+        <Articulation name="tenuto">
+          <velocity>100</velocity>
+          <gateTime>100</gateTime>
+          </Articulation>
+        <Articulation name="marcato">
+          <velocity>120</velocity>
+          <gateTime>67</gateTime>
+          </Articulation>
+        <Articulation name="sforzato">
+          <velocity>120</velocity>
+          <gateTime>100</gateTime>
+          </Articulation>
+        <Channel>
+          <program value="73"/>
+          </Channel>
+        </Instrument>
+      </Part>
+    <Part id="3">
+      <eid>G_G</eid>
+      <Staff>
+        <eid>H_H</eid>
         <StaffType group="pitched">
           <name>stdNormal</name>
           </StaffType>
@@ -176,24 +179,24 @@
       </Part>
     <Staff id="1">
       <Measure>
-        <eid>F_F</eid>
+        <eid>I_I</eid>
         <voice>
           <TimeSig>
-            <eid>G_G</eid>
+            <eid>J_J</eid>
             <sigN>4</sigN>
             <sigD>4</sigD>
             </TimeSig>
           <Chord>
-            <eid>H_H</eid>
+            <eid>K_K</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>I_I</eid>
+              <eid>L_L</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
             </Chord>
           <Tuplet>
-            <eid>J_J</eid>
+            <eid>M_M</eid>
             <normalNotes>2</normalNotes>
             <actualNotes>3</actualNotes>
             <baseNote>quarter</baseNote>
@@ -203,25 +206,12 @@
               </Number>
             </Tuplet>
           <Chord>
-            <eid>K_K</eid>
+            <eid>N_N</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>L_L</eid>
+              <eid>O_O</eid>
               <pitch>74</pitch>
               <tpc>16</tpc>
-              </Note>
-            </Chord>
-          <Chord>
-            <eid>M_M</eid>
-            <durationType>quarter</durationType>
-            <Note>
-              <eid>N_N</eid>
-              <Accidental>
-                <subtype>accidentalSharp</subtype>
-                <eid>O_O</eid>
-                </Accidental>
-              <pitch>73</pitch>
-              <tpc>21</tpc>
               </Note>
             </Chord>
           <Chord>
@@ -229,6 +219,19 @@
             <durationType>quarter</durationType>
             <Note>
               <eid>Q_Q</eid>
+              <Accidental>
+                <subtype>accidentalSharp</subtype>
+                <eid>R_R</eid>
+                </Accidental>
+              <pitch>73</pitch>
+              <tpc>21</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            <eid>S_S</eid>
+            <durationType>quarter</durationType>
+            <Note>
+              <eid>T_T</eid>
               <pitch>74</pitch>
               <tpc>16</tpc>
               </Note>
@@ -237,16 +240,16 @@
           </voice>
         <voice>
           <Chord>
-            <eid>R_R</eid>
+            <eid>aB_aB</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>S_S</eid>
+              <eid>bB_bB</eid>
               <pitch>67</pitch>
               <tpc>15</tpc>
               </Note>
             </Chord>
           <Tuplet>
-            <eid>T_T</eid>
+            <eid>cB_cB</eid>
             <normalNotes>2</normalNotes>
             <actualNotes>3</actualNotes>
             <baseNote>quarter</baseNote>
@@ -256,32 +259,32 @@
               </Number>
             </Tuplet>
           <Chord>
-            <eid>U_U</eid>
+            <eid>dB_dB</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>V_V</eid>
+              <eid>eB_eB</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>W_W</eid>
+            <eid>fB_fB</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>X_X</eid>
+              <eid>gB_gB</eid>
               <Accidental>
                 <subtype>accidentalSharp</subtype>
-                <eid>Y_Y</eid>
+                <eid>hB_hB</eid>
                 </Accidental>
               <pitch>70</pitch>
               <tpc>24</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>Z_Z</eid>
+            <eid>iB_iB</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>a_a</eid>
+              <eid>jB_jB</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               </Note>
@@ -290,16 +293,16 @@
           </voice>
         <voice>
           <Chord>
-            <eid>b_b</eid>
+            <eid>kB_kB</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>c_c</eid>
+              <eid>lB_lB</eid>
               <pitch>64</pitch>
               <tpc>18</tpc>
               </Note>
             </Chord>
           <Tuplet>
-            <eid>d_d</eid>
+            <eid>mB_mB</eid>
             <normalNotes>2</normalNotes>
             <actualNotes>3</actualNotes>
             <baseNote>quarter</baseNote>
@@ -309,32 +312,32 @@
               </Number>
             </Tuplet>
           <Chord>
-            <eid>e_e</eid>
+            <eid>nB_nB</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>f_f</eid>
+              <eid>oB_oB</eid>
               <pitch>67</pitch>
               <tpc>15</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>g_g</eid>
+            <eid>pB_pB</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>h_h</eid>
+              <eid>qB_qB</eid>
               <Accidental>
                 <subtype>accidentalSharp</subtype>
-                <eid>i_i</eid>
+                <eid>rB_rB</eid>
                 </Accidental>
               <pitch>66</pitch>
               <tpc>20</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>j_j</eid>
+            <eid>sB_sB</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>k_k</eid>
+              <eid>tB_tB</eid>
               <pitch>67</pitch>
               <tpc>15</tpc>
               </Note>
@@ -343,43 +346,32 @@
           </voice>
         </Measure>
       <Measure>
-        <eid>l_l</eid>
+        <eid>U_U</eid>
         <voice>
           <Chord>
-            <eid>m_m</eid>
+            <eid>V_V</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>n_n</eid>
+              <eid>W_W</eid>
               <pitch>76</pitch>
               <tpc>18</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>o_o</eid>
+            <eid>X_X</eid>
             <dots>1</dots>
             <durationType>quarter</durationType>
             <Note>
-              <eid>p_p</eid>
+              <eid>Y_Y</eid>
               <pitch>74</pitch>
               <tpc>16</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>q_q</eid>
+            <eid>Z_Z</eid>
             <durationType>eighth</durationType>
             <Note>
-              <eid>r_r</eid>
-              <Spanner type="Tie">
-                <Tie>
-                  <eid>s_s</eid>
-                  </Tie>
-                <next>
-                  <location>
-                    <measures>1</measures>
-                    <fractions>-7/8</fractions>
-                    </location>
-                  </next>
-                </Spanner>
+              <eid>a_a</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
@@ -387,40 +379,29 @@
           </voice>
         <voice>
           <Chord>
-            <eid>t_t</eid>
+            <eid>uB_uB</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>u_u</eid>
+              <eid>vB_vB</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>v_v</eid>
+            <eid>wB_wB</eid>
             <dots>1</dots>
             <durationType>quarter</durationType>
             <Note>
-              <eid>w_w</eid>
+              <eid>xB_xB</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>x_x</eid>
+            <eid>yB_yB</eid>
             <durationType>eighth</durationType>
             <Note>
-              <eid>y_y</eid>
-              <Spanner type="Tie">
-                <Tie>
-                  <eid>z_z</eid>
-                  </Tie>
-                <next>
-                  <location>
-                    <measures>1</measures>
-                    <fractions>-7/8</fractions>
-                    </location>
-                  </next>
-                </Spanner>
+              <eid>zB_zB</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
@@ -428,53 +409,42 @@
           </voice>
         <voice>
           <Chord>
-            <eid>0_0</eid>
+            <eid>0B_0B</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>1_1</eid>
+              <eid>1B_1B</eid>
               <pitch>69</pitch>
               <tpc>17</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>2_2</eid>
+            <eid>2B_2B</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>3_3</eid>
+              <eid>3B_3B</eid>
               <Accidental>
                 <subtype>accidentalFlat</subtype>
-                <eid>4_4</eid>
+                <eid>4B_4B</eid>
                 </Accidental>
               <pitch>68</pitch>
               <tpc>10</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>5_5</eid>
+            <eid>5B_5B</eid>
             <dots>1</dots>
             <durationType>quarter</durationType>
             <Note>
-              <eid>6_6</eid>
+              <eid>6B_6B</eid>
               <pitch>67</pitch>
               <tpc>15</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>7_7</eid>
+            <eid>7B_7B</eid>
             <durationType>eighth</durationType>
             <Note>
-              <eid>8_8</eid>
-              <Spanner type="Tie">
-                <Tie>
-                  <eid>9_9</eid>
-                  </Tie>
-                <next>
-                  <location>
-                    <measures>1</measures>
-                    <fractions>-7/8</fractions>
-                    </location>
-                  </next>
-                </Spanner>
+              <eid>8B_8B</eid>
               <pitch>64</pitch>
               <tpc>18</tpc>
               </Note>
@@ -482,126 +452,120 @@
           </voice>
         </Measure>
       <Measure>
-        <eid>+_+</eid>
+        <eid>b_b</eid>
         <voice>
           <Chord>
-            <eid>/_/</eid>
+            <eid>c_c</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>AB_AB</eid>
-              <Spanner type="Tie">
-                <prev>
-                  <location>
-                    <measures>-1</measures>
-                    <fractions>7/8</fractions>
-                    </location>
-                  </prev>
-                </Spanner>
+              <eid>d_d</eid>
+              <Tie>
+                <startElement>a_a</startElement>
+                <endElement>d_d</endElement>
+                <eid>e_e</eid>
+                <track>0</track>
+                </Tie>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
             </Chord>
           <Rest>
-            <eid>BB_BB</eid>
+            <eid>f_f</eid>
             <durationType>half</durationType>
             </Rest>
           </voice>
         <voice>
           <Chord>
-            <eid>CB_CB</eid>
+            <eid>9B_9B</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>DB_DB</eid>
-              <Spanner type="Tie">
-                <prev>
-                  <location>
-                    <measures>-1</measures>
-                    <fractions>7/8</fractions>
-                    </location>
-                  </prev>
-                </Spanner>
+              <eid>+B_+B</eid>
+              <Tie>
+                <startElement>zB_zB</startElement>
+                <endElement>+B_+B</endElement>
+                <eid>/B_/B</eid>
+                <track>1</track>
+                </Tie>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
             </Chord>
           <Rest>
-            <eid>EB_EB</eid>
+            <eid>AC_AC</eid>
             <durationType>half</durationType>
             </Rest>
           </voice>
         <voice>
           <Chord>
-            <eid>FB_FB</eid>
+            <eid>BC_BC</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>GB_GB</eid>
-              <Spanner type="Tie">
-                <prev>
-                  <location>
-                    <measures>-1</measures>
-                    <fractions>7/8</fractions>
-                    </location>
-                  </prev>
-                </Spanner>
+              <eid>CC_CC</eid>
+              <Tie>
+                <startElement>8B_8B</startElement>
+                <endElement>CC_CC</endElement>
+                <eid>DC_DC</eid>
+                <track>2</track>
+                </Tie>
               <pitch>64</pitch>
               <tpc>18</tpc>
               </Note>
             </Chord>
           <Rest>
-            <eid>HB_HB</eid>
+            <eid>EC_EC</eid>
             <durationType>half</durationType>
             </Rest>
           </voice>
         </Measure>
       <Measure>
-        <eid>IB_IB</eid>
+        <eid>g_g</eid>
         <voice>
           <Chord>
-            <eid>JB_JB</eid>
+            <eid>h_h</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>KB_KB</eid>
+              <eid>i_i</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
             </Chord>
           <Rest>
-            <eid>LB_LB</eid>
+            <eid>j_j</eid>
             <durationType>half</durationType>
             </Rest>
           <BarLine>
             <subtype>end</subtype>
             <span>1</span>
-            <eid>MB_MB</eid>
+            <eid>k_k</eid>
             </BarLine>
           </voice>
         <voice>
           <Chord>
-            <eid>NB_NB</eid>
+            <eid>FC_FC</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>OB_OB</eid>
+              <eid>GC_GC</eid>
               <pitch>67</pitch>
               <tpc>15</tpc>
               </Note>
             </Chord>
           <Rest>
-            <eid>PB_PB</eid>
+            <eid>HC_HC</eid>
             <durationType>half</durationType>
             </Rest>
           </voice>
         <voice>
           <Chord>
-            <eid>QB_QB</eid>
+            <eid>IC_IC</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>RB_RB</eid>
+              <eid>JC_JC</eid>
               <pitch>64</pitch>
               <tpc>18</tpc>
               </Note>
             </Chord>
           <Rest>
-            <eid>SB_SB</eid>
+            <eid>KC_KC</eid>
             <durationType>half</durationType>
             </Rest>
           </voice>
@@ -611,21 +575,21 @@
       <Measure>
         <voice>
           <TimeSig>
-            <eid>TB_TB</eid>
+            <eid>l_l</eid>
             <sigN>4</sigN>
             <sigD>4</sigD>
             </TimeSig>
           <Chord>
-            <eid>UB_UB</eid>
+            <eid>m_m</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>VB_VB</eid>
+              <eid>n_n</eid>
               <pitch>67</pitch>
               <tpc>15</tpc>
               </Note>
             </Chord>
           <Tuplet>
-            <eid>WB_WB</eid>
+            <eid>o_o</eid>
             <normalNotes>2</normalNotes>
             <actualNotes>3</actualNotes>
             <baseNote>quarter</baseNote>
@@ -635,32 +599,32 @@
               </Number>
             </Tuplet>
           <Chord>
-            <eid>XB_XB</eid>
+            <eid>p_p</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>YB_YB</eid>
+              <eid>q_q</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>ZB_ZB</eid>
+            <eid>r_r</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>aB_aB</eid>
+              <eid>s_s</eid>
               <Accidental>
                 <subtype>accidentalSharp</subtype>
-                <eid>bB_bB</eid>
+                <eid>t_t</eid>
                 </Accidental>
               <pitch>70</pitch>
               <tpc>24</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>cB_cB</eid>
+            <eid>u_u</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>dB_dB</eid>
+              <eid>v_v</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               </Note>
@@ -671,40 +635,29 @@
       <Measure>
         <voice>
           <Chord>
-            <eid>eB_eB</eid>
+            <eid>w_w</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>fB_fB</eid>
+              <eid>x_x</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>gB_gB</eid>
+            <eid>y_y</eid>
             <dots>1</dots>
             <durationType>quarter</durationType>
             <Note>
-              <eid>hB_hB</eid>
+              <eid>z_z</eid>
               <pitch>71</pitch>
               <tpc>19</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>iB_iB</eid>
+            <eid>0_0</eid>
             <durationType>eighth</durationType>
             <Note>
-              <eid>jB_jB</eid>
-              <Spanner type="Tie">
-                <Tie>
-                  <eid>kB_kB</eid>
-                  </Tie>
-                <next>
-                  <location>
-                    <measures>1</measures>
-                    <fractions>-7/8</fractions>
-                    </location>
-                  </next>
-                </Spanner>
+              <eid>1_1</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
@@ -714,24 +667,22 @@
       <Measure>
         <voice>
           <Chord>
-            <eid>lB_lB</eid>
+            <eid>2_2</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>mB_mB</eid>
-              <Spanner type="Tie">
-                <prev>
-                  <location>
-                    <measures>-1</measures>
-                    <fractions>7/8</fractions>
-                    </location>
-                  </prev>
-                </Spanner>
+              <eid>3_3</eid>
+              <Tie>
+                <startElement>1_1</startElement>
+                <endElement>3_3</endElement>
+                <eid>4_4</eid>
+                <track>4</track>
+                </Tie>
               <pitch>72</pitch>
               <tpc>14</tpc>
               </Note>
             </Chord>
           <Rest>
-            <eid>nB_nB</eid>
+            <eid>5_5</eid>
             <durationType>half</durationType>
             </Rest>
           </voice>
@@ -739,22 +690,22 @@
       <Measure>
         <voice>
           <Chord>
-            <eid>oB_oB</eid>
+            <eid>6_6</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>pB_pB</eid>
+              <eid>7_7</eid>
               <pitch>67</pitch>
               <tpc>15</tpc>
               </Note>
             </Chord>
           <Rest>
-            <eid>qB_qB</eid>
+            <eid>8_8</eid>
             <durationType>half</durationType>
             </Rest>
           <BarLine>
             <subtype>end</subtype>
             <span>1</span>
-            <eid>rB_rB</eid>
+            <eid>9_9</eid>
             </BarLine>
           </voice>
         </Measure>
@@ -763,21 +714,21 @@
       <Measure>
         <voice>
           <TimeSig>
-            <eid>sB_sB</eid>
+            <eid>+_+</eid>
             <sigN>4</sigN>
             <sigD>4</sigD>
             </TimeSig>
           <Chord>
-            <eid>tB_tB</eid>
+            <eid>/_/</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>uB_uB</eid>
+              <eid>AB_AB</eid>
               <pitch>64</pitch>
               <tpc>18</tpc>
               </Note>
             </Chord>
           <Tuplet>
-            <eid>vB_vB</eid>
+            <eid>BB_BB</eid>
             <normalNotes>2</normalNotes>
             <actualNotes>3</actualNotes>
             <baseNote>quarter</baseNote>
@@ -787,32 +738,32 @@
               </Number>
             </Tuplet>
           <Chord>
-            <eid>wB_wB</eid>
+            <eid>CB_CB</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>xB_xB</eid>
+              <eid>DB_DB</eid>
               <pitch>67</pitch>
               <tpc>15</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>yB_yB</eid>
+            <eid>EB_EB</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>zB_zB</eid>
+              <eid>FB_FB</eid>
               <Accidental>
                 <subtype>accidentalSharp</subtype>
-                <eid>0B_0B</eid>
+                <eid>GB_GB</eid>
                 </Accidental>
               <pitch>66</pitch>
               <tpc>20</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>1B_1B</eid>
+            <eid>HB_HB</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>2B_2B</eid>
+              <eid>IB_IB</eid>
               <pitch>67</pitch>
               <tpc>15</tpc>
               </Note>
@@ -823,53 +774,42 @@
       <Measure>
         <voice>
           <Chord>
-            <eid>3B_3B</eid>
+            <eid>JB_JB</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>4B_4B</eid>
+              <eid>KB_KB</eid>
               <pitch>69</pitch>
               <tpc>17</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>5B_5B</eid>
+            <eid>LB_LB</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>6B_6B</eid>
+              <eid>MB_MB</eid>
               <Accidental>
                 <subtype>accidentalFlat</subtype>
-                <eid>7B_7B</eid>
+                <eid>NB_NB</eid>
                 </Accidental>
               <pitch>68</pitch>
               <tpc>10</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>8B_8B</eid>
+            <eid>OB_OB</eid>
             <dots>1</dots>
             <durationType>quarter</durationType>
             <Note>
-              <eid>9B_9B</eid>
+              <eid>PB_PB</eid>
               <pitch>67</pitch>
               <tpc>15</tpc>
               </Note>
             </Chord>
           <Chord>
-            <eid>+B_+B</eid>
+            <eid>QB_QB</eid>
             <durationType>eighth</durationType>
             <Note>
-              <eid>/B_/B</eid>
-              <Spanner type="Tie">
-                <Tie>
-                  <eid>AC_AC</eid>
-                  </Tie>
-                <next>
-                  <location>
-                    <measures>1</measures>
-                    <fractions>-7/8</fractions>
-                    </location>
-                  </next>
-                </Spanner>
+              <eid>RB_RB</eid>
               <pitch>64</pitch>
               <tpc>18</tpc>
               </Note>
@@ -879,24 +819,22 @@
       <Measure>
         <voice>
           <Chord>
-            <eid>BC_BC</eid>
+            <eid>SB_SB</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>CC_CC</eid>
-              <Spanner type="Tie">
-                <prev>
-                  <location>
-                    <measures>-1</measures>
-                    <fractions>7/8</fractions>
-                    </location>
-                  </prev>
-                </Spanner>
+              <eid>TB_TB</eid>
+              <Tie>
+                <startElement>RB_RB</startElement>
+                <endElement>TB_TB</endElement>
+                <eid>UB_UB</eid>
+                <track>8</track>
+                </Tie>
               <pitch>64</pitch>
               <tpc>18</tpc>
               </Note>
             </Chord>
           <Rest>
-            <eid>DC_DC</eid>
+            <eid>VB_VB</eid>
             <durationType>half</durationType>
             </Rest>
           </voice>
@@ -904,22 +842,22 @@
       <Measure>
         <voice>
           <Chord>
-            <eid>EC_EC</eid>
+            <eid>WB_WB</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>FC_FC</eid>
+              <eid>XB_XB</eid>
               <pitch>64</pitch>
               <tpc>18</tpc>
               </Note>
             </Chord>
           <Rest>
-            <eid>GC_GC</eid>
+            <eid>YB_YB</eid>
             <durationType>half</durationType>
             </Rest>
           <BarLine>
             <subtype>end</subtype>
             <span>1</span>
-            <eid>HC_HC</eid>
+            <eid>ZB_ZB</eid>
             </BarLine>
           </voice>
         </Measure>

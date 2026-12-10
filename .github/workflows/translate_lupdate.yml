@@ -18,8 +18,9 @@ jobs:
     if: github.event_name != 'schedule' || github.repository == 'musescore/MuseScore'
     steps:
       - name: Clone repository
-        uses: actions/checkout@v6
-
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
       - name: Configure workflow
         run: |
           LUPDATE_ARGS=''
@@ -32,7 +33,7 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: 6.10.2
+          version: 6.11.2
           host: "linux"
           target: "desktop"
           arch: "linux_gcc_64"

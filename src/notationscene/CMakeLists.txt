@@ -4,7 +4,7 @@
 # MuseScore Studio
 # Music Composition & Notation
 #
-# Copyright (C) 2025 MuseScore Limited
+# Copyright (C) 2025 MuseScore Limited and others
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License version 3 as
@@ -25,18 +25,23 @@ target_sources(notationscene PRIVATE
     notationscenemodule.h
 
     inotationsceneconfiguration.h
-    iselectinstrumentscenario.h
+
+    notationmenus.h
 
     internal/notationsceneconfiguration.cpp
     internal/notationsceneconfiguration.h
     internal/midiinputoutputcontroller.cpp
     internal/midiinputoutputcontroller.h
-    internal/notationactioncontroller.cpp
-    internal/notationactioncontroller.h
-    internal/notationuiactions.cpp
-    internal/notationuiactions.h
-    internal/notationactionsshortcutsmigrator.cpp
-    internal/notationactionsshortcutsmigrator.h
+    internal/notationsceneactioncontroller.cpp
+    internal/notationsceneactioncontroller.h
+    internal/qt/qtclipboard.cpp
+    internal/qt/qtclipboard.h
+    internal/qt/qtconvert.h
+    internal/notationviewconfiguration.cpp
+    internal/notationviewconfiguration.h
+    internal/notationviewplayback.cpp
+    internal/notationviewplayback.h
+    internal/wallpaperloader.h
 
     utilities/engravingitempreviewpainter.cpp
     utilities/engravingitempreviewpainter.h

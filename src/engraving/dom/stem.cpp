@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -31,7 +31,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse::draw;
 using namespace mu::engraving;
 
@@ -39,7 +38,7 @@ static const ElementStyle stemStyle {
     { Sid::stemWidth, Pid::LINE_WIDTH }
 };
 
-Stem::Stem(Chord* parent)
+Stem::Stem(DummyParentOr<Chord> parent)
     : EngravingItem(ElementType::STEM, parent)
 {
     initElementStyle(&stemStyle);
@@ -48,7 +47,7 @@ Stem::Stem(Chord* parent)
 
 EngravingItem* Stem::elementBase() const
 {
-    return parentItem();
+    return chord();
 }
 
 staff_idx_t Stem::vStaffIdx() const
@@ -118,7 +117,7 @@ bool Stem::acceptDrop(EditData& data) const
     const EngravingItem* e = data.dropElement;
     switch (e->type()) {
     case ElementType::TREMOLO_SINGLECHORD:
-        return item_cast<const TremoloSingleChord*>(e)->tremoloType() <= TremoloType::R64;
+        return item_cast<const TremoloSingleChord*>(e)->tremoloType() <= TremoloType::R256;
     default:
         break;
     }
@@ -126,14 +125,14 @@ bool Stem::acceptDrop(EditData& data) const
     return false;
 }
 
-EngravingItem* Stem::drop(EditData& data)
+EngravingItem* Stem::drop(Transaction&, EditData& data)
 {
     EngravingItem* e = data.dropElement;
     Chord* ch  = chord();
 
     switch (e->type()) {
     case ElementType::TREMOLO_SINGLECHORD:
-        item_cast<TremoloSingleChord*>(e)->setParent(ch);
+        item_cast<TremoloSingleChord*>(e)->setOwnershipParent(ch);
         undoAddElement(e);
         return e;
     default:

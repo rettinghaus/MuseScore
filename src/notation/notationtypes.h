@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,142 +19,134 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #pragma once
 
-#include <QPixmap>
-#include <QDate>
+#include <string>
 
-#include "translation.h"
+#include "global/containers.h"
 
-#include "types/id.h"
-#include "types/translatablestring.h"
-
+#include "engraving/types/constants.h"
 #include "engraving/dom/articulation.h"
 #include "engraving/dom/chord.h"
 #include "engraving/dom/durationtype.h"
 #include "engraving/dom/engravingitem.h"
 #include "engraving/dom/guitarbend.h"
 #include "engraving/dom/hairpin.h"
-#include "engraving/dom/harmony.h"
 #include "engraving/dom/hook.h"
-#include "engraving/dom/instrtemplate.h"
-#include "engraving/dom/instrtemplate.h"
-#include "engraving/dom/instrument.h"
 #include "engraving/dom/key.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/mscore.h"
 #include "engraving/dom/note.h"
 #include "engraving/dom/ottava.h"
 #include "engraving/dom/page.h"
-#include "engraving/dom/part.h"
-#include "engraving/dom/realizedharmony.h"
 #include "engraving/dom/rest.h"
-#include "engraving/dom/score.h"
 #include "engraving/dom/slur.h"
-#include "engraving/dom/staff.h"
-#include "engraving/dom/stafftype.h"
 #include "engraving/dom/stem.h"
 #include "engraving/dom/system.h"
 #include "engraving/dom/timesig.h"
-#include "engraving/dom/tuplet.h"
-
-#include "engraving/rendering/layoutoptions.h"
+#include "engraving/types/types.h"
 
 namespace mu::notation {
 using Page = mu::engraving::Page;
 using System = mu::engraving::System;
-using SysStaff = mu::engraving::SysStaff;
 using EngravingItem = mu::engraving::EngravingItem;
 using ElementType = mu::engraving::ElementType;
-using PropertyValue = engraving::PropertyValue;
 using Note = mu::engraving::Note;
 using Measure = mu::engraving::Measure;
 using DurationType = mu::engraving::DurationType;
 using Duration = mu::engraving::TDuration;
 using SelectType = mu::engraving::SelectType;
-using SelectionState = mu::engraving::SelState;
-using Pad = mu::engraving::Pad;
-using ViewMode = engraving::LayoutMode;
-using PitchMode = mu::engraving::UpDownMode;
-using StyleId = mu::engraving::Sid;
-using StyleIdSet = mu::engraving::StyleIdSet;
 using SymbolId = mu::engraving::SymId;
 using Key = mu::engraving::Key;
 using KeyMode = mu::engraving::KeyMode;
 using TimeSigType = mu::engraving::TimeSigType;
 using TimeSignature = mu::engraving::TimeSig;
-using Part = mu::engraving::Part;
-using Staff = mu::engraving::Staff;
 using NoteHead = mu::engraving::NoteHead;
-using SharpFlat = mu::engraving::PreferSharpFlat;
 using TransposeMode = mu::engraving::TransposeMode;
 using TransposeDirection = mu::engraving::TransposeDirection;
 using Fraction = mu::engraving::Fraction;
-using ElementPattern = mu::engraving::ElementPattern;
-using SelectionFilterTypesVariant = mu::engraving::SelectionFilterTypesVariant;
 using Chord = mu::engraving::Chord;
 using ChordRest = mu::engraving::ChordRest;
-using Harmony = mu::engraving::Harmony;
-using RealisedHarmony = mu::engraving::RealizedHarmony;
 using Articulation = mu::engraving::Articulation;
 using SlurSegment = mu::engraving::SlurSegment;
 using Rest = mu::engraving::Rest;
 using Stem = mu::engraving::Stem;
 using Hook = mu::engraving::Hook;
 using Fraction = mu::engraving::Fraction;
-using NoteInputMethod = mu::engraving::NoteEntryMethod;
-using NoteInputParams = mu::engraving::NoteInputParams;
 using AccidentalType = mu::engraving::AccidentalType;
 using OttavaType = mu::engraving::OttavaType;
 using HairpinType = mu::engraving::HairpinType;
 using TextBase = mu::engraving::TextBase;
-using TupletNumberType = mu::engraving::TupletNumberType;
-using TupletBracketType = mu::engraving::TupletBracketType;
 using GraceNoteType = mu::engraving::NoteType;
 using BeamMode = mu::engraving::BeamMode;
 using LayoutBreakType = mu::engraving::LayoutBreakType;
 using Interval = mu::engraving::Interval;
-using Drumset = mu::engraving::Drumset;
-using StringData = mu::engraving::StringData;
-using Clef = mu::engraving::Clef;
-using ClefType = mu::engraving::ClefType;
-using ClefTypeList = mu::engraving::ClefTypeList;
 using BracketType = mu::engraving::BracketType;
-using StaffGroup = mu::engraving::StaffGroup;
-using StaffType = mu::engraving::StaffType;
-using StaffTypeId = mu::engraving::StaffTypes;
-using StaffLabel = mu::engraving::StaffLabel;
-using InstrumentLabel = mu::engraving::InstrumentLabel;
 using Segment = mu::engraving::Segment;
 using TextStyleType = mu::engraving::TextStyleType;
-using TraitType = mu::engraving::TraitType;
-using HarmonyDurationType = mu::engraving::HDuration;
-using Voicing = mu::engraving::Voicing;
-using Instrument = mu::engraving::Instrument;
-using InstrumentTemplate = mu::engraving::InstrumentTemplate;
-using InstrumentTrait = mu::engraving::Trait;
-using ScoreOrder = mu::engraving::ScoreOrder;
-using InstrumentGenre = mu::engraving::InstrumentGenre;
-using InstrumentGroup = mu::engraving::InstrumentGroup;
+using FontStyle = mu::engraving::FontStyle;
+using ClefType = mu::engraving::ClefType;
+using VerticalAlignment = mu::engraving::VerticalAlignment;
 using PageList = std::vector<Page*>;
-using PartList = std::vector<const Part*>;
-using InstrumentTemplateList = std::vector<const InstrumentTemplate*>;
-using InstrumentGenreList = std::vector<const InstrumentGenre*>;
-using ScoreOrderList = std::vector<mu::engraving::ScoreOrder>;
-using InstrumentGroupList = std::vector<const InstrumentGroup*>;
-using InstrumentTrackId = mu::engraving::InstrumentTrackId;
-using InstrumentTrackIdSet = mu::engraving::InstrumentTrackIdSet;
+using PlacementV = mu::engraving::PlacementV;
 using voice_idx_t = mu::engraving::voice_idx_t;
 using track_idx_t = mu::engraving::track_idx_t;
 using staff_idx_t = mu::engraving::staff_idx_t;
-using ScoreChanges = mu::engraving::ScoreChanges;
 using GuitarBendType = mu::engraving::GuitarBendType;
-using engraving::LoopBoundaryType;
 using Pid = mu::engraving::Pid;
 using VoiceAssignment = mu::engraving::VoiceAssignment;
-using MeasureBeat = mu::engraving::MeasureBeat;
+using TupletNumberType = mu::engraving::TupletNumberType;
+using TupletBracketType = mu::engraving::TupletBracketType;
+using TupletSelectedDuration = mu::engraving::TupletSelectedDuration;
+using OrnamentType = mu::engraving::OrnamentType;
 
-static const muse::String COMMON_GENRE_ID("common");
+//! NOTE Values mirror SymId so the command argument casts to a symbol id.
+//! Named separately from muse::mpe::ArticulationType, which models playback.
+enum class ArticulationType {
+    UNDEFINED = (int)mu::engraving::SymId::noSym,
+    MARCATO = (int)mu::engraving::SymId::articMarcatoAbove,
+    SFORZATO = (int)mu::engraving::SymId::articAccentAbove,
+    TENUTO = (int)mu::engraving::SymId::articTenutoAbove,
+    STACCATO = (int)mu::engraving::SymId::articStaccatoAbove,
+};
+
+//! NOTE Values mirror SymId so the command argument casts to a symbol id.
+enum class BowType {
+    UP = (int)mu::engraving::SymId::stringsUpBow,
+    DOWN = (int)mu::engraving::SymId::stringsDownBow,
+};
+
+enum class StaffImplodeExplodeMode : unsigned char {
+    Explode,
+    Implode,
+};
+
+enum class EnharmonicSpellingMode : unsigned char {
+    Both,
+    Current,
+};
+
+enum class RespellPitchesMode : unsigned char {
+    Sharps,
+    Flats,
+};
+
+enum class AccidentalBracketsMode : unsigned char {
+    Brackets,
+    Braces,
+};
+
+enum class LayoutBreakMode : unsigned char {
+    System,
+    Page,
+    Section,
+};
+
+enum class AutoplaceScope : unsigned char {
+    Selection,
+    All,
+};
 
 enum class DragMode : unsigned char
 {
@@ -172,6 +164,137 @@ enum class MoveDirection : unsigned char
     Down
 };
 
+//! NOTE How far a text navigation command moves the cursor.
+//! `Element` jumps to the next/previous text element, `Word` additionally
+//! continues a multi-syllable lyrics word, `Beat` moves by beat inside
+//! chord symbols (ignoring the notes/rests in between).
+enum class TextNavigationMode : unsigned char
+{
+    Element = 0,
+    Word,
+    Beat
+};
+
+//! NOTE Direction of a text navigation. Values mirror the horizontal values of
+//! `MoveDirection` so the two convert with a plain cast, but the enum is
+//! closed: `Up`/`Down` make no sense for text navigation, and having them
+//! absent lets the contract expose exactly the valid choices.
+enum class TextMoveDirection : unsigned char
+{
+    Prev = static_cast<unsigned char>(MoveDirection::Left),
+    Next = static_cast<unsigned char>(MoveDirection::Right),
+};
+
+//! NOTE Direction to swap a chord or rest with its neighbor. Values mirror the
+//! horizontal values of `MoveDirection` so the two convert with a plain cast.
+//! `Up`/`Down` are not valid here.
+enum class SwapDirection : unsigned char
+{
+    Left = static_cast<unsigned char>(MoveDirection::Left),
+    Right = static_cast<unsigned char>(MoveDirection::Right),
+};
+
+//! NOTE Horizontal navigation. Values mirror `MoveDirection` so they cast.
+enum class HorizontalDirection : unsigned char
+{
+    Left = static_cast<unsigned char>(MoveDirection::Left),
+    Right = static_cast<unsigned char>(MoveDirection::Right),
+};
+
+//! NOTE How far a horizontal move goes. `Quick` is the old `quickly` flag:
+//! a measure (or a beat boundary during playback) instead of the next element.
+enum class HorizontalMoveStep : unsigned char
+{
+    Element = 0,
+    Quick,
+};
+
+//! NOTE Vertical direction. Values mirror `MoveDirection` so they cast.
+enum class VerticalDirection : unsigned char
+{
+    Up = static_cast<unsigned char>(MoveDirection::Up),
+    Down = static_cast<unsigned char>(MoveDirection::Down),
+};
+
+//! NOTE Step of the vertical pitch command. `Chromatic` is the old `quickly = false`
+//! branch (a semitone when notes are selected). `Octave` is `quickly = true`.
+//! `Diatonic` moves by a scale step; accidentals then follow `DiatonicAlterationMode`.
+enum class PitchStep : unsigned char
+{
+    Chromatic = 0,
+    Octave,
+    Diatonic,
+};
+
+//! NOTE How a diatonic step treats accidentals.
+//! `Respell` takes the accidental already in force on the destination staff position.
+//! `KeepAlterations` keeps the degree alteration and also transposes keys and chord symbols.
+enum class DiatonicAlterationMode : unsigned char
+{
+    Respell = 0,
+    KeepAlterations,
+};
+
+//! NOTE Previous or next neighbour: a system for a measure, a page for a system.
+enum class AdjacentDirection : unsigned char
+{
+    Previous = 0,
+    Next,
+};
+
+//! NOTE Lyrics-specific navigation, separate from `TextNavigateCommand`.
+//! Verse moves vertically between lyric verses; syllable advances with a hyphen.
+enum class LyricsNavigateAction : unsigned char
+{
+    NextVerse = 0,
+    PrevVerse,
+    NextSyllable
+};
+
+enum class SelectionTarget : unsigned char
+{
+    Undefined = 0,
+    FirstItem,
+    LastItem,
+    NextItem,
+    PrevItem,
+    NextSegment,
+    PrevSegment,
+    NextChord,
+    PrevChord,
+    NextMeasure,
+    PrevMeasure,
+    NextTrack,
+    PrevTrack,
+    NextFrame,
+    PrevFrame,
+    NextSystem,
+    PrevSystem,
+    AboveStaff,
+    BelowStaff,
+    UpNoteInChord,
+    DownNoteInChord,
+    TopNoteInChord,
+    BottomNoteInChord,
+    TopStaff,
+    EmptyTrailingMeasure,
+    Similar,
+    SimilarInStaff,
+    SimilarInRange,
+    NotesInChord,
+    All,
+    Section,
+    // Expand to ...
+    BeginSystem,
+    EndSystem,
+    BeginScore,
+    EndScore,
+};
+
+enum PlayMode {
+    NoPlay, PlayNote, PlayChord
+};
+
 enum class MoveSelectionType : unsigned char
 {
     Undefined = 0,
@@ -182,14 +305,6 @@ enum class MoveSelectionType : unsigned char
     Frame,
     System,
     String // TAB Staff
-};
-
-enum class ExpandSelectionMode : unsigned char
-{
-    BeginSystem,
-    EndSystem,
-    BeginScore,
-    EndScore,
 };
 
 enum class AddRemoveSystemLockType : signed char
@@ -227,145 +342,11 @@ enum class NoteName : unsigned char
     B
 };
 
-using NoteVal = mu::engraving::NoteVal;
-using NoteValList = mu::engraving::NoteValList;
-
-enum class NoteAddingMode : unsigned char
-{
-    CurrentChord,
-    NextChord,
-    InsertChord
-};
-
 enum class PastingType : unsigned char {
     Default,
     Half,
     Double,
     Special
-};
-
-using NoteInputState = mu::engraving::InputState;
-
-enum class NoteFilter : unsigned char
-{
-    All,
-    WithTie,
-    WithSlur
-};
-
-enum class ZoomType : unsigned char {
-    Percentage,
-    PageWidth,
-    WholePage,
-    TwoPages
-};
-
-inline muse::TranslatableString zoomTypeTitle(ZoomType type)
-{
-    switch (type) {
-    case ZoomType::Percentage: return muse::TranslatableString("notation", "Percentage");
-    case ZoomType::PageWidth: return muse::TranslatableString("notation", "Page width");
-    case ZoomType::WholePage: return muse::TranslatableString("notation", "Whole page");
-    case ZoomType::TwoPages: return muse::TranslatableString("notation", "Two pages");
-    }
-
-    return {};
-}
-
-struct Tempo
-{
-    int valueBpm = 0;
-    DurationType duration = DurationType::V_QUARTER;
-    bool withDot = false;
-
-    bool operator==(const Tempo& other) const
-    {
-        return valueBpm == other.valueBpm && duration == other.duration && withDot == other.withDot;
-    }
-};
-
-static constexpr int MAX_STAVES  = 4;
-
-struct InstrumentKey
-{
-    muse::String instrumentId;
-    muse::ID partId;
-    Fraction tick = mu::engraving::Fraction(0, 1);
-};
-
-inline bool isMainInstrumentForPart(const InstrumentKey& instrumentKey, const Part* part)
-{
-    return instrumentKey.instrumentId == part->instrumentId() && instrumentKey.tick == Part::MAIN_INSTRUMENT_TICK;
-}
-
-inline QString formatInstrumentTitle(const QString& instrumentName, const InstrumentTrait& trait)
-{
-    // Comments for translators start with //:
-    switch (trait.type) {
-    case TraitType::Tuning:
-        //: %1=tuning ("D"), %2=name ("Tin Whistle"). Example: "D Tin Whistle"
-        return muse::qtrc("notation", "%1 %2", "Tuned instrument displayed in the UI")
-               .arg(trait.name, instrumentName);
-    case TraitType::Transposition:
-        //: %1=name ("Horn"), %2=transposition ("C alto"). Example: "Horn in C alto"
-        return muse::qtrc("notation", "%1 in %2", "Transposing instrument displayed in the UI")
-               .arg(instrumentName, trait.name);
-    case TraitType::Course:
-        //: %1=name ("Tenor Lute"), %2=course/strings ("7-course"). Example: "Tenor Lute (7-course)"
-        return muse::qtrc("notation", "%1 (%2)", "String instrument displayed in the UI")
-               .arg(instrumentName, trait.name);
-    case TraitType::Unknown:
-        return instrumentName; // Example: "Flute"
-    }
-    Q_UNREACHABLE();
-}
-
-inline QString formatInstrumentTitle(const QString& instrumentName, const InstrumentTrait& trait, int instrumentNumber)
-{
-    if (instrumentNumber == 0) {
-        // Only one instance of this instrument in the score
-        return formatInstrumentTitle(instrumentName, trait);
-    }
-
-    QString number = QString::number(instrumentNumber);
-
-    // Comments for translators start with //:
-    switch (trait.type) {
-    case TraitType::Tuning:
-        //: %1=tuning ("D"), %2=name ("Tin Whistle"), %3=number ("2"). Example: "D Tin Whistle 2"
-        return muse::qtrc("notation", "%1 %2 %3", "One of several tuned instruments displayed in the UI")
-               .arg(trait.name, instrumentName, number);
-    case TraitType::Transposition:
-        //: %1=name ("Horn"), %2=transposition ("C alto"), %3=number ("2"). Example: "Horn in C alto 2"
-        return muse::qtrc("notation", "%1 in %2 %3", "One of several transposing instruments displayed in the UI")
-               .arg(instrumentName, trait.name, number);
-    case TraitType::Course:
-        //: %1=name ("Tenor Lute"), %2=course/strings ("7-course"), %3=number ("2"). Example: "Tenor Lute (7-course) 2"
-        return muse::qtrc("notation", "%1 (%2) %3", "One of several string instruments displayed in the UI")
-               .arg(instrumentName, trait.name, number);
-    case TraitType::Unknown:
-        //: %1=name ("Flute"), %2=number ("2"). Example: "Flute 2"
-        return muse::qtrc("notation", "%1 %2", "One of several instruments displayed in the UI")
-               .arg(instrumentName, number);
-    }
-    Q_UNREACHABLE();
-}
-
-struct PartInstrument
-{
-    muse::ID partId;
-    InstrumentTemplate instrumentTemplate;
-
-    bool isExistingPart = false;
-    bool isSoloist = false;
-};
-
-using PartInstrumentList = QList<PartInstrument>;
-
-struct PartInstrumentListScoreOrder
-{
-    PartInstrumentList instruments;
-    ScoreOrder scoreOrder;
 };
 
 struct FilterElementsOptions
@@ -400,37 +381,6 @@ struct FilterNotesOptions : FilterElementsOptions
     mu::engraving::NoteType noteType = mu::engraving::NoteType::INVALID;
 };
 
-struct StaffConfig
-{
-    bool visible = false;
-    engraving::Spatium userDistance = engraving::Spatium(0.0);
-    bool cutaway = false;
-    bool hideSystemBarline = false;
-    engraving::AutoOnOff mergeMatchingRests = engraving::AutoOnOff::AUTO;
-    bool reflectTranspositionInLinkedTab = false;
-    ClefTypeList clefTypeList;
-    engraving::StaffType staffType;
-
-    bool operator==(const StaffConfig& conf) const
-    {
-        bool equal = visible == conf.visible;
-        equal &= userDistance == conf.userDistance;
-        equal &= cutaway == conf.cutaway;
-        equal &= hideSystemBarline == conf.hideSystemBarline;
-        equal &= mergeMatchingRests == conf.mergeMatchingRests;
-        equal &= clefTypeList == conf.clefTypeList;
-        equal &= staffType == conf.staffType;
-        equal &= reflectTranspositionInLinkedTab == conf.reflectTranspositionInLinkedTab;
-
-        return equal;
-    }
-
-    bool operator!=(const StaffConfig& conf) const
-    {
-        return !(*this == conf);
-    }
-};
-
 struct TransposeOptions
 {
     TransposeMode mode = TransposeMode::UNKNOWN;
@@ -442,40 +392,12 @@ struct TransposeOptions
     bool needTransposeDoubleSharpsFlats = false;
 };
 
-struct TupletOptions
+enum class ChangeDurationMode : unsigned char
 {
-    Fraction ratio = { -1, -1 };
-    TupletNumberType numberType = TupletNumberType::SHOW_NUMBER;
-    TupletBracketType bracketType = TupletBracketType::AUTO_BRACKET;
-    bool autoBaseLen = false;
-};
-
-struct LoopBoundaries
-{
-    Fraction loopInTick;
-    Fraction loopOutTick;
-    bool enabled = false;
-
-    bool isNull() const
-    {
-        return loopInTick.isZero() && loopOutTick.isZero();
-    }
-
-    bool operator==(const LoopBoundaries& boundaries) const
-    {
-        bool equals = true;
-
-        equals &= loopInTick == boundaries.loopInTick;
-        equals &= loopOutTick == boundaries.loopOutTick;
-        equals &= enabled == boundaries.enabled;
-
-        return equals;
-    }
-
-    bool operator!=(const LoopBoundaries& boundaries) const
-    {
-        return !(*this == boundaries);
-    }
+    Double,
+    Halve,
+    DoubleDotted,
+    HalveDotted,
 };
 
 enum class ScoreConfigType : unsigned char
@@ -490,31 +412,34 @@ enum class ScoreConfigType : unsigned char
 
 struct ScoreConfig
 {
-    bool isShowInvisibleElements = false;
-    bool isShowUnprintableElements = false;
-    bool isShowFrames = false;
-    bool isShowPageMargins = false;
-    bool isShowSoundFlags = false;
-    bool isMarkIrregularMeasures = false;
+    std::map<ScoreConfigType, bool> config = {
+        { ScoreConfigType::ShowInvisibleElements, false },
+        { ScoreConfigType::ShowUnprintableElements, false },
+        { ScoreConfigType::ShowFrames, false },
+        { ScoreConfigType::ShowPageMargins, false },
+        { ScoreConfigType::ShowSoundFlags, false },
+        { ScoreConfigType::MarkIrregularMeasures, false },
+    };
 
-    bool operator==(const ScoreConfig& conf) const
+    bool isShown(ScoreConfigType type) const
     {
-        bool equal = (isShowInvisibleElements == conf.isShowInvisibleElements);
-        equal &= (isShowUnprintableElements == conf.isShowUnprintableElements);
-        equal &= (isShowFrames == conf.isShowFrames);
-        equal &= (isShowPageMargins == conf.isShowPageMargins);
-        equal &= (isShowSoundFlags == conf.isShowSoundFlags);
-        equal &= (isMarkIrregularMeasures == conf.isMarkIrregularMeasures);
+        auto it = config.find(type);
+        if (it != config.end()) {
+            return it->second;
+        }
+        return false;
+    }
 
-        return equal;
+    void setShown(ScoreConfigType type, bool show)
+    {
+        config[type] = show;
+    }
+
+    bool operator==(const ScoreConfig& other) const
+    {
+        return config == other.config;
     }
 };
-
-inline QString staffTypeToString(StaffTypeId type)
-{
-    const StaffType* preset = StaffType::preset(type);
-    return preset ? preset->staffTypeName().toQString() : QString();
-}
 
 enum class BracketsType : unsigned char
 {
@@ -523,48 +448,26 @@ enum class BracketsType : unsigned char
     Parentheses
 };
 
-struct ScoreCreateOptions
+//! NOTE Which end of an element (hairpin, gradual tempo change) is snapped to
+//! the adjacent item. Only `Prev` applies to hairpins, `Next` applies to both
+//! hairpins and gradual tempo changes.
+enum class SnapDirection : unsigned char
 {
-    bool withTempo = false;
-    Tempo tempo;
-
-    Fraction globalTimesig;
-    TimeSigType timesigType = TimeSigType::NORMAL;
-
-    Key key = Key::C;
-
-    int totalMeasures = 0;
-
-    bool withPickupMeasure = false;
-    Fraction pickupTimesig;
-
-    PartInstrumentList parts;
-    ScoreOrder order;
+    Prev = 0,
+    Next
 };
-
-inline const ScoreOrder& customOrder()
-{
-    static ScoreOrder order;
-    order.id = "custom";
-    order.name = muse::TranslatableString("engraving/scoreorder", "Custom");
-
-    return order;
-}
-
-static constexpr int MIN_NOTES_INTERVAL = -10;
-static constexpr int MAX_NOTES_INTERVAL = 10;
 
 static constexpr int MAX_FRET = 14;
 
 constexpr bool isNotesIntervalValid(int interval)
 {
-    return interval >= MIN_NOTES_INTERVAL && interval <= MAX_NOTES_INTERVAL
+    return interval >= mu::engraving::MIN_NOTES_INTERVAL && interval <= mu::engraving::MAX_NOTES_INTERVAL
            && interval != 0 && interval != -1;
 }
 
 constexpr bool isVoiceIndexValid(voice_idx_t voiceIndex)
 {
-    return voiceIndex < mu::engraving::VOICES;
+    return voiceIndex < mu::engraving::MAX_VOICES;
 }
 
 inline bool isVerticalBoxTextStyle(TextStyleType type)
@@ -579,21 +482,6 @@ inline bool isVerticalBoxTextStyle(TextStyleType type)
 
     return muse::contains(types, type);
 }
-
-struct StringTuningPreset
-{
-    std::string name;
-    std::vector<int> value;
-    bool useFlats = false;
-};
-
-struct StringTuningsInfo
-{
-    size_t number = 0;
-    std::vector<StringTuningPreset> presets;
-};
-
-using InstrumentStringTuningsMap = std::map<std::string, std::vector<StringTuningsInfo> >;
 
 static const mu::engraving::ElementTypeSet NOTE_REST_TYPES {
     mu::engraving::ElementType::NOTE,

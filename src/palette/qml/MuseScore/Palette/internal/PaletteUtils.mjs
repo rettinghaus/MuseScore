@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,7 +21,8 @@
  */
 
 export function stretched(cw, w) {
-    return cw + (w % cw) / Math.floor(w / cw);
+    const columns = Math.floor(w / cw);
+    return columns > 0 ? cw + (w % cw) / columns : cw;
 }
 
 export function dropEventMimeData(drag) {

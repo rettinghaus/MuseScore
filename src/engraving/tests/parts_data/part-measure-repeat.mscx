@@ -22,6 +22,7 @@
       <lyricsMelismaPad>0.2</lyricsMelismaPad>
       <lyricsDashLineThickness>0.1</lyricsDashLineThickness>
       <lyricsDashYposRatio>0.5</lyricsDashYposRatio>
+      <lyricsStackingOrder>1</lyricsStackingOrder>
       <lyricsOddFontFace>Edwin</lyricsOddFontFace>
       <lyricsOddFontSize>10</lyricsOddFontSize>
       <lyricsEvenFontFace>Edwin</lyricsEvenFontFace>
@@ -30,6 +31,7 @@
       <barWidth>0.18</barWidth>
       <doubleBarWidth>0.18</doubleBarWidth>
       <endBarWidth>0.55</endBarWidth>
+      <dashBarWidth>0.18</dashBarWidth>
       <doubleBarDistance>0.37</doubleBarDistance>
       <endBarDistance>0.37</endBarDistance>
       <repeatBarlineDotSeparation>0.37</repeatBarlineDotSeparation>
@@ -91,6 +93,8 @@
       <slurMidWidth>0.21</slurMidWidth>
       <tieEndWidth>0.05</tieEndWidth>
       <tieMidWidth>0.21</tieMidWidth>
+      <maskSlursOverSignatures>1</maskSlursOverSignatures>
+      <maskTiesOverSignatures>1</maskTiesOverSignatures>
       <musicalSymbolFont>Leland</musicalSymbolFont>
       <musicalTextFont>Leland Text</musicalTextFont>
       <showHeader>1</showHeader>
@@ -150,6 +154,7 @@
       <measureNumberFontStyle>2</measureNumberFontStyle>
       <measureNumberHPlacement>left</measureNumberHPlacement>
       <measureNumberPosition>left</measureNumberPosition>
+      <measureNumberAvoidance>fit-in-gaps</measureNumberAvoidance>
       <translatorFontFace>Edwin</translatorFontFace>
       <translatorFontSize>10</translatorFontSize>
       <systemTextFontFace>Edwin</systemTextFontFace>
@@ -254,10 +259,11 @@
     <metaTag name="workNumber"></metaTag>
     <metaTag name="workTitle">testpart1</metaTag>
     <Part id="1">
+      <eid>+B_+B</eid>
       <Staff>
         <eid>C_C</eid>
         <StaffType group="pitched">
-          <name>Standard</name>
+          <name>stdNormal</name>
           </StaffType>
         </Staff>
       <Instrument id="alto">
@@ -293,10 +299,11 @@
         </Instrument>
       </Part>
     <Part id="2">
+      <eid>/B_/B</eid>
       <Staff>
         <eid>D_D</eid>
         <StaffType group="pitched">
-          <name>Standard</name>
+          <name>stdNormal</name>
           </StaffType>
         </Staff>
       <Instrument id="tenor">
@@ -338,8 +345,8 @@
         <sizeIsSpatiumDependent>1</sizeIsSpatiumDependent>
         <eid>E_E</eid>
         <Text>
-          <eid>F_F</eid>
           <style>title</style>
+          <eid>F_F</eid>
           <text>testpart1</text>
           </Text>
         </VBox>

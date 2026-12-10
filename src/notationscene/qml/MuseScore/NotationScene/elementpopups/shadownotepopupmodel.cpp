@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,7 +21,12 @@
  */
 
 #include "shadownotepopupmodel.h"
+
 #include "engraving/dom/shadownote.h"
+#include "engraving/dom/staff.h"
+
+#include "notation/inotationinteraction.h" // IWYU pragma: keep
+#include "notation/view/elementpopuptypes.h"
 
 using namespace mu::notation;
 
@@ -32,16 +37,7 @@ ShadowNotePopupModel::ShadowNotePopupModel(QObject* parent)
 
 bool ShadowNotePopupModel::canOpen(const EngravingItem* element)
 {
-    if (!element || !element->isShadowNote() || !element->visible()) {
-        return false;
-    }
-
-    if (element->staff() && element->staff()->isDrumStaff(element->tick())) {
-        // Can open with PERCUSSON_CONTENT type
-        return true;
-    }
-
-    return false;
+    return canOpenShadowNotePopup(element);
 }
 
 void ShadowNotePopupModel::init()

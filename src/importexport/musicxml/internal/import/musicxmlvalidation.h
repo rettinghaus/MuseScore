@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -23,6 +23,7 @@
 #pragma once
 
 #include "types/string.h"
+#include "types/ret.h"
 #include "engraving/engravingerrors.h"
 
 namespace mu::iex::musicxml {
@@ -30,6 +31,6 @@ class MusicXmlValidation
 {
 public:
 
-    static engraving::Err validate(const muse::String& name, const muse::ByteArray& data);
+    static muse::Ret validate(const muse::String& name, const muse::ByteArray& data);
 };
 }

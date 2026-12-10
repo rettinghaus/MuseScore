@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2023 MuseScore Limited
+ * Copyright (C) 2023 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -73,7 +73,6 @@
 #include "../../dom/marker.h"
 #include "../../dom/measurebase.h"
 #include "../../dom/measurenumber.h"
-#include "../../dom/measurenumberbase.h"
 #include "../../dom/measurerepeat.h"
 #include "../../dom/mmrest.h"
 #include "../../dom/mmrestrange.h"
@@ -81,6 +80,7 @@
 #include "../../dom/note.h"
 #include "../../dom/notedot.h"
 
+#include "../../dom/pagelockindicator.h"
 #include "../../dom/parenthesis.h"
 #include "../../dom/playcounttext.h"
 #include "../../dom/playtechannotation.h"
@@ -90,19 +90,25 @@
 
 #include "../../dom/staffstate.h"
 #include "../../dom/stafftext.h"
+#include "../../dom/stafftype.h"
 #include "../../dom/stafftypechange.h"
+#include "../../dom/stavesharingchange.h"
+#include "../../dom/stavesharinglabel.h"
 #include "../../dom/stem.h"
 #include "../../dom/stemslash.h"
 #include "../../dom/sticking.h"
 #include "../../dom/systemdivider.h"
+#include "../../dom/systemindicatoricon.h"
 #include "../../dom/systemtext.h"
 #include "../../dom/soundflag.h"
 
+#include "../../dom/tabdurationsymbol.h"
 #include "../../dom/tapping.h"
 #include "../../dom/textbase.h"
 #include "../../dom/tempotext.h"
 #include "../../dom/text.h"
 #include "../../dom/timesig.h"
+#include "../../dom/tremolosinglechord.h"
 #include "../../dom/anchors.h"
 #include "../../dom/tremolobar.h"
 #include "../../dom/tripletfeel.h"
@@ -116,6 +122,7 @@ class EngravingItem;
 
 class BagpipeEmbellishment;
 class Beam;
+class BoxLine;
 
 class Chord;
 
@@ -130,6 +137,9 @@ class HammerOnPullOff;
 class HammerOnPullOffSegment;
 class HammerOnPullOffText;
 class HarmonicMarkSegment;
+
+class JianpuDurationLine;
+class JianpuOctaveDot;
 
 class LedgerLine;
 class LetRing;
@@ -216,16 +226,20 @@ public:
     static void layoutBeam1(Beam* item, LayoutContext& ctx);
     static void layoutBend(const Bend* item, Bend::LayoutData* ldata);
 
-    static void layoutHBox(const HBox* item, HBox::LayoutData* ldata, const LayoutContext& ctx);
-    static void layoutVBox(const VBox* item, VBox::LayoutData* ldata, const LayoutContext& ctx);
-    static void layoutFBox(const FBox* item, FBox::LayoutData* ldata, const LayoutContext& ctx);
-    static void layoutTBox(const TBox* item, TBox::LayoutData* ldata, const LayoutContext& ctx);
+    static void layoutHBox(const HBox* item, HBox::LayoutData* ldata, LayoutContext& ctx);
+    static void layoutVBox(const VBox* item, VBox::LayoutData* ldata, LayoutContext& ctx);
+    static void layoutFBox(const FBox* item, FBox::LayoutData* ldata, LayoutContext& ctx);
+    static void layoutTBox(const TBox* item, TBox::LayoutData* ldata, LayoutContext& ctx);
+
+    static void layoutBoxLine(BoxLine* item, LayoutContext& ctx);
+    static void layoutBoxLineSegment(BoxLineSegment* item, LayoutContext& ctx);
 
     static void layoutBracket(const Bracket* item, Bracket::LayoutData* ldata, const LayoutConfiguration& conf);
     static void layoutBreath(const Breath* item, Breath::LayoutData* ldata, const LayoutConfiguration& conf);
 
     static void layoutChord(Chord* item, LayoutContext& ctx);
     static void layoutChordLine(const ChordLine* item, ChordLine::LayoutData* ldata, const LayoutConfiguration& conf);
+    static void layoutChordLinePath(const ChordLine* item, ChordLine::LayoutData* ldata, double spatium, double mag);
     static void layoutClef(const Clef* item, Clef::LayoutData* ldata, const LayoutConfiguration& conf);
     static void layoutCapo(const Capo* item, Capo::LayoutData* ldata, const LayoutContext& ctx);
 
@@ -245,7 +259,7 @@ public:
     static void layoutGraceNotesGroup2(const GraceNotesGroup* item, GraceNotesGroup::LayoutData* ldata);
     static void layoutGradualTempoChangeSegment(GradualTempoChangeSegment* item, LayoutContext& ctx);
     static void layoutGradualTempoChange(GradualTempoChange* item, LayoutContext& ctx);
-    static void layoutGuitarBend(GuitarBend* item, LayoutContext& ctx);
+    static void layoutGuitarBend(GuitarBend* item, LayoutContext& ctx, System* system = nullptr);
     static void layoutGuitarBendSegment(GuitarBendSegment* item, LayoutContext& ctx);
     static void fillGuitarBendSegmentShape(const GuitarBendSegment* item, GuitarBendSegment::LayoutData* ldata);
 
@@ -259,12 +273,15 @@ public:
     static void layoutHarmony(Harmony* item, Harmony::LayoutData* ldata, const LayoutContext& ctx);
     static void layoutHook(const Hook* item, Hook::LayoutData* ldata);
 
-    static void layoutIndicatorIcon(const IndicatorIcon* item, IndicatorIcon::LayoutData* ldata);
+    static void layoutSystemIndicatorIcon(const SystemIndicatorIcon* item, IndicatorIcon::LayoutData* ldata);
+    static void layoutStaveSharingChange(const StaveSharingChange* item, IndicatorIcon::LayoutData* ldata);
 
     static void layoutImage(const Image* item, Image::LayoutData* ldata);
     static void layoutInstrumentChange(const InstrumentChange* item, InstrumentChange::LayoutData* ldata);
     static void layoutInstrumentName(const InstrumentName* item, InstrumentName::LayoutData* ldata);
 
+    static void layoutJianpuDurationLine(JianpuDurationLine* item, const LayoutContext& ctx);
+    static void layoutJianpuOctaveDot(JianpuOctaveDot* item, LayoutContext& ctx);
     static void layoutJump(const Jump* item, Jump::LayoutData* ldata);
 
     static void layoutKeySig(const KeySig* item, KeySig::LayoutData* ldata, const LayoutConfiguration& conf);
@@ -281,7 +298,7 @@ public:
 
     static void layoutMarker(Marker* item, Marker::LayoutData* ldata, LayoutContext& ctx);
     static void layoutMeasureBase(MeasureBase* item, LayoutContext& ctx); // factory
-    static void layoutBaseMeasureBase(const MeasureBase* item, MeasureBase::LayoutData* ldata, const LayoutContext& ctx); // base class
+    static void layoutBaseMeasureBase(const MeasureBase* item, MeasureBase::LayoutData* ldata, LayoutContext& ctx); // base class
     static void layoutMeasureNumber(MeasureNumber* item, MeasureNumber::LayoutData* ldata, const LayoutContext& ctx);
     static void layoutMeasureRepeat(const MeasureRepeat* item, MeasureRepeat::LayoutData* ldata, const LayoutContext& ctx);
     static void layoutMeasureRepeatExtender(const MeasureRepeat* item, MeasureRepeat::LayoutData* ldata, const LayoutContext& ctx);
@@ -301,6 +318,7 @@ public:
     static void layoutOttava(Ottava* item, LayoutContext& ctx);
     static void layoutOttavaSegment(OttavaSegment* item, LayoutContext& ctx);
 
+    static void layoutPageLockIndicator(const PageLockIndicator* item, PageLockIndicator::LayoutData* ldata);
     static void layoutPalmMute(PalmMute* item, LayoutContext& ctx);
     static void layoutPalmMuteSegment(PalmMuteSegment* item, LayoutContext& ctx);
     static void layoutParenthesis(Parenthesis* item, Parenthesis::LayoutData* ldata, const LayoutContext& ctx);
@@ -323,6 +341,7 @@ public:
     static void layoutForWidth(StaffLines* item, double w, LayoutContext& ctx);
     static void layoutStaffState(const StaffState* item, StaffState::LayoutData* ldata);
     static void layoutStaffText(const StaffText* item, StaffText::LayoutData* ldata);
+    static void layoutStaveSharingLabel(const StaveSharingLabel* item, StaveSharingLabel::LayoutData* ldata);
     static void layoutStaffTypeChange(const StaffTypeChange* item, StaffTypeChange::LayoutData* ldata, const LayoutConfiguration& conf);
     static void layoutStem(const Stem* item, Stem::LayoutData* ldata, const LayoutConfiguration& conf);
     static void layoutStemSlash(const StemSlash* item, StemSlash::LayoutData* ldata, const LayoutConfiguration& conf);
@@ -337,6 +356,7 @@ public:
     static void layoutSystemText(const SystemText* item, SystemText::LayoutData* ldata);
 
     static void layoutTabDurationSymbol(const TabDurationSymbol* item, TabDurationSymbol::LayoutData* ldata);
+    static void layoutTabDurationSymbol2(const TabDurationSymbol* item, TabDurationSymbol::LayoutData* ldata);
     static void layoutTapping(Tapping* item, Tapping::LayoutData* ldata, LayoutContext& ctx);
     static void layoutTappingHalfSlur(TappingHalfSlur* item);
     static void layoutTempoText(const TempoText* item, TempoText::LayoutData* ldata);
@@ -352,7 +372,7 @@ public:
     static void layoutTie(Tie* item, LayoutContext& ctx);
     static void layoutTimeSig(const TimeSig* item, TimeSig::LayoutData* ldata, const LayoutContext& ctx);
     static void layoutTimeTickAnchor(TimeTickAnchor* item, LayoutContext&);
-    static void layoutTremoloSingle(TremoloSingleChord* item, LayoutContext& ctx);
+    static void layoutTremoloSingle(const TremoloSingleChord* item, TremoloSingleChord::LayoutData* ldata, LayoutContext& ctx);
     static void layoutTremoloTwo(TremoloTwoChord* item, LayoutContext& ctx);
     static void layoutTremoloBar(const TremoloBar* item, TremoloBar::LayoutData* ldata);
     static void layoutTrill(Trill* item, LayoutContext& ctx);
@@ -376,7 +396,6 @@ public:
     static SpannerSegment* layoutSystem(LyricsLine* line, System* system, LayoutContext& ctx);
     static SpannerSegment* layoutSystem(Volta* line, System* system, LayoutContext& ctx);
     static SpannerSegment* layoutSystem(Slur* line, System* system, LayoutContext& ctx);
-    static void layoutSystemsDone(Spanner* item);
 
 private:
 
@@ -386,8 +405,7 @@ private:
 
     static SpannerSegment* layoutSystemSLine(SLine* line, System* system, LayoutContext& ctx);
     static double voltaMidEndSegmentStartX(Volta* volta, System* system, LayoutContext& ctx);
-    static SpannerSegment* getNextLayoutSystemSegment(Spanner* spanner, System* system,
-                                                      std::function<SpannerSegment* (System* parent)> createSegment);
+    static SpannerSegment* getNextLayoutSystemSegment(Spanner* spanner, System* system, std::function<SpannerSegment* ()> createSegment);
 
     static void manageHairpinSnapping(HairpinSegment* item, LayoutContext& ctx);
 

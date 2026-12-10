@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -90,7 +90,8 @@ public:
     /// \endcond
 
     Q_INVOKABLE bool select(apiv1::EngravingItem* e, bool add = false);
-    Q_INVOKABLE bool selectRange(int startTick, int endTick, int startStaff, int endStaff);
+    Q_INVOKABLE bool selectRange(int startTick, int endTick, int startStaff, int endStaff, apiv1::MeasureBase* startBox = nullptr,
+                                 apiv1::MeasureBase* endBox = nullptr);
     Q_INVOKABLE bool deselect(apiv1::EngravingItem* e);
     Q_INVOKABLE bool clear();
 };

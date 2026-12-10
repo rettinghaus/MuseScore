@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -35,7 +35,7 @@ static muse::testing::SuiteEnvironment notation_se
       .setPostInit([]() {
     LOGI() << "notationscene_qml tests suite post init";
 
-    mu::engraving::ScoreRW::setRootPath(muse::String::fromUtf8(notationscene_qml_tests_DATA_ROOT));
+    mu::engraving::ScoreRW::setRootPath(notationscene_qml_tests_DATA_ROOT);
 
     mu::engraving::MScore::testMode = true;
     mu::engraving::MScore::testWriteStyleToScore = false;

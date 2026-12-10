@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -24,7 +24,11 @@
 
 #include "engraving/dom/excerpt.h"
 #include "engraving/editing/editexcerpt.h"
+#include "engraving/editing/transaction/transaction.h"
 
+#include "inotationundostack.h"
+
+using namespace muse;
 using namespace mu::notation;
 
 ExcerptNotation::ExcerptNotation(MasterNotation* master, engraving::Excerpt* excerpt, const muse::modularity::ContextPtr& iocCtx)
@@ -80,12 +84,12 @@ mu::engraving::Excerpt* ExcerptNotation::excerpt() const
     return m_excerpt;
 }
 
-QString ExcerptNotation::name() const
+String ExcerptNotation::name() const
 {
-    return m_excerpt->name().toQString();
+    return m_excerpt->name();
 }
 
-void ExcerptNotation::setName(const QString& name)
+void ExcerptNotation::setName(const String& name)
 {
     bool changed = name != this->name();
     m_excerpt->setName(name);
@@ -95,7 +99,7 @@ void ExcerptNotation::setName(const QString& name)
     }
 }
 
-void ExcerptNotation::undoSetName(const QString& name)
+void ExcerptNotation::undoSetName(const String& name)
 {
     if (name == this->name()) {
         return;
@@ -107,11 +111,10 @@ void ExcerptNotation::undoSetName(const QString& name)
     }
 
     //: Means: "edit the name of a part score"
-    undoStack()->prepareChanges(muse::TranslatableString("undoableAction", "Rename part"));
+    undoStack()->transaction(muse::TranslatableString("undoableAction", "Rename part"), [&](engraving::Transaction& tx) {
+        tx.push(new engraving::ChangeExcerptTitle(m_excerpt, name));
+    });
 
-    score()->undo(new engraving::ChangeExcerptTitle(m_excerpt, name));
-
-    undoStack()->commitChanges();
     notifyAboutNotationChanged();
 }
 

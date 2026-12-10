@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -34,7 +34,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse;
 using namespace muse::io;
 using namespace muse::draw;
@@ -44,24 +43,29 @@ using namespace mu::engraving;
 // ScoreFont
 // =============================================
 
-EngravingFont::EngravingFont(const std::string& name, const std::string& family,
-                             const path_t& filePath, const path_t& metadataPath)
+EngravingFont::EngravingFont(const std::string& name, const std::string& family, const path_t& filePath, const path_t& metadataPath)
+    : EngravingFont(name, family, std::make_shared<File>(filePath), std::make_shared<File>(metadataPath))
+{
+}
+
+EngravingFont::EngravingFont(const std::string& name, const std::string& family, std::shared_ptr<IODevice> font,
+                             std::shared_ptr<IODevice> metadata)
     : m_symbols(static_cast<size_t>(SymId::lastSym) + 1),
     m_name(name),
     m_family(family),
-    m_fontPath(filePath),
-    m_metadataPath(metadataPath)
+    m_fontDevice(std::move(font)),
+    m_metadataDevice(std::move(metadata))
 {
 }
 
 EngravingFont::EngravingFont(const EngravingFont& other)
 {
     m_loaded = false;
-    m_symbols  = other.m_symbols;
-    m_name     = other.m_name;
-    m_family   = other.m_family;
-    m_fontPath = other.m_fontPath;
-    m_metadataPath = other.m_metadataPath;
+    m_symbols = other.m_symbols;
+    m_name = other.m_name;
+    m_family = other.m_family;
+    m_fontDevice = other.m_fontDevice;
+    m_metadataDevice = other.m_metadataDevice;
 }
 
 // =============================================
@@ -88,15 +92,6 @@ double EngravingFont::textEnclosureThickness()
     return m_textEnclosureThickness;
 }
 
-double DEFAULT_SMUFL_POINT_SIZE()
-{
-    const double DEFAULT_SPATIUM = StyleDef::styleValues[static_cast<size_t>(Sid::spatium)].defaultValue.toDouble();
-    const double DEFAULT_SPATIUM_IN_POINT_UNITS = DEFAULT_SPATIUM / mu::engraving::DPI * mu::engraving::PPI;
-    const double DEFAULT_SMUFL_POINT_SIZE = 4 * DEFAULT_SPATIUM_IN_POINT_UNITS; // By Smufl spec the spatium is 1/4 of the em
-
-    return DEFAULT_SMUFL_POINT_SIZE;
-}
-
 // =============================================
 // Load
 // =============================================
@@ -107,8 +102,9 @@ void EngravingFont::ensureLoad()
         return;
     }
 
-    if (-1 == fontProvider()->addSymbolFont(String::fromStdString(m_family), m_fontPath)) {
-        LOGE() << "fatal error: cannot load internal font: " << m_fontPath;
+    const String family = String::fromStdString(m_family);
+    if (!m_fontDevice || -1 == fontProvider()->addSymbolFont(family, m_fontDevice)) {
+        LOGE() << "fatal error: cannot load font: " << m_name;
         return;
     }
 
@@ -118,7 +114,7 @@ void EngravingFont::ensureLoad()
     m_font.setNoFontMerging(true);
     m_font.setHinting(Font::Hinting::PreferVerticalHinting);
 
-    m_font.setPointSizeF(DEFAULT_SMUFL_POINT_SIZE());
+    m_font.setPointSizeF(StyleDef::DEFAULT_SMUFL_POINT_SIZE());
 
     for (size_t id = 0; id < m_symbols.size(); ++id) {
         Smufl::Code code = Smufl::code(static_cast<SymId>(id));
@@ -129,20 +125,23 @@ void EngravingFont::ensureLoad()
         computeMetrics(sym, code);
     }
 
-    File metadataFile(m_metadataPath);
-    if (!metadataFile.open(IODevice::ReadOnly)) {
-        LOGE() << "Failed to open glyph metadata file: " << metadataFile.filePath();
+    if (!m_metadataDevice || !m_metadataDevice->open(IODevice::ReadOnly)) {
+        LOGE() << "Failed to open glyph metadata of " << m_name;
         return;
     }
 
+    m_metadataDevice->seek(0);
+    const ByteArray metadata = m_metadataDevice->readAll();
+    m_metadataDevice->close();
+
     std::string error;
-    const JsonObject metadataJson = JsonDocument::fromJson(metadataFile.readAll(), &error).rootObject();
+    const JsonObject metadataJson = JsonDocument::fromJson(metadata, &error).rootObject();
     if (!error.empty()) {
-        LOGE() << "Json parse error in " << metadataFile.filePath() << ", error: " << error;
+        LOGE() << "Json parse error in glyph metadata of " << m_name << ", error: " << error;
         return;
     }
     if (!metadataJson.isValid()) {
-        LOGE() << "No valid JSON object in " << metadataFile.filePath();
+        LOGE() << "No valid JSON object in glyph metadata of " << m_name;
         return;
     }
 
@@ -796,9 +795,9 @@ void EngravingFont::loadEngravingDefaults(const JsonObject& engravingDefaultsObj
         { "tieMidpointThickness",       { { Sid::tieMidWidth } } },
         { "thinBarlineThickness",       { { Sid::barWidth, Sid::doubleBarWidth } } },
         { "thickBarlineThickness",      { { Sid::endBarWidth } } },
-        // "dashedBarlineThickness" not supported
-        // "dashedBarlineDashLength" not supported
-        // "dashedBarlineGapLength" not supported
+        { "dashedBarlineThickness",     { { Sid::dashBarWidth } } },
+        { "dashedBarlineDashLength",    { { Sid::dashBarDash } } },
+        { "dashedBarlineGapLength",     { { Sid::dashBarGap } } },
         { "barlineSeparation",          { { Sid::doubleBarDistance }, { "thinThickBarlineSeparation" } } },
         { "thinThickBarlineSeparation", { { Sid::endBarDistance } } },
         { "repeatBarlineDotSeparation", { { Sid::repeatBarlineDotSeparation } } },
@@ -907,7 +906,7 @@ bool EngravingFont::isValid(SymId id) const
 
 bool EngravingFont::useFallbackFont(SymId id) const
 {
-    return MScore::useFallbackFont && !sym(id).isValid() && !engravingFonts()->isFallbackFont(this);
+    return MScore::useFallbackFont && !sym(id).isValid() && !sym(id).isCompound() && !engravingFonts()->isFallbackFont(this);
 }
 
 // =============================================
@@ -1117,7 +1116,7 @@ void EngravingFont::draw(SymId id, Painter* painter, const SizeF& mag, const Poi
     }
 
     painter->save();
-    m_font.setPointSizeF(DEFAULT_SMUFL_POINT_SIZE());
+    m_font.setPointSizeF(StyleDef::DEFAULT_SMUFL_POINT_SIZE());
     painter->scale(mag.width(), mag.height());
     painter->setFont(m_font);
     if (angle != 0) {

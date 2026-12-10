@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -63,14 +63,12 @@ class Staff final : public EngravingItem
 public:
     Staff* clone() const override;
 
-    void init(const InstrumentTemplate*, const StaffType* staffType, int);
+    void init(const InstrumentTemplate*, const StaffType* staffType, staff_idx_t templateStaffIdx);
     void initFromStaffType(const StaffType* staffType);
     void init(const Staff*);
 
     const ID& id() const;
     void setId(const ID& id);
-
-    void setScore(Score* score) override;
 
     bool isTop() const;
     String partName() const;
@@ -80,21 +78,10 @@ public:
     Part* part() const { return m_part; }
     void setPart(Part* p) { m_part = p; }
 
-    BracketType bracketType(size_t idx) const;
-    size_t bracketSpan(size_t idx) const;
-    void setBracketType(size_t idx, BracketType val);
-    void setBracketSpan(size_t idx, size_t val);
-    void setBracketVisible(size_t idx, bool v);
-    void swapBracket(size_t oldIdx, size_t newIdx);
-    void changeBracketColumn(size_t oldColumn, size_t newColumn);
-    void addBracket(BracketItem*);
-    void insertBracket(BracketItem* b);
-    const std::vector<BracketItem*>& brackets() const { return m_brackets; }
-    std::vector<BracketItem*>& brackets() { return m_brackets; }
-    void cleanupBrackets();
-    size_t bracketLevels() const;
+    Part* originPart(const Fraction& tick) const;
 
     ClefList& clefList() { return m_clefs; }
+    const ClefList& clefList() const { return m_clefs; }
     ClefTypeList clefType(const Fraction&) const;
     ClefTypeList defaultClefType() const { return m_defaultClefType; }
     void setDefaultClefType(const ClefTypeList& l) { m_defaultClefType = l; }
@@ -113,13 +100,15 @@ public:
     Fraction timeStretch(const Fraction&) const;
     TimeSig* timeSig(const Fraction&) const;
     TimeSig* nextTimeSig(const Fraction&) const;
+    const std::map<int, TimeSig*>& timeSigList() const { return m_timesigs; }
     Fraction currentTimeSigTick(const Fraction&) const;
 
     const Groups& group(const Fraction&) const;
 
     Interval transpose(const Fraction& tick) const;
 
-    KeyList* keyList() { return &m_keys; }
+    KeyList& keyList() { return m_keys; }
+    const KeyList& keyList() const { return m_keys; }
     Key key(const Fraction& tick) const { return keySigEvent(tick).key(); }
     Key concertKey(const Fraction& tick) const { return keySigEvent(tick).concertKey(); }
     KeySigEvent keySigEvent(const Fraction&) const;
@@ -185,6 +174,7 @@ public:
     bool isPitchedStaff(const Fraction&) const;
     bool isTabStaff(const Fraction&) const;
     bool isDrumStaff(const Fraction&) const;
+    bool isJianpuStaff(const Fraction&) const;
 
     int lines(const Fraction&) const;
     void setLines(const Fraction&, int lines);
@@ -227,12 +217,10 @@ public:
     bool setProperty(Pid, const PropertyValue&) override;
     PropertyValue propertyDefault(Pid) const override;
 
-    BracketType innerBracket() const;
-
     bool playbackVoice(int voice) const;
     void setPlaybackVoice(int voice, bool val);
 
-    const std::array<bool, VOICES>& visibilityVoices() const;
+    const std::array<bool, MAX_VOICES>& visibilityVoices() const;
     bool isVoiceVisible(voice_idx_t voice) const;
     bool canDisableVoice() const;
 
@@ -273,9 +261,6 @@ private:
     Staff(Part* parent);
     Staff(const Staff& staff);
 
-    void fillBrackets(size_t idx);
-    void cleanBrackets();
-
     double staffMag(const StaffType*) const;
 
     friend class Excerpt;
@@ -291,7 +276,6 @@ private:
     KeyList m_keys;
     std::map<int, TimeSig*> m_timesigs;
 
-    std::vector<BracketItem*> m_brackets;
     bool m_barLineSpan = false;          // true - span barline to next staff
     int m_barLineFrom = 0;              // line of start staff to draw the barline from (0 = staff top line, ...)
     int m_barLineTo = 0;                // line of end staff to draw the bar line to (0= staff bottom line, ...)
@@ -307,12 +291,12 @@ private:
 
     StaffTypeList m_staffTypeList;
 
-    std::map<int, int> m_channelList[VOICES];
+    std::map<int, int> m_channelList[MAX_VOICES];
     std::map<int, SwingParameters> m_swingMap;
     std::map<int, CapoParams> m_capoMap;
     std::map<int, int> m_pitchOffsetMap;
-    bool m_playbackVoice[VOICES] { true, true, true, true };
-    std::array<bool, VOICES> m_visibilityVoices { true, true, true, true };
+    bool m_playbackVoice[MAX_VOICES] { true, true, true, true };
+    std::array<bool, MAX_VOICES> m_visibilityVoices { true, true, true, true };
 
     bool m_reflectTranspositionInLinkedTab = true;
 

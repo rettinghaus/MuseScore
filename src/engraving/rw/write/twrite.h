@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -46,6 +46,7 @@ class HBox;
 class VBox;
 class FBox;
 class TBox;
+class BoxLine;
 class Bracket;
 class Breath;
 
@@ -133,6 +134,7 @@ class Staff;
 class StaffLabel;
 class StaffState;
 class StaffText;
+class StaveSharingLabel;
 class StaffTextBase;
 class StaffType;
 class StaffTypeChange;
@@ -196,6 +198,7 @@ public:
     static void write(const VBox* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const FBox* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const TBox* item, XmlWriter& xml, WriteContext& ctx);
+    static void write(const BoxLine* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const Bracket* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const Breath* item, XmlWriter& xml, WriteContext& ctx);
 
@@ -261,6 +264,7 @@ public:
     static void write(const PalmMute* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const Parenthesis* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const Part* item, XmlWriter& xml, WriteContext& ctx);
+    static void write(const SharedPart* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const PartialTie* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const PartialLyricsLine* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const Pedal* item, XmlWriter& xml, WriteContext& ctx);
@@ -278,6 +282,7 @@ public:
     static void write(const Staff* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const StaffState* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const StaffText* item, XmlWriter& xml, WriteContext& ctx);
+    static void write(const StaveSharingLabel* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const StaffType* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const StaffTypeChange* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const Stem* item, XmlWriter& xml, WriteContext& ctx);
@@ -311,13 +316,20 @@ public:
     static void write(const WhammyBar* item, XmlWriter& xml, WriteContext& ctx);
 
     static void writeSegments(XmlWriter& xml, WriteContext& ctx, track_idx_t st, track_idx_t et, Segment* sseg, Segment* eseg, bool, bool);
+    static void writeSegments(XmlWriter& xml, WriteContext& ctx, track_idx_t st, track_idx_t et, const std::vector<Segment*>& segments,
+                              bool, bool);
 
     static void writeProperty(const EngravingItem* item, XmlWriter& xml, Pid pid, bool force = false);
 
+    static void writePageLocks(const Score* score, XmlWriter& xml);
     static void writeSystemLocks(const Score* score, XmlWriter& xml);
     static void writeSystemDividers(const Score* score, XmlWriter& xml, WriteContext& ctx);
 
-    static void writeItemEid(const EngravingObject* item, XmlWriter& xml, WriteContext& ctx);
+    static void writeScoreSpanners(const Score* score, XmlWriter& xml, WriteContext& ctx);
+    static void writeScoreSpanners(const Score* score, track_idx_t startTrack, track_idx_t endTrack, Segment* startSegment,
+                                   Segment* endSegment, XmlWriter& xml, WriteContext& ctx);
+
+    static void writeItemEid(const EngravingObject* item, XmlWriter& xml);
     static void writeItemLink(const EngravingObject* item, XmlWriter& xml, WriteContext& ctx);
 
     static void write(const StaffLabel& item, XmlWriter& xml);
@@ -337,6 +349,8 @@ private:
     static void writeProperties(const ChordRest* item, XmlWriter& xml, WriteContext& ctx);
     static void writeChordRestBeam(const ChordRest* item, XmlWriter& xml, WriteContext& ctx);
 
+    static void writeProperties(const Part* part, XmlWriter& xml, WriteContext& ctx);
+
     static void writeProperties(const Rest* item, XmlWriter& xml, WriteContext& ctx);
 
     static void write(const StaffTextBase* item, XmlWriter& xml, WriteContext& ctx);
@@ -355,15 +369,11 @@ private:
     static void writeProperties(const TextLineBase* item, XmlWriter& xml, WriteContext& ctx);
     static void writeProperties(const TextBase* item, XmlWriter& xml, WriteContext& ctx, bool writeText);
 
-    static void writeSpannerStart(Spanner* s, XmlWriter& xml, WriteContext& ctx, const EngravingItem* current, track_idx_t track,
-                                  Fraction frac = { -1, 1 });
-    static void writeSpannerEnd(Spanner* s, XmlWriter& xml, WriteContext& ctx, const EngravingItem* current, track_idx_t track,
-                                Fraction frac = { -1, 1 });
-
     static void writeTupletStart(DurationElement* item, XmlWriter& xml, WriteContext& ctx);
     static void writeTupletEnd(DurationElement* item, XmlWriter& xml, WriteContext& ctx);
 
-    static void writeSystemLock(const SystemLock* systemLock, XmlWriter& xml);
+    static void writePageLock(const RangeLock* pageLock, XmlWriter& xml);
+    static void writeSystemLock(const RangeLock* systemLock, XmlWriter& xml);
 
     static muse::String lineBreakToTag(const String& str);
     static void writeProperties(const StaffLabel& item, XmlWriter& xml);

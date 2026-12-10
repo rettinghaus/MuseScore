@@ -2,7 +2,7 @@
 language: "en-US"
 early_access: false
 reviews:
-  profile: "assertive"
+  profile: "chill"
   review_status: false
   review_details: false
   poem: false
@@ -24,3 +24,12 @@ reviews:
     label: "slop"
 chat:
   auto_reply: true
+
+issue_enrichment:
+  auto_enrich:
+    enabled: false  
+
+knowledge_base:
+  linked_repositories:
+    - repository: "musescore/muse_framework.git"
+      instructions: "Contains muse_framework(muse) submodule"

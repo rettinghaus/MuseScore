@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -24,18 +24,21 @@
 
 #include "modularity/ioc.h"
 
-#include "ui/iuiactionsregister.h"
+#include "rcommand/icommandsregister.h"
+#include "rcommand/icommandsstate.h"
 #include "interactive/iinteractiveuriregister.h"
 
 #include "internal/playbackcontroller.h"
-#include "internal/playbackuiactions.h"
+#include "internal/playbackcommandsregister.h"
+#include "internal/playbackcommandsstate.h"
 #include "internal/playbackconfiguration.h"
 #include "internal/soundprofilesrepository.h"
+#include "internal/knownaudiopluginsconfigurator.h"
+#include "internal/playbackcommandscontroller.h"
 
 using namespace mu::playback;
 using namespace muse;
 using namespace muse::modularity;
-using namespace muse::actions;
 
 static const std::string mname("playback");
 
@@ -55,8 +58,16 @@ void PlaybackModule::resolveImports()
 {
     auto ir = globalIoc()->resolve<muse::interactive::IInteractiveUriRegister>(mname);
     if (ir) {
-        ir->registerQmlUri(Uri("musescore://playback/soundprofilesdialog"), "MuseScore.Playback", "SoundProfilesDialog");
+        ir->registerQmlUri(Uri("musescore://playback/soundprofiles"), "MuseScore.Playback", "SoundProfilesDialog");
     }
+
+    auto cr = globalIoc()->resolve<muse::rcommand::ICommandsRegister>(mname);
+    if (cr) {
+        cr->reg(std::make_shared<PlaybackCommandsRegister>());
+    }
+
+    // must run before the audioplugins cache loads in onInit
+    KnownAudioPluginsConfigurator().init();
 }
 
 void PlaybackModule::onInit(const IApplication::RunMode&)
@@ -71,30 +82,37 @@ IContextSetup* PlaybackModule::newContext(const muse::modularity::ContextPtr& ct
 
 void PlaybackContext::registerExports()
 {
+    m_commandsController = std::make_shared<PlaybackCommandsController>(iocContext());
     m_playbackController = std::make_shared<PlaybackController>(iocContext());
-    m_playbackUiActions = std::make_shared<PlaybackUiActions>(m_playbackController, iocContext());
     m_soundProfileRepo = std::make_shared<SoundProfilesRepository>(iocContext());
 
+    ioc()->registerExport<IPlaybackCommandsController>(mname, m_commandsController);
     ioc()->registerExport<IPlaybackController>(mname, m_playbackController);
+    ioc()->registerExport<IPlaybackState>(mname, m_playbackController);
     ioc()->registerExport<ISoundProfilesRepository>(mname, m_soundProfileRepo);
 }
 
 void PlaybackContext::resolveImports()
 {
-    auto ar = ioc()->resolve<muse::ui::IUiActionsRegister>(mname);
-    if (ar) {
-        ar->reg(m_playbackUiActions);
+    auto cs = ioc()->resolve<muse::rcommand::ICommandsState>(mname);
+    if (cs) {
+        cs->reg(std::make_shared<PlaybackCommandsState>(iocContext()));
     }
 }
 
 void PlaybackContext::onInit(const IApplication::RunMode& mode)
 {
-    m_soundProfileRepo->init();
     m_playbackController->init();
+    m_commandsController->init();
 
     if (mode != IApplication::RunMode::GuiApp) {
         return;
     }
 
-    m_playbackUiActions->init();
+    m_soundProfileRepo->init();
+}
+
+void PlaybackContext::onDeinit()
+{
+    m_playbackController->deinit();
 }

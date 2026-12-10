@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -63,10 +63,9 @@
 #include "tuplet.h"
 #include "drumset.h"
 #include "barline.h"
+#include "durationtype.h"
 
 #include "log.h"
-
-using namespace mu;
 
 namespace mu::engraving {
 //---------------------------------------------------------
@@ -117,23 +116,16 @@ Measure* Score::tick2measureMM(const Fraction& t) const
     return measure->coveringMMRestOrThis();
 }
 
-//---------------------------------------------------------
-//   tick2measureBase
-//---------------------------------------------------------
-
 MeasureBase* Score::tick2measureBase(const Fraction& tick) const
 {
-    std::vector<MeasureBase*> mbList = m_measures.measureBasesAtTick(tick.ticks());
-    for (MeasureBase* mb : mbList) {
-        Fraction st = mb->tick();
-        Fraction l  = mb->ticks();
-        if (tick >= st && tick < (st + l)) {
-            return mb;
-        }
+    if (tick == Fraction(-1, 1)) {   // special number
+        return m_measures.last();
+    }
+    if (tick < Fraction(0, 1)) {
+        return m_measures.first();
     }
 
-    LOGD("tick2measureBase %d not found", tick.ticks());
-    return nullptr;
+    return m_measures.firstMeasureBaseAtTick(tick.ticks());
 }
 
 //---------------------------------------------------------
@@ -274,51 +266,6 @@ void Score::checkChordList()
 }
 
 //---------------------------------------------------------
-//   nextSeg
-//---------------------------------------------------------
-
-Fraction Score::nextSeg(const Fraction& tick, int track)
-{
-    Segment* seg = tick2segment(tick);
-    while (seg) {
-        seg = seg->next1(SegmentType::ChordRest);
-        if (seg == 0) {
-            break;
-        }
-        if (seg->element(track)) {
-            break;
-        }
-    }
-    return seg ? seg->tick() : Fraction(-1, 1);
-}
-
-//---------------------------------------------------------
-//   nextSeg1
-//---------------------------------------------------------
-
-Segment* nextSeg1(Segment* seg)
-{
-    Segment* nextSeg = seg;
-    while (nextSeg && nextSeg->rtick() == seg->rtick()) {
-        nextSeg = nextSeg->next1(Segment::CHORD_REST_OR_TIME_TICK_TYPE);
-    }
-    return nextSeg;
-}
-
-//---------------------------------------------------------
-//   prevSeg1
-//---------------------------------------------------------
-
-Segment* prevSeg1(Segment* seg)
-{
-    Segment* prevSeg = seg;
-    while (prevSeg && prevSeg->rtick() == seg->rtick()) {
-        prevSeg = prevSeg->prev1(Segment::CHORD_REST_OR_TIME_TICK_TYPE);
-    }
-    return prevSeg;
-}
-
-//---------------------------------------------------------
 //    next/prevChordNote
 //
 //    returns the top note of the next/previous chord. If a
@@ -433,18 +380,6 @@ int line2pitch(int line, ClefType clef, Key key)
 
     int pitch = pitchKeyAdjust(l, key) + octave * PITCH_DELTA_OCTAVE;
     return clampPitch(pitch);
-}
-
-//---------------------------------------------------------
-//   quantizeLen
-//---------------------------------------------------------
-
-int quantizeLen(int len, int raster)
-{
-    if (raster == 0) {
-        return len;
-    }
-    return int(((float)len / raster) + 0.5) * raster;   //round to the closest multiple of raster
 }
 
 static const char16_t* valSharp[] = {
@@ -599,7 +534,7 @@ Note* searchTieNote(const Note* note, const Segment* nextSegment, const bool dis
     }
 
     if (chord->isGraceBefore()) {
-        chord = toChord(chord->explicitParent());
+        chord = toChord(chord->ownershipParent());
 
         // try to tie to next grace note
 
@@ -622,7 +557,7 @@ Note* searchTieNote(const Note* note, const Segment* nextSegment, const bool dis
         // grace after
         // we will try to tie to note in next normal chord, below
         // meanwhile, set chord to parent chord so the endTick calculation will make sense
-        chord = toChord(chord->explicitParent());
+        chord = toChord(chord->ownershipParent());
     } else {
         // normal chord
         // try to tie to grace note after if present
@@ -640,7 +575,8 @@ Note* searchTieNote(const Note* note, const Segment* nextSegment, const bool dis
 
     int idx1 = note->unisonIndex();
     Part* part = chord->part();
-    for (track_idx_t track = part->startTrack(); track < part->endTrack(); ++track) {
+    const TrackRange trackRange = part->trackRange();
+    for (track_idx_t track = trackRange.startTrack; track < trackRange.endTrack; ++track) {
         EngravingItem* e = nextSegment->element(track);
         if (!e || !e->isChord()) {
             continue;
@@ -872,7 +808,7 @@ static void noteValToEffectivePitchAndTpc(const NoteVal& nval, const Staff* staf
     if (concertPitch) {
         epitch = nval.pitch;
     } else {
-        const int pitchOffset = staff->part()->instrument(tick)->transpose().chromatic;
+        const int pitchOffset = staff->originPart(tick)->instrument(tick)->transpose().chromatic;
         epitch = nval.pitch - pitchOffset;
     }
 
@@ -885,7 +821,7 @@ static void noteValToEffectivePitchAndTpc(const NoteVal& nval, const Staff* staf
 int noteValToLine(const NoteVal& nval, const Staff* staff, const Fraction& tick)
 {
     if (staff->isDrumStaff(tick)) {
-        const Drumset* drumset = staff->part()->instrument(tick)->drumset();
+        const Drumset* drumset = staff->originPart(tick)->instrument(tick)->drumset();
         if (drumset) {
             return drumset->line(nval.pitch);
         }
@@ -1077,7 +1013,8 @@ bool dragPositionToMeasure(const PointF& pos, const Score* score,
 {
     const System* preferredSystem = (*measure) ? (*measure)->system() : nullptr;
 
-    Measure* m = score->searchMeasure(pos, preferredSystem, spacingFactor);
+    MeasureBase* mb = score->searchMeasureBase(pos, /*scanMeasuresOnly*/ true, preferredSystem, spacingFactor);
+    Measure* m = mb && mb->isMeasure() ? toMeasure(mb) : nullptr;
     if (!m) {
         return false;
     }
@@ -1102,7 +1039,7 @@ bool dragPositionToSegment(const PointF& pos, const Measure* measure, const staf
     const track_idx_t etrack = strack + VOICES;
 
     const double x = pos.x() - measure->canvasPos().x();
-    const SegmentType st = allowTimeAnchor ? Segment::CHORD_REST_OR_TIME_TICK_TYPE : SegmentType::ChordRest;
+    const SegmentType st = allowTimeAnchor ? SegmentType::Duration : SegmentType::ChordRest;
     Segment* s = measure->searchSegment(x, st, strack, etrack, *segment, spacingFactor);
     if (!s) {
         return false;
@@ -1281,7 +1218,7 @@ std::vector<EngravingItem*> collectSystemObjects(const Score* score, const std::
         }
 
         for (const Segment& seg : measure->segments()) {
-            if (seg.isType(Segment::CHORD_REST_OR_TIME_TICK_TYPE | SegmentType::EndBarLine)) {
+            if (seg.isType(SegmentType::Duration | SegmentType::EndBarLine)) {
                 for (EngravingItem* annotation : seg.annotations()) {
                     if (!annotation || !annotation->systemFlag()) {
                         continue;
@@ -1297,7 +1234,7 @@ std::vector<EngravingItem*> collectSystemObjects(const Score* score, const std::
                 }
             }
 
-            if (isOnStaffTimeSig && seg.isType(SegmentType::TimeSigType)) {
+            if (isOnStaffTimeSig && seg.isType(SegmentType::TimeSigTypes)) {
                 for (EngravingItem* item : seg.elist()) {
                     if (!item || !item->isTimeSig()) {
                         continue;
@@ -1530,7 +1467,7 @@ std::vector<Measure*> findFollowingRepeatMeasures(const Measure* measure)
     const MasterScore* master = measure->masterScore();
     const Score* score = measure->score();
 
-    const Measure* masterMeasure = master->tick2measure(measure->tick());
+    const Measure* masterMeasure = master->tick2measureMM(measure->tick());
 
     const RepeatList& repeatList = master->repeatList(true, false);
 
@@ -1546,7 +1483,7 @@ std::vector<Measure*> findFollowingRepeatMeasures(const Measure* measure)
         // Get next segment
         const RepeatSegment* nextSeg = *nextSegIt;
         const Measure* firstMasterMeasure = nextSeg->firstMeasure();
-        Measure* firstMeasure = firstMasterMeasure ? score->tick2measure(firstMasterMeasure->tick()) : nullptr;
+        Measure* firstMeasure = firstMasterMeasure ? score->tick2measureMM(firstMasterMeasure->tick()) : nullptr;
         if (!firstMeasure) {
             continue;
         }
@@ -1562,7 +1499,7 @@ std::vector<Measure*> findPreviousRepeatMeasures(const Measure* measure)
     const MasterScore* master = measure->masterScore();
     const Score* score = measure->score();
 
-    const Measure* masterMeasure = master->tick2measure(measure->tick());
+    const Measure* masterMeasure = master->tick2measureMM(measure->tick());
 
     const RepeatList& repeatList = master->repeatList(true, false);
 
@@ -1582,7 +1519,7 @@ std::vector<Measure*> findPreviousRepeatMeasures(const Measure* measure)
         // Get next segment
         const RepeatSegment* prevSeg = *prevSegIt;
         const Measure* lastMasterMeasure = prevSeg->lastMeasure();
-        Measure* lastMeasure = lastMasterMeasure ? score->tick2measure(lastMasterMeasure->tick()) : nullptr;
+        Measure* lastMeasure = lastMasterMeasure ? score->tick2measureMM(lastMasterMeasure->tick()) : nullptr;
         if (!lastMeasure) {
             continue;
         }
@@ -1618,8 +1555,8 @@ bool segmentsAreAdjacent(const Segment* firstSeg, const Segment* secondSeg)
     }
     const MasterScore* master = firstSeg->masterScore();
 
-    Measure* firstMeasure = firstSeg->measure();
-    Measure* secondMeasure = secondSeg->measure();
+    const Measure* firstMeasure = firstSeg->measure();
+    const Measure* secondMeasure = secondSeg->measure();
 
     if (firstMeasure == secondMeasure) {
         return true;
@@ -1628,8 +1565,18 @@ bool segmentsAreAdjacent(const Segment* firstSeg, const Segment* secondSeg)
     const Measure* firstMasterMeasure = master->tick2measure(firstMeasure->tick());
     const Measure* secondMasterMeasure = master->tick2measure(secondMeasure->tick());
 
-    Score* score = firstSeg->score();
+    if (firstMasterMeasure) {
+        firstMasterMeasure = firstMasterMeasure->coveringMMRestOrThis();
+    }
+    if (secondMasterMeasure) {
+        secondMasterMeasure = secondMasterMeasure->coveringMMRestOrThis();
+    }
 
+    IF_ASSERT_FAILED(firstMasterMeasure && secondMasterMeasure) {
+        return false;
+    }
+
+    const Score* score = firstSeg->score();
     const RepeatList& repeatList = score->repeatList(true, false);
 
     std::vector<const Measure*> measures;
@@ -1720,7 +1667,7 @@ bool isValidBarLineForRepeatSection(const Segment* firstSeg, const Segment* seco
     if (!firstSeg || !secondSeg) {
         return false;
     }
-    if (!firstSeg->isType(SegmentType::BarLineType)) {
+    if (!firstSeg->isType(SegmentType::BarLineTypes)) {
         return false;
     }
 
@@ -1755,6 +1702,23 @@ bool isValidBarLineForRepeatSection(const Segment* firstSeg, const Segment* seco
     }
 
     return segEndsWithBl && adjacentAndSecondShareSegment;
+}
+
+PartialLyricsLine* findPrevPartialLyricsLineDash(Lyrics* lyrics)
+{
+    Score* score = lyrics->score();
+    for (auto sp : score->spannerMap().findOverlapping(lyrics->tick().ticks(), lyrics->tick().ticks())) {
+        if (!sp.value->isPartialLyricsLine() || sp.value->track() != lyrics->track()) {
+            continue;
+        }
+        PartialLyricsLine* partialLine = toPartialLyricsLine(sp.value);
+        if (partialLine->isEndMelisma() || partialLine->verse() != lyrics->verse() || partialLine->placement() != lyrics->placement()) {
+            continue;
+        }
+        return partialLine;
+    }
+
+    return nullptr;
 }
 
 MeasureBeat findBeat(const Score* score, int tick)
@@ -1815,16 +1779,11 @@ std::vector<EngravingItem*> filterTargetElements(const Selection& sel, Engraving
         uniqueMeasures = toMeasureRepeat(dropElement)->numMeasures() == 1;
         break;
 
-    // Add these elements only once per staff in range selections, else once per staff per measure:
-    case ElementType::SPACER:
-    case ElementType::STAFFTYPE_CHANGE:
-        uniqueStaves = true;
-        uniqueMeasures = !sel.isRange();
-        break;
-
     // Add these elements once per measure in list selections, else once total:
     case ElementType::MARKER:
     case ElementType::JUMP:
+    case ElementType::SPACER:  //! HACK - these should be applied "per staff" in range selections (see issue #33486)
+    case ElementType::STAFFTYPE_CHANGE:  //! HACK - these should be applied "per staff" in range selections (see issue #33486)
     case ElementType::VBOX:
     case ElementType::HBOX:
     case ElementType::TBOX:
@@ -1845,10 +1804,7 @@ std::vector<EngravingItem*> filterTargetElements(const Selection& sel, Engraving
     case ElementType::ACTION_ICON: {
         const ActionIconType actionType = toActionIcon(dropElement)->actionType();
         switch (actionType) {
-        case ActionIconType::STAFF_TYPE_CHANGE:
-            uniqueStaves = true;
-            uniqueMeasures = !sel.isRange();
-            break;
+        case ActionIconType::STAFF_TYPE_CHANGE: //! HACK - these should be applied "per staff" in range selections (see issue #33486)
         case ActionIconType::VFRAME:
         case ActionIconType::HFRAME:
         case ActionIconType::TFRAME:
@@ -1961,5 +1917,86 @@ bool noteIsBefore(const Note* n1, const Note* n2)
     }
 
     return false;
+}
+
+void updatePercussionNotes(Chord* c, const Drumset* drumset)
+{
+    TRACEFUNC;
+    for (Chord* ch : c->graceNotes()) {
+        updatePercussionNotes(ch, drumset);
+    }
+    std::vector<Note*> lnotes(c->notes());    // we need a copy!
+    for (Note* note : lnotes) {
+        if (!drumset) {
+            note->setLine(0);
+        } else {
+            int pitch = note->pitch();
+            if (!drumset->isValid(pitch)) {
+                note->setLine(0);
+                //! NOTE May be called too often
+                //LOGW("unmapped drum note %d", pitch);
+            } else if (!note->fixed()) {
+                note->undoChangeProperty(Pid::HEAD_GROUP, drumset->noteHead(pitch));
+                note->setLine(drumset->line(pitch));
+            }
+        }
+    }
+}
+
+int jianpuAugmentationLinesForDuration(const TDuration& duration)
+{
+    const auto getLinesByDots = [&duration](int base) {
+        int lines = base - 1;
+        int dots = duration.dots();
+        while (dots > 0) {
+            base /= 2;
+            lines += base;
+            dots--;
+        }
+        return lines;
+    };
+
+    switch (duration.type()) {
+    case DurationType::V_LONG:
+        return getLinesByDots(16);
+    case DurationType::V_BREVE:
+        return getLinesByDots(8);
+    case DurationType::V_WHOLE:
+        return getLinesByDots(4);
+    case DurationType::V_HALF:
+        return getLinesByDots(2);
+    default:
+        return 0;
+    }
+}
+
+int jianpuDiminutionLinesForDuration(const TDuration& duration)
+{
+    switch (duration.type()) {
+    case DurationType::V_LONG:
+    case DurationType::V_BREVE:
+    case DurationType::V_WHOLE:
+    case DurationType::V_HALF:
+    case DurationType::V_QUARTER:
+        return 0;
+    case DurationType::V_EIGHTH:
+        return 1;
+    case DurationType::V_16TH:
+        return 2;
+    case DurationType::V_32ND:
+        return 3;
+    case DurationType::V_64TH:
+        return 4;
+    case DurationType::V_128TH:
+        return 5;
+    case DurationType::V_256TH:
+        return 6;
+    case DurationType::V_512TH:
+        return 7;
+    case DurationType::V_1024TH:
+        return 8;
+    default:
+        return 0;
+    }
 }
 }

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,7 +29,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 namespace mu::engraving {
@@ -284,6 +283,12 @@ void XmlWriter::tagProperty(const AsciiStringView& name, P_TYPE type, const Prop
     case P_TYPE::KEY_MODE: {
         element(name, TConv::toXml(data.value<KeyMode>()));
     } break;
+    case P_TYPE::KEY: {
+        element(name, TConv::toXml(data.value<Key>()));
+    } break;
+    case P_TYPE::JIANPU_NUMBERING: {
+        element(name, TConv::toXml(data.value<JianpuNumbering>()));
+    } break;
     case P_TYPE::TEXT_STYLE: {
         element(name, TConv::toXml(data.value<TextStyleType>()));
     } break;
@@ -328,6 +333,9 @@ void XmlWriter::tagProperty(const AsciiStringView& name, P_TYPE type, const Prop
     } break;
     case P_TYPE::MARKER_TYPE: {
         element(name, TConv::toXml(data.value<MarkerType>()));
+    } break;
+    case P_TYPE::FERMATA_TYPE: {
+        element(name, TConv::toXml(data.value<FermataType>()));
     } break;
     default: {
         UNREACHABLE; //! TODO

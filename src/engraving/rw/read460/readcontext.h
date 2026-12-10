@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -36,6 +36,7 @@
 
 namespace mu::engraving {
 class Beam;
+class DummyParent;
 class EngravingObject;
 class LinkedObjects;
 class Measure;
@@ -44,10 +45,6 @@ class Spanner;
 class Staff;
 class Tuplet;
 class MStyle;
-}
-
-namespace mu::engraving::compat {
-class DummyElement;
 }
 
 namespace mu::engraving::read460 {
@@ -87,7 +84,7 @@ public:
     bool forcePageMode() const { return m_forcePageMode; }
     void setForcePageMode(bool v) { m_forcePageMode = v; }
 
-    compat::DummyElement* dummy() const;
+    DummyParent* dummy() const;
 
     Staff* staff(staff_idx_t n);
 

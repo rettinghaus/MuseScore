@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -39,7 +39,7 @@ using namespace mu::notation;
 static InstrumentGroup* createAndAddOtherGroup()
 {
     InstrumentGroup* otherGroup = new InstrumentGroup();
-    otherGroup->id = "other_group";
+    otherGroup->id = u"other_group";
     otherGroup->name = mtrc("instruments", "Other");
     mu::engraving::instrumentGroups.push_back(otherGroup);
 

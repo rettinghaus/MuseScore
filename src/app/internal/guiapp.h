@@ -1,46 +1,44 @@
 #ifndef MU_APP_GUIAPP_H
 #define MU_APP_GUIAPP_H
 
-#include <vector>
 #include <memory>
 
-#include <QTimer>
-
-#include "global/internal/baseapplication.h"
+#include "ui/internal/guiapplication.h"
 #include "../cmdoptions.h"
 
-#include "modularity/imodulesetup.h"
-#include "global/globalmodule.h"
-
 #include "modularity/ioc.h"
+#include "async/asyncable.h"
 #include "multiwindows/imultiwindowsprovider.h"
 #include "appshell/iappshellconfiguration.h"
+#include "network/inetworkconfiguration.h"
+#include "audio/main/iaudioconfiguration.h"
 #include "importexport/guitarpro/iguitarproconfiguration.h"
+
+#include "muse_framework_config.h"
+#ifdef MUSE_MODULE_TESTFLOW
+#include "testflow/itestflowcmdrunner.h"
+#endif
 
 #include "appshell/widgets/splashscreen/splashscreen.h"
 
 class QQuickWindow;
 
 namespace mu::app {
-class GuiApp : public muse::BaseApplication, public std::enable_shared_from_this<GuiApp>
+class MuseScoreGuiApp : public muse::ui::GuiApplication, public muse::async::Asyncable
 {
     muse::GlobalInject<muse::mi::IMultiWindowsProvider> multiwindowsProvider;
     muse::GlobalInject<appshell::IAppShellConfiguration> appshellConfiguration;
+    muse::GlobalInject<muse::network::INetworkConfiguration> networkConfiguration;
+    muse::GlobalInject<muse::audio::IAudioConfiguration> audioConfiguration;
     muse::GlobalInject<iex::guitarpro::IGuitarProConfiguration> guitarProConfiguration;
+#ifdef MUSE_MODULE_TESTFLOW
+    muse::GlobalInject<muse::testflow::ITestflowCmdRunner> testflowCmdRunner;
+#endif
 
 public:
-    GuiApp(const CmdOptions& options);
-
-    void addModule(muse::modularity::IModuleSetup* module);
+    MuseScoreGuiApp(const std::shared_ptr<MuseScoreCmdOptions>& options);
 
     void showSplash() override;
-    void setup() override;
-    void finish() override;
-
-    muse::modularity::ContextPtr setupNewContext(const muse::StringList& args = {}) override;
-    void destroyContext(const muse::modularity::ContextPtr& ctx) override;
-    size_t contextCount() const override;
-    std::vector<muse::modularity::ContextPtr> contexts() const override;
 
 private:
 
@@ -50,37 +48,16 @@ private:
         QString openingFileName;
     };
 
-    SplashConfig splashConfig(const CmdOptions& options) const;
-    void showContextSplash(const muse::modularity::ContextPtr& ctxId);
+    SplashConfig splashConfig(const std::shared_ptr<muse::CmdOptions>& options) const;
 
-    void applyCommandLineOptions(const CmdOptions& options);
+    void applyCommandLineOptions(const std::shared_ptr<muse::CmdOptions>& options) override;
 
-    void setupContext(const muse::modularity::ContextPtr& ctxId);
-    bool loadMainWindow(const muse::modularity::ContextPtr& ctxId);
-    void startupScenario(const muse::modularity::ContextPtr& ctxId);
-
-    struct Context {
-        muse::modularity::ContextPtr ctx;
-        bool initializing = false;
-        CmdOptions options;
-        std::vector<muse::modularity::IContextSetup*> setups;
-        QQuickWindow* window = nullptr;
-
-        bool isValid() const { return ctx != nullptr && !setups.empty(); }
-    };
-
-    Context& context(const muse::modularity::ContextPtr& ctx);
-
-    CmdOptions m_appOptions;
+    std::shared_ptr<muse::CmdOptions> makeContextOptions(const muse::StringList& args) const override;
+    void showContextSplash(const muse::modularity::ContextPtr& ctxId) override;
+    QString mainWindowQmlPath(const QString& platform) const override;
+    void doStartupScenario(const muse::modularity::ContextPtr& ctxId) override;
 
     appshell::SplashScreen* m_splashScreen = nullptr;
-
-    //! NOTE Separately to initialize logger and profiler as early as possible
-    muse::GlobalModule* m_globalModule = nullptr;
-    std::vector<muse::modularity::IModuleSetup*> m_modules;
-    QTimer m_delayedInitTimer;
-
-    std::vector<Context> m_contexts;
 };
 }
 

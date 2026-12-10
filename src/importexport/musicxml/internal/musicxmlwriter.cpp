@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -25,6 +25,9 @@
 #include "engraving/dom/score.h"
 #include "export/exportmusicxml.h"
 
+#include "notation/inotation.h"
+#include "notation/inotationelements.h" // IWYU pragma: keep
+
 #include "log.h"
 
 using namespace mu::iex::musicxml;
@@ -43,7 +46,7 @@ bool MusicXmlWriter::supportsUnitType(UnitType unitType) const
     return std::find(unitTypes.cbegin(), unitTypes.cend(), unitType) != unitTypes.cend();
 }
 
-Ret MusicXmlWriter::write(notation::INotationPtr notation, io::IODevice& destinationDevice, const Options&)
+Ret MusicXmlWriter::writeSync(notation::INotationPtr notation, io::IODevice& destinationDevice, const Options&)
 {
     IF_ASSERT_FAILED(notation) {
         return make_ret(Ret::Code::UnknownError);
@@ -58,7 +61,7 @@ Ret MusicXmlWriter::write(notation::INotationPtr notation, io::IODevice& destina
     return ret;
 }
 
-Ret MusicXmlWriter::writeList(const notation::INotationPtrList&, io::IODevice&, const Options&)
+Ret MusicXmlWriter::writeListSync(const notation::INotationPtrList&, io::IODevice&, const Options&)
 {
     NOT_SUPPORTED;
     return Ret(Ret::Code::NotSupported);

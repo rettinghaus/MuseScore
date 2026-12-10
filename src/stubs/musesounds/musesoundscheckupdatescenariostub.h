@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  * MuseScore-CLA-applies
  *
- * MuseScore
+ * MuseScore Studio
  * Music Composition & Notation
  *
  * Copyright (C) 2025 MuseScore Limited and others
@@ -34,6 +34,6 @@ public:
     muse::async::Notification checkInProgressChanged() const override;
 
     bool hasUpdate() const override;
-    muse::Ret showUpdate() override;
+    void showUpdate() override;
 };
 }

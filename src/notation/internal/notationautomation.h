@@ -22,44 +22,39 @@
 #pragma once
 
 #include "../inotationautomation.h"
+#include "../inotationundostack.h"
 
-#include "notationtypes.h"
-#include "engraving/automation/automationtypes.h"
-
-#include "async/channel.h"
-
-#include "igetscore.h"
-#include "draw/types/geometry.h"
+#include "async/notification.h"
 
 namespace mu::engraving {
-class IAutomation;
+class MasterScore;
 }
 
 namespace mu::notation {
 class NotationAutomation : public INotationAutomation
 {
 public:
-    NotationAutomation(IGetScore* getScore, muse::async::Channel<muse::RectF> notationChanged);
+    explicit NotationAutomation(INotationUndoStackPtr undoStack);
 
     bool isAutomationModeEnabled() const override;
     void setAutomationModeEnabled(bool enabled) override;
     muse::async::Notification automationModeEnabledChanged() const override;
 
-    QVariant automationLinesData() const override;
-    muse::async::Notification automationLinesDataChanged() const override; // TODO: probably a channel specifying indices
+    AutomationDataConstPtr automationData() const override;
+    void editPoints(const AutomationCurveKey& key, AutomationPointEdits& edits) override;
+
+    muse::async::Notification resetEditStateRequested() const override;
+
+    //! NOTE: called by MasterNotation whenever the underlying score changes
+    void setMasterScore(engraving::MasterScore* masterScore);
 
 private:
-    QVariantList linesDataForSystem(const System* system) const;
-
-    mu::engraving::Score* score() const;
-    mu::engraving::IAutomation* automation() const;
-
-    IGetScore* m_getScore = nullptr;
-    muse::async::Channel<muse::RectF> m_notationChanged;
-
     bool m_isAutomationModeEnabled = false;
     muse::async::Notification m_automationModeEnabledChanged;
 
-    muse::async::Notification m_automationLinesDataChanged;
+    muse::async::Notification m_resetEditStateRequested;
+
+    engraving::MasterScore* m_masterScore = nullptr;
+    const INotationUndoStackPtr m_undoStack;
 };
 }

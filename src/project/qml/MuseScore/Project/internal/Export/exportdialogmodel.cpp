@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,14 +19,17 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #include "exportdialogmodel.h"
 
 #include <algorithm>
 
 #include <QItemSelectionModel>
-#include <QTimer>
 
-#include "async/async.h"
+#include "notation/iexcerptnotation.h" // IWYU pragma: keep
+#include "notation/imasternotation.h"
+#include "notation/inotation.h"
+
 #include "translation.h"
 #include "log.h"
 
@@ -81,7 +84,7 @@ ExportDialogModel::ExportDialogModel(QObject* parent)
         ExportType::makeWithSuffixes({ "wav" },
                                      muse::qtrc("project/export", "WAV audio"),
                                      muse::qtrc("project/export", "WAV audio files"),
-                                     "AudioSettingsPage.qml"),
+                                     "WavSettingsPage.qml"),
         ExportType::makeWithSuffixes({ "ogg" },
                                      muse::qtrc("project/export", "OGG audio"),
                                      muse::qtrc("project/export", "OGG audio files"),
@@ -89,7 +92,17 @@ ExportDialogModel::ExportDialogModel(QObject* parent)
         ExportType::makeWithSuffixes({ "flac" },
                                      muse::qtrc("project/export", "FLAC audio"),
                                      muse::qtrc("project/export", "FLAC audio files"),
-                                     "AudioSettingsPage.qml"),
+                                     "FlacSettingsPage.qml"),
+        ExportType::makeWithSuffixes({ "aac" },
+                                     muse::qtrc("project/export", "AAC audio"),
+                                     muse::qtrc("project/export", "AAC audio files"),
+                                     "AacSettingsPage.qml"),
+#ifdef MUE_BUILD_IMPEXP_VIDEOEXPORT_MODULE
+        ExportType::makeWithSuffixes({ "mp4" },
+                                     muse::qtrc("project/export", "MP4 video"),
+                                     muse::qtrc("project/export", "MP4 video"),
+                                     "Mp4SettingsPage.qml"),
+#endif
         ExportType::makeWithSuffixes({ "mid", "midi", "kar" },
                                      muse::qtrc("project/export", "MIDI file"),
                                      muse::qtrc("project/export", "MIDI files"),
@@ -119,6 +132,12 @@ ExportDialogModel::ExportDialogModel(QObject* parent)
 
 ExportDialogModel::~ExportDialogModel()
 {
+#ifdef MUE_BUILD_IMPEXP_VIDEOEXPORT_MODULE
+    if (videoEncoderResolver()) {
+        disableVideoExportSettingMode();
+    }
+#endif
+
     m_selectionModel->deleteLater();
 }
 
@@ -127,9 +146,42 @@ void ExportDialogModel::classBegin()
     init();
 }
 
+void ExportDialogModel::removeUnavailableExportTypes()
+{
+    //! NOTE The export modules may be not built (e.g. on the web), such types have no writers
+    auto isAvailable = [this](const ExportType& type) {
+        return !type.suffixes.isEmpty() && !exportProjectScenario()->supportedUnitTypes(type).empty();
+    };
+
+    ExportTypeList types;
+    for (ExportType type : std::as_const(m_exportTypeList)) {
+        if (type.hasSubtypes()) {
+            ExportTypeList subtypes;
+            for (const ExportType& subtype : std::as_const(type.subtypes)) {
+                if (isAvailable(subtype)) {
+                    subtypes << subtype;
+                }
+            }
+
+            if (subtypes.isEmpty()) {
+                continue;
+            }
+
+            type.subtypes = subtypes;
+            types << type;
+        } else if (isAvailable(type)) {
+            types << type;
+        }
+    }
+
+    m_exportTypeList = types;
+}
+
 void ExportDialogModel::init()
 {
     TRACEFUNC;
+
+    removeUnavailableExportTypes();
 
     const ExportInfo& info = exportProjectScenario()->exportInfo();
     if (info.id.isEmpty()) {
@@ -138,7 +190,7 @@ void ExportDialogModel::init()
         selectExportTypeById(info.id);
     }
 
-    m_exportPath = info.exportPath;
+    m_exportDirPath = info.exportDirPath;
     setUnitType(info.unitType);
 
     beginResetModel();
@@ -166,6 +218,15 @@ void ExportDialogModel::init()
 
     selectCurrentNotation();
     selectSavedNotations();
+
+#ifdef MUE_BUILD_IMPEXP_VIDEOEXPORT_MODULE
+    videoEncoderResolver()->loadedFFmpegChanged().onNotify(this, [this]() {
+        emit isFFmpegAvailableChanged();
+        emit ffmpegDirChanged();
+    });
+    emit isFFmpegAvailableChanged();
+    emit ffmpegDirChanged();
+#endif
 }
 
 QVariant ExportDialogModel::data(const QModelIndex& index, int role) const
@@ -178,7 +239,7 @@ QVariant ExportDialogModel::data(const QModelIndex& index, int role) const
 
     switch (role) {
     case RoleTitle:
-        return notation->name();
+        return notation->name().toQString();
     case RoleIsSelected:
         return m_selectionModel->isSelected(index);
     case RoleIsMain:
@@ -248,7 +309,7 @@ void ExportDialogModel::selectSavedNotations()
 
 IMasterNotationPtr ExportDialogModel::masterNotation() const
 {
-    return context()->currentMasterNotation();
+    return context()->masterNotation();
 }
 
 bool ExportDialogModel::isMainNotation(INotationPtr notation) const
@@ -259,6 +320,15 @@ bool ExportDialogModel::isMainNotation(INotationPtr notation) const
 bool ExportDialogModel::isIndexValid(int index) const
 {
     return index >= 0 && index < m_notations.size();
+}
+
+bool ExportDialogModel::isFormatSelected(const QString& formatSuffix) const
+{
+    IF_ASSERT_FAILED(!m_selectedExportType.suffixes.empty()) {
+        return false;
+    }
+
+    return m_selectedExportType.suffixes.contains(formatSuffix);
 }
 
 int ExportDialogModel::selectionLength() const
@@ -284,11 +354,13 @@ void ExportDialogModel::setExportType(const ExportType& type)
 
     m_selectedExportType = type;
 
-    audioExportConfiguration()->loadSampleFormatSetting(type.suffixes[0]);
-
     emit selectedExportTypeChanged(type.toMap());
     emit availableSampleFormatsChanged();
     emit selectedSampleFormatChanged();
+
+#ifdef MUE_BUILD_IMPEXP_VIDEOEXPORT_MODULE
+    updateVideoExportSettingMode();
+#endif
 
     std::vector<UnitType> unitTypes = exportProjectScenario()->supportedUnitTypes(type);
 
@@ -375,7 +447,7 @@ void ExportDialogModel::setUnitType(UnitType unitType)
     emit selectedUnitTypeChanged(unitType);
 }
 
-bool ExportDialogModel::exportScores()
+void ExportDialogModel::exportScores()
 {
     INotationPtrList notations;
 
@@ -384,57 +456,21 @@ bool ExportDialogModel::exportScores()
     }
 
     if (notations.empty()) {
-        return false;
+        return;
     }
 
-    INotationProjectPtr project = context()->currentProject();
-    muse::io::path_t filename = io::filename(project->path());
-    // TODO: only restore filename if exactly the same notations are selected and the same unit type.
-    // These settings may namely cause extra things to be added to the name, but these extra things
-    // are not applicable to other values of these settings.
-    //if (project && project->path() == exportProjectScenario()->exportInfo().projectPath) {
-    //    filename = io::filename(m_exportPath);
-    //}
-    muse::io::path_t defaultPath;
-    if (m_exportPath != "" && filename != "") {
-        defaultPath = io::absoluteDirpath(m_exportPath)
-                      .appendingComponent(io::filename(filename, false))
-                      .appendingSuffix(m_selectedExportType.suffixes[0]);
-    }
+    exportProjectScenario()->askExportPath(notations, m_selectedExportType, m_selectedUnitType, m_exportDirPath)
+    .onResolve(this, [this, notations](const muse::io::path_t& exportPath) {
+        if (exportPath.empty()) {
+            return;
+        }
 
-    RetVal<muse::io::path_t> exportPath
-        = exportProjectScenario()->askExportPath(notations, m_selectedExportType, m_selectedUnitType, defaultPath);
-    if (!exportPath.ret) {
-        return false;
-    }
+        m_exportDirPath = io::absoluteDirpath(exportPath);
 
-    m_exportPath = exportPath.val;
+        exportProjectScenario()->exportScores(notations, exportPath, m_selectedUnitType, shouldDestinationFolderBeOpenedOnExport());
 
-    struct Params {
-        INotationPtrList notations;
-        muse::io::path_t exportPath;
-        project::INotationWriter::UnitType selectedUnitType;
-        bool openFolderOnExport = false;
-    };
-
-    //! NOTE We want to call the scenario method on the next event loop.
-    //! But by that point, the dialog may already be destroyed.
-    //! Therefore, we save everything we need in variables
-    //! and pass them to the lambda.
-    //! We can't access the dialog class member in the lambda body.
-    Params params{ notations, m_exportPath, m_selectedUnitType,
-                   shouldDestinationFolderBeOpenedOnExport() };
-
-    std::shared_ptr<IExportProjectScenario> scenario = exportProjectScenario();
-
-    //! NOTE We can't use Async here
-    // because the async::processMessages is called deep within the functions,
-    // and this can't be done in Async's callback.
-    QTimer::singleShot(0, [scenario, params]() {
-        scenario->exportScores(params.notations, params.exportPath, params.selectedUnitType, params.openFolderOnExport);
+        emit exportStarted();
     });
-
-    return true;
 }
 
 int ExportDialogModel::pdfResolution() const
@@ -555,6 +591,96 @@ void ExportDialogModel::setSvgIllustratorCompat(bool compat)
 
     imageExportConfiguration()->setExportSvgWithIllustratorCompat(compat);
     emit svgIllustratorCompatChanged(compat);
+}
+
+QStringList ExportDialogModel::availableVideoResolutions() const
+{
+    const std::vector<std::string>& resolutions = videoExportConfiguration()->availableResolutions();
+    QStringList result;
+    for (const std::string& res : resolutions) {
+        result << QString::fromStdString(res);
+    }
+    return result;
+}
+
+QString ExportDialogModel::videoResolution() const
+{
+    return QString::fromStdString(videoExportConfiguration()->resolution());
+}
+
+void ExportDialogModel::setVideoResolution(const QString& resolution)
+{
+    if (resolution == videoResolution()) {
+        return;
+    }
+
+    videoExportConfiguration()->setResolution(resolution.toStdString());
+    emit videoResolutionChanged(resolution);
+}
+
+QVariantList ExportDialogModel::availableViewModes() const
+{
+    std::map<ViewMode, QString> viewModes {
+        { ViewMode::PageFull, muse::qtrc("project/export", "Use page layout") },
+        { ViewMode::Flexible, muse::qtrc("project/export", "Reflow to fit video resolution") },
+    };
+
+    QVariantList result;
+
+    for (const auto& [value, text] : viewModes) {
+        QVariantMap obj;
+        obj["value"] = value;
+        obj["text"] = text;
+        result << obj;
+    }
+
+    return result;
+}
+
+void ExportDialogModel::setViewMode(ViewMode v)
+{
+    if (v == videoExportConfiguration()->viewMode()) {
+        return;
+    }
+
+    videoExportConfiguration()->setViewMode(v);
+    emit viewModeChanged(v);
+}
+
+ExportDialogModel::ViewMode ExportDialogModel::viewMode() const
+{
+    return videoExportConfiguration()->viewMode();
+}
+
+bool ExportDialogModel::isFFmpegAvailable() const
+{
+#ifdef MUE_BUILD_IMPEXP_VIDEOEXPORT_MODULE
+    return videoEncoderResolver()->loadedFFmpegVersion() != muse::media::FFMPEG_INVALID_VERSION;
+#else
+    return false;
+#endif
+}
+
+QString ExportDialogModel::ffmpegDir() const
+{
+#ifdef MUE_BUILD_IMPEXP_VIDEOEXPORT_MODULE
+    return videoEncoderResolver()->loadedFFmpegDir().toQString();
+#else
+    return QString();
+#endif
+}
+
+void ExportDialogModel::setFFmpegDir(const QString& dir)
+{
+#ifdef MUE_BUILD_IMPEXP_VIDEOEXPORT_MODULE
+    if (ffmpegDir() == dir) {
+        return;
+    }
+
+    videoEncoderResolver()->loadFFmpeg(dir);
+#else
+    Q_UNUSED(dir);
+#endif
 }
 
 QList<int> ExportDialogModel::availableSampleRates() const
@@ -806,7 +932,7 @@ void ExportDialogModel::updateExportInfo()
 {
     ExportInfo info;
     info.id = m_selectedExportType.id;
-    info.exportPath = m_exportPath;
+    info.exportDirPath = m_exportDirPath;
     info.unitType = m_selectedUnitType;
 
     for (const QModelIndex& index : m_selectionModel->selectedIndexes()) {
@@ -818,7 +944,15 @@ void ExportDialogModel::updateExportInfo()
 
 QVariantList ExportDialogModel::availableSampleFormats() const
 {
-    const auto& formats = audioExportConfiguration()->availableSampleFormats(m_selectedExportType.suffixes[0]);
+    std::vector<muse::audio::AudioSampleFormat> formats;
+
+    if (isFormatSelected("wav")) {
+        formats = audioExportConfiguration()->availableWavSampleFormats();
+    }
+    if (isFormatSelected("flac")) {
+        formats = audioExportConfiguration()->availableFlacSampleFormats();
+    }
+
     QVariantList result;
     for (const auto& format : formats) {
         QVariantMap obj;
@@ -831,16 +965,43 @@ QVariantList ExportDialogModel::availableSampleFormats() const
 
 int ExportDialogModel::selectedSampleFormat() const
 {
-    return static_cast<int>(audioExportConfiguration()->exportSampleFormat());
+    if (isFormatSelected("wav")) {
+        return static_cast<int>(audioExportConfiguration()->exportWavSampleFormat());
+    }
+    if (isFormatSelected("flac")) {
+        return static_cast<int>(audioExportConfiguration()->exportFlacSampleFormat());
+    }
+    return static_cast<int>(muse::audio::AudioSampleFormat::Undefined);
 }
 
 void ExportDialogModel::setSelectedSampleFormat(int format)
 {
     const auto audioFormat = static_cast<muse::audio::AudioSampleFormat>(format);
-    if (audioFormat == audioExportConfiguration()->exportSampleFormat()) {
+    if (isFormatSelected("wav")) {
+        if (audioFormat == audioExportConfiguration()->exportWavSampleFormat()) {
+            return;
+        }
+        audioExportConfiguration()->setExportWavSampleFormat(audioFormat);
+    } else if (isFormatSelected("flac")) {
+        if (audioFormat == audioExportConfiguration()->exportFlacSampleFormat()) {
+            return;
+        }
+        audioExportConfiguration()->setExportFlacSampleFormat(audioFormat);
+    } else {
         return;
     }
-
-    audioExportConfiguration()->setExportSampleFormat(m_selectedExportType.suffixes[0], audioFormat);
     emit selectedSampleFormatChanged();
 }
+
+#ifdef MUE_BUILD_IMPEXP_VIDEOEXPORT_MODULE
+void ExportDialogModel::updateVideoExportSettingMode()
+{
+    videoEncoderResolver()->setIsSettingMode(isFormatSelected("mp4"));
+}
+
+void ExportDialogModel::disableVideoExportSettingMode()
+{
+    videoEncoderResolver()->setIsSettingMode(false);
+}
+
+#endif

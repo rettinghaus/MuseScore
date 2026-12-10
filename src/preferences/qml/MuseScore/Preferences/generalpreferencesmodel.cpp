@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -56,6 +56,10 @@ void GeneralPreferencesModel::load()
 
     configuration()->welcomeDialogShowOnStartupChanged().onNotify(this, [this]() {
         emit showWelcomeDialogChanged();
+    });
+
+    updateConfiguration()->needCheckForUpdateChanged().onNotify(this, [this]() {
+        emit needCheckForNewAppVersionChanged(needCheckForNewAppVersion());
     });
 }
 
@@ -257,4 +261,48 @@ void GeneralPreferencesModel::setShowWelcomeDialog(bool show)
     }
 
     configuration()->setWelcomeDialogShowOnStartup(show);
+}
+
+bool GeneralPreferencesModel::isAppUpdatable() const
+{
+    return updateConfiguration()->isAppUpdatable();
+}
+
+bool GeneralPreferencesModel::needCheckForNewAppVersion() const
+{
+    return updateConfiguration()->needCheckForUpdate();
+}
+
+void GeneralPreferencesModel::setNeedCheckForNewAppVersion(bool value)
+{
+    if (value == needCheckForNewAppVersion()) {
+        return;
+    }
+
+    updateConfiguration()->setNeedCheckForUpdate(value);
+    emit needCheckForNewAppVersionChanged(value);
+
+    //! NOTE: Updates can not be downloaded without checking for them; once checking
+    //! is turned on again, downloading is turned on with it, whatever it was before
+    setAutoUpdateNewAppVersion(value);
+}
+
+bool GeneralPreferencesModel::autoUpdateNewAppVersion() const
+{
+    return updateConfiguration()->autoUpdateEnabled();
+}
+
+void GeneralPreferencesModel::setAutoUpdateNewAppVersion(bool value)
+{
+    if (value == autoUpdateNewAppVersion()) {
+        return;
+    }
+
+    updateConfiguration()->setAutoUpdateEnabled(value);
+    emit autoUpdateNewAppVersionChanged(value);
+}
+
+QString GeneralPreferencesModel::museScorePrivacyPolicyUrl() const
+{
+    return QString::fromStdString(updateConfiguration()->privacyPolicyUrl());
 }

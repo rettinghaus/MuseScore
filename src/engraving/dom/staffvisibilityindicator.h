@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,16 +22,17 @@
 
 #pragma once
 
-#include "indicatoricon.h"
+#include "systemindicatoricon.h"
 
 namespace mu::engraving {
-class StaffVisibilityIndicator : public IndicatorIcon
+class StaffVisibilityIndicator : public SystemIndicatorIcon
 {
     OBJECT_ALLOCATOR(engraving, StaffVisibilityIndicator)
     DECLARE_CLASSOF(ElementType::STAFF_VISIBILITY_INDICATOR)
 
 public:
-    StaffVisibilityIndicator(System* parent);
+    StaffVisibilityIndicator(DummyParentOr<System> parent);
+    StaffVisibilityIndicator* clone() const override { return new StaffVisibilityIndicator(*this); }
 
     char16_t iconCode() const override { return 0xF4AE; }
 };

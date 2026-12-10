@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -28,7 +28,6 @@ import QtQuick.Controls
 
 import Muse.Ui
 import Muse.UiComponents
-import Muse.Automation
 import MuseScore.NotationScene
 import MuseScore.Braille
 import MuseScore.Playback
@@ -40,6 +39,7 @@ FocusScope {
 
     property alias name: notationView.objectName
     property alias publishMode: notationView.publishMode
+    property alias readOnly: notationView.readOnly
 
     property alias paintView: notationView
 
@@ -50,6 +50,7 @@ FocusScope {
     property alias defaultNavigationControl: fakeNavCtrl
 
     readonly property alias navigationSection: navSec
+    readonly property alias navigationOrderEnd: searchPopup.navigationOrderEnd
 
     NavigationSection {
         id: navSec
@@ -103,8 +104,9 @@ FocusScope {
                 verticalScrollbarSize: notationView.verticalScrollbarSize
                 startVerticalScrollPosition: notationView.startVerticalScrollPosition
 
-                NotationPaintView {
+                NotationScene {
                     id: notationView
+                    syncMatrixWithViewState: true
                     anchors.fill: parent
 
                     property NavigationPanel navigationPanel: NavigationPanel {
@@ -162,12 +164,27 @@ FocusScope {
                         contextMenuLoader.close()
                     }
 
+                    onShowSearchRequested: {
+                        searchPopup.show()        
+                    }
+
                     onShowElementPopupRequested: function (popupType) {
                         popUpLoader.updateShow(popupType);
                     }
 
                     onHideElementPopupRequested: {
                         popUpLoader.updateShow(AbstractElementPopupModel.TYPE_UNDEFINED);
+                    }
+
+                    onShowAutomationTooltipRequested: function(viewPos, val) {
+                        automationTooltipAnchor.x = viewPos.x
+                        automationTooltipAnchor.y = viewPos.y - 8 // 8 for padding between tooltip and point
+                        automationTooltip.value = val
+                        automationTooltip.show(/*noDelay*/ true)
+                    }
+
+                    onHideAutomationTooltipRequested: {
+                        automationTooltip.hide(/*noDelay*/ true)
                     }
 
                     onViewportChanged: {
@@ -221,12 +238,15 @@ FocusScope {
                         }
                     }
 
-                    AutomationOverlayLoader {
-                        active: notationView.automationMode
-                        anchors.fill: notationView
+                    Item {
+                        id: automationTooltipAnchor
 
-                        viewMatrix: notationView.matrix
-                        linesData: notationView.automationLinesData
+                        width: 0
+                        height: 0
+
+                        ValueTooltip {
+                            id: automationTooltip
+                        }
                     }
 
                     NotationRegionsBeingProcessedView {

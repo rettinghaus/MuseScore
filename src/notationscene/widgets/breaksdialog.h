@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,8 +27,9 @@
 
 #include "ui_breaksdialog.h"
 
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
 #include "modularity/ioc.h"
+#include "rcommand/icommandsregister.h"
 
 namespace mu::notation {
 //---------------------------------------------------------
@@ -39,7 +40,8 @@ class BreaksDialog : public muse::ui::WidgetDialog, private Ui::BreaksDialog
 {
     Q_OBJECT
 
-    muse::ContextInject<context::IGlobalContext> context = { this };
+    muse::ContextInject<project::IProjectSession> context = { this };
+    muse::GlobalInject<muse::rcommand::ICommandsRegister> commandsRegister;
 
 public:
     BreaksDialog(QWidget* parent = nullptr);

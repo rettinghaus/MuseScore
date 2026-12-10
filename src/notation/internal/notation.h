@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,6 +19,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #pragma once
 
 #include "async/asyncable.h"
@@ -50,13 +51,13 @@ public:
     project::INotationProject* project() const override;
     IMasterNotationPtr masterNotation() const override;
 
-    QString name() const override;
-    QString projectName() const override;
-    QString projectNameAndPartName() const override;
+    muse::String name() const override;
+    muse::String projectName() const override;
+    muse::String projectNameAndPartName() const override;
 
-    QString workTitle() const override;
-    QString projectWorkTitle() const override;
-    QString projectWorkTitleAndPartName() const override;
+    muse::String workTitle() const override;
+    muse::String projectWorkTitle() const override;
+    muse::String projectWorkTitleAndPartName() const override;
 
     bool isOpen() const override;
     void setIsOpen(bool open) override;

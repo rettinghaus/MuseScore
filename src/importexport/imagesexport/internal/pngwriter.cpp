@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,6 +26,11 @@
 #include <QImage>
 #include <QBuffer>
 
+#include "engraving/dom/mscore.h"
+
+#include "notation/inotation.h"
+#include "notation/inotationpainting.h"
+
 #include "log.h"
 
 using namespace mu::iex::imagesexport;
@@ -39,7 +44,7 @@ std::vector<INotationWriter::UnitType> PngWriter::supportedUnitTypes() const
     return { UnitType::PER_PAGE };
 }
 
-Ret PngWriter::write(INotationPtr notation, io::IODevice& destinationDevice, const Options& options)
+Ret PngWriter::writeSync(INotationPtr notation, io::IODevice& destinationDevice, const Options& options)
 {
     IF_ASSERT_FAILED(notation) {
         return make_ret(Ret::Code::UnknownError);

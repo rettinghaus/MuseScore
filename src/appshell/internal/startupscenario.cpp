@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -24,8 +24,11 @@
 
 #include <QCoreApplication>
 
-#include "async/async.h"
+#include "appshelltypes.h"
 #include "translation.h"
+#include "types/version.h"
+
+#include "project/projectcommands.h"
 
 #include "muse_framework_config.h"
 
@@ -33,12 +36,9 @@
 
 using namespace mu::appshell;
 using namespace muse;
-using namespace muse::actions;
 
 static const muse::UriQuery FIRST_LAUNCH_SETUP_URI("musescore://firstLaunchSetup?floating=true");
 static const muse::UriQuery WELCOME_DIALOG_URI("musescore://welcomedialog");
-static const muse::Uri HOME_URI("musescore://home");
-static const muse::Uri NOTATION_URI("musescore://notation");
 
 static StartupModeType modeTypeTromString(const std::string& str)
 {
@@ -135,21 +135,18 @@ void StartupScenario::registerAudioPlugins()
     //! which leads to automatic exit from the application.
     //! (Thanks to the splashscreen, but this is not an obvious detail)
     qApp->setQuitLockEnabled(false);
-
-    Ret ret = registerAudioPluginsScenario()->updatePluginsRegistry();
-    if (!ret) {
-        LOGE() << ret.toString();
-    }
-
+    registerAudioPluginsScenario()->updatePluginsRegistry();
     qApp->setQuitLockEnabled(true);
 }
 
-void StartupScenario::runAfterSplashScreen()
+muse::async::Promise<muse::Ret> StartupScenario::runAfterSplashScreen()
 {
     TRACEFUNC;
 
     if (m_startupCompleted) {
-        return;
+        return async::make_promise<Ret>([](auto resolve, auto) {
+            return resolve(muse::make_ok());
+        });
     }
 
     m_startupCompleted = true;
@@ -161,11 +158,14 @@ void StartupScenario::runAfterSplashScreen()
         modeType = resolveStartupModeType();
     }
 
-    const Uri& startupUri = startupPageUri(modeType);
-    auto promise = interactive()->open(startupUri);
-    promise.onResolve(this, [this, modeType](const Val&) {
-        onStartupPageOpened(modeType);
-    });
+    const Uri startupUri = startupPageUri(modeType);
+    return async::make_promise<Ret>([this, modeType, startupUri](auto resolve, auto) {
+        interactive()->open(startupUri).onResolve(this, [this, modeType, resolve](const Val&) mutable {
+            onStartupPageOpened(modeType);
+            (void)resolve(muse::make_ok());
+        });
+        return async::Promise<Ret>::dummy_result();
+    }, async::PromiseType::AsyncByBody);
 }
 
 bool StartupScenario::startupCompleted() const
@@ -194,10 +194,10 @@ void StartupScenario::onStartupPageOpened(StartupModeType modeType)
     case StartupModeType::StartEmpty:
         break;
     case StartupModeType::StartWithNewScore:
-        dispatcher()->dispatch("file-new");
+        commandDispatcher()->dispatch(project::NewCommand {});
         break;
     case StartupModeType::ContinueLastSession:
-        dispatcher()->dispatch("continue-last-session");
+        commandDispatcher()->dispatch(project::ContinueLastSessionCommand {});
         break;
     case StartupModeType::Recovery:
         restoreLastSession();
@@ -211,15 +211,6 @@ void StartupScenario::onStartupPageOpened(StartupModeType modeType)
     }
 
     m_activeUpdateCheckCount = 0;
-
-    if (appUpdateScenario() && appUpdateScenario()->checkInProgress()) {
-        m_activeUpdateCheckCount++;
-        appUpdateScenario()->checkInProgressChanged().onNotify(this, [this, modeType]() {
-            appUpdateScenario()->checkInProgressChanged().disconnect(this);
-            m_activeUpdateCheckCount--;
-            showStartupDialogsIfNeed(modeType);
-        }, Asyncable::Mode::SetReplace);
-    }
 
     if (museSoundsUpdateScenario() && museSoundsUpdateScenario()->checkInProgress()) {
         m_activeUpdateCheckCount++;
@@ -265,26 +256,15 @@ void StartupScenario::showStartupDialogsIfNeed(StartupModeType modeType)
                 configuration()->setWelcomeDialogLastShownVersion(configuration()->museScoreVersion());
 
                 if (shouldCheckForMuseSamplerUpdate) {
-                    checkAndShowMuseSamplerUpdateIfNeed();
+                    checkAndShowMuseSamplerStatusIfNeed();
                 }
             });
         } else if (shouldCheckForMuseSamplerUpdate) {
-            checkAndShowMuseSamplerUpdateIfNeed();
+            checkAndShowMuseSamplerStatusIfNeed();
         }
     };
 
-    if (!appUpdateScenario() || !appUpdateScenario()->hasUpdate()) {
-        showWelcomeDialogAndSamplerUpdateIfNeed();
-        return;
-    }
-
-    auto promise = appUpdateScenario()->showUpdate();
-    promise.onResolve(this, [showWelcomeDialogAndSamplerUpdateIfNeed](const Ret& ret) {
-        if (ret.code() == static_cast<int>(Ret::Code::Ok)) {
-            return; // OK means the user wants to close and complete installation - don't show any more dialogs...
-        }
-        showWelcomeDialogAndSamplerUpdateIfNeed();
-    });
+    showWelcomeDialogAndSamplerUpdateIfNeed();
 }
 
 bool StartupScenario::shouldShowWelcomeDialog(StartupModeType modeType) const
@@ -305,16 +285,19 @@ bool StartupScenario::shouldShowWelcomeDialog(StartupModeType modeType) const
     return interactive()->currentUri().val == startupUri;
 }
 
-void StartupScenario::checkAndShowMuseSamplerUpdateIfNeed()
+void StartupScenario::checkAndShowMuseSamplerStatusIfNeed()
 {
-    if (museSamplerCheckForUpdateScenario() && !museSamplerCheckForUpdateScenario()->alreadyChecked()) {
-        museSamplerCheckForUpdateScenario()->checkAndShowUpdateIfNeed();
+    if (museSamplerCheckStatusScenario() && !museSamplerCheckStatusScenario()->alreadyChecked()) {
+        museSamplerCheckStatusScenario()->checkAndShowStatusIfNeed();
     }
 }
 
 void StartupScenario::openScore(const project::ProjectFile& file)
 {
-    dispatcher()->dispatch("file-open", ActionData::make_arg2<QUrl, QString>(file.url, file.displayNameOverride));
+    commandDispatcher()->dispatch(project::OpenCommand {
+        file.url.toString().toStdString(),
+        file.displayNameOverride.toStdString()
+    });
 }
 
 void StartupScenario::restoreLastSession()
@@ -329,7 +312,7 @@ void StartupScenario::restoreLastSession()
         } else {
             removeProjectsUnsavedChanges(configuration()->sessionProjectsPaths());
             sessionsManager()->reset();
-            checkAndShowMuseSamplerUpdateIfNeed();
+            checkAndShowMuseSamplerStatusIfNeed();
         }
     });
 }

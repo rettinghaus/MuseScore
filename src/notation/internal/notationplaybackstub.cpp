@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -69,6 +69,11 @@ bool NotationPlaybackStub::isChordSymbolsTrack(const engraving::InstrumentTrackI
     return false;
 }
 
+std::optional<std::string> NotationPlaybackStub::trackName(const engraving::InstrumentTrackId&) const
+{
+    return std::nullopt;
+}
+
 const muse::mpe::PlaybackData& NotationPlaybackStub::trackPlaybackData(const engraving::InstrumentTrackId&) const
 {
     static const muse::mpe::PlaybackData dummy;
@@ -87,7 +92,7 @@ void NotationPlaybackStub::triggerCountIn(muse::midi::tick_t, muse::secs_t&)
 {
 }
 
-void NotationPlaybackStub::triggerControllers(const muse::mpe::ControllerChangeEventList&, notation::staff_idx_t, int)
+void NotationPlaybackStub::triggerControllers(const muse::mpe::ControllerChangeEventList&, engraving::staff_idx_t, int)
 {
 }
 
@@ -117,6 +122,11 @@ muse::async::Channel<muse::audio::secs_t> NotationPlaybackStub::totalPlayTimeCha
 }
 
 muse::audio::secs_t NotationPlaybackStub::playedTickToSec(tick_t) const
+{
+    return muse::audio::secs_t();
+}
+
+muse::audio::secs_t NotationPlaybackStub::utickToSec(tick_t) const
 {
     return muse::audio::secs_t();
 }
@@ -152,6 +162,11 @@ void NotationPlaybackStub::setLoopBoundariesEnabled(bool)
 bool NotationPlaybackStub::isLoopEnabled() const
 {
     return false;
+}
+
+muse::async::Channel<bool> NotationPlaybackStub::loopEnabledChanged() const
+{
+    return {};
 }
 
 const LoopBoundaries& NotationPlaybackStub::loopBoundaries() const

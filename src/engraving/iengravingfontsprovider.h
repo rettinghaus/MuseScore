@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,10 +22,12 @@
 
 #pragma once
 
+#include <memory>
 #include <string>
 
 #include "global/modularity/imoduleinterface.h"
 #include "global/io/path.h"
+#include "global/io/iodevice.h"
 
 #include "iengravingfont.h"
 
@@ -40,6 +42,8 @@ public:
     virtual void addInternalFont(const std::string& name, const std::string& family, const muse::io::path_t& filePath) = 0;
     virtual void addExternalFont(const std::string& name, const std::string& family, const muse::io::path_t& filePath,
                                  const muse::io::path_t& metadataPath) = 0;
+    virtual void addExternalFont(const std::string& name, const std::string& family, std::shared_ptr<muse::io::IODevice> font,
+                                 std::shared_ptr<muse::io::IODevice> metadata) = 0;
     virtual IEngravingFontPtr fontByName(const std::string& name) const = 0;
     virtual std::vector<IEngravingFontPtr> fonts() const = 0;
 

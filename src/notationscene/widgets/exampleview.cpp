@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -28,13 +28,14 @@
 
 #include "engraving/dom/engravingitem.h"
 #include "engraving/dom/page.h"
+#include "engraving/dom/score.h"
 #include "engraving/dom/system.h"
+#include "engraving/rendering/iscorerenderer.h"
 
 #include "notation/inotationcontextconfiguration.h"
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse::draw;
 using namespace mu::notation;
 using namespace mu::engraving;
@@ -48,10 +49,10 @@ ExampleView::ExampleView(QWidget* parent)
     m_backgroundPixmap = nullptr;
     m_backgroundColor  = Qt::white;
 
-    if (notationConfiguration()->foregroundUseColor()) {
-        m_backgroundColor = notationConfiguration()->foregroundColor();
+    if (notationViewConfiguration()->foregroundUseColor()) {
+        m_backgroundColor = notationViewConfiguration()->foregroundColor().toQColor();
     } else {
-        QString wallpaperPath = notationConfiguration()->foregroundWallpaperPath().toQString();
+        QString wallpaperPath = notationViewConfiguration()->foregroundWallpaperPath().toQString();
 
         m_backgroundPixmap = new QPixmap(wallpaperPath);
         if (m_backgroundPixmap == 0 || m_backgroundPixmap->isNull()) {
@@ -106,6 +107,7 @@ void ExampleView::setScore(Score* s)
     ScoreLoad sl;
     m_score->doLayout();
     resetMatrix();
+    updateGeometry(); // notify the widget's layout system that the sizeHint has changed
     update();
 }
 
@@ -114,10 +116,6 @@ void ExampleView::removeScore()
 }
 
 void ExampleView::changeEditElement(EngravingItem*)
-{
-}
-
-void ExampleView::setDropRectangle(const RectF&)
 {
 }
 
@@ -133,7 +131,7 @@ void ExampleView::drawBackground(Painter* p, const RectF& r) const
 void ExampleView::drawElements(Painter& painter, const std::vector<EngravingItem*>& el)
 {
     engraving::rendering::PaintOptions opt;
-    opt.invertColors = notationConfiguration()->shouldInvertScore();
+    opt.invertColors = notationViewConfiguration()->shouldInvertScore();
 
     for (EngravingItem* e : el) {
         e->itemDiscovered = 0;

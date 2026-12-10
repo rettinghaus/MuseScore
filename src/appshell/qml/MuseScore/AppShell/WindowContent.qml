@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -32,6 +32,7 @@ import MuseScore.AppShell
 
 import "./HomePage"
 import "./NotationPage"
+import "./NotationReviewPage"
 import "./PublishPage"
 import "./DevTools"
 
@@ -43,7 +44,6 @@ DockWindow {
     onPageLoaded: {
         console.log("WindowContent::onPageLoaded")
         interactiveProvider.onPageOpened()
-        window.opacity = 1.0
     }
 
     InteractiveProvider {
@@ -73,8 +73,14 @@ DockWindow {
 
             navigationSection: topToolbarKeyNavSec
 
-            MainToolBar {
+            PageTabBar {
                 id: toolBar
+
+                model: MainToolBarModel {}
+
+                navigation.name: "MainToolBar"
+                accessibleName: qsTrc("appshell", "Main toolbar")
+
                 navigation.section: mainToolBar.navigationSection
                 navigation.order: 1
 
@@ -87,7 +93,7 @@ DockWindow {
                 }
 
                 onSelected: function(uri) {
-                    root.loadPage(uri, {})
+                    root.openPage(uri)
                 }
 
                 Component.onCompleted: {
@@ -103,6 +109,10 @@ DockWindow {
         },
 
         NotationPage {
+            topToolbarKeyNavSec: topToolbarKeyNavSec
+        },
+
+        NotationReviewPage {
             topToolbarKeyNavSec: topToolbarKeyNavSec
         },
 

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,13 +19,16 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #include "selectinstrumentscenariostub.h"
+
+#include "types/ret.h"
 
 using namespace mu::instrumentsscene;
 using namespace mu::notation;
 using namespace muse;
 
-async::Promise<PartInstrumentListScoreOrder> SelectInstrumentsScenarioStub::selectInstruments() const
+async::Promise<PartInstrumentListScoreOrder> SelectInstrumentsScenarioStub::selectInstruments(const ScoreOrder&) const
 {
     return async::make_promise<PartInstrumentListScoreOrder>([](auto, auto reject) {
         Ret ret = make_ret(Ret::Code::NotSupported);

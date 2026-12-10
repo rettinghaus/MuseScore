@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2023 MuseScore Limited
+ * Copyright (C) 2023 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -31,6 +31,7 @@
 #include "dom/measurenumber.h"
 #include "dom/note.h"
 #include "dom/parenthesis.h"
+#include "dom/score.h"
 #include "dom/segment.h"
 #include "dom/staff.h"
 #include "dom/stafflines.h"
@@ -58,7 +59,7 @@ void MaskLayout::computeMasks(LayoutContext& ctx, Page* page)
 
             if (maskBarlines) {
                 for (const Segment& seg : measure->segments()) {
-                    if (seg.isType(SegmentType::BarLineType)) {
+                    if (seg.isType(SegmentType::BarLineTypes)) {
                         computeBarlineMasks(&seg, system, allSystemText, ctx);
                     }
                 }
@@ -75,6 +76,22 @@ void MaskLayout::computeMasks(LayoutContext& ctx, Page* page)
                 if (staffType->isTabStaff()) {
                     maskTABStringLinesForFrets(staffLines, ctx);
                 }
+            }
+        }
+
+        for (SpannerSegment* spannerSeg : system->spannerSegments()) {
+            if (!spannerSeg->isSlurTieSegment() || spannerSeg->isTappingHalfSlurSegment()
+                || !system->staff(spannerSeg->staffIdx())->show() || !spannerSeg->visible()) {
+                continue;
+            }
+
+            spannerSeg->mutldata()->setMask(Shape());
+
+            SlurTieSegment* slurTieSeg = toSlurTieSegment(spannerSeg);
+            const bool maskOverSignatures = slurTieSeg->masksOverSignatures();
+            const bool maskOverMeasureNumbers = slurTieSeg->masksOverMeasureNumbers();
+            if (maskOverSignatures || maskOverMeasureNumbers) {
+                computeSlurTieMasks(slurTieSeg, maskOverSignatures, maskOverMeasureNumbers);
             }
         }
     }
@@ -128,13 +145,7 @@ void MaskLayout::maskBarlineForText(BarLine* barline, const std::vector<TextBase
 
         Shape textShape = (useHighResShape ? text->ldata()->highResShape() : text->ldata()->shape()).translated(textPos);
 
-        Shape filteredTextShape;
-        filteredTextShape.elements().reserve(textShape.elements().size());
-        for (const ShapeElement& el : textShape.elements()) {
-            if (barlineShape.intersects(el.padded(collisionPadding))) {
-                filteredTextShape.add(el);
-            }
-        }
+        Shape filteredTextShape = createFilteredItemShape(textShape, barlineShape, collisionPadding);
         if (filteredTextShape.empty()) {
             continue;
         }
@@ -164,17 +175,16 @@ void MaskLayout::cleanupMask(const Shape& itemShape, Shape& mask, double minFrag
     for (size_t i = 0; i < mask.size(); ++i) {
         ShapeElement& el = mask.elements()[i];
 
-        if (el.top() - itemShape.top() < minFragmentLength) {
+        if (std::abs(el.top() - itemShape.top()) < minFragmentLength) {
             el.adjust(0.0, -minFragmentLength, 0.0, 0.0);
         }
-        if (itemShape.bottom() - el.bottom() < minFragmentLength) {
+        if (std::abs(itemShape.bottom() - el.bottom()) < minFragmentLength) {
             el.adjust(0.0, 0.0, 0.0, minFragmentLength);
         }
-
-        if (el.left() + itemShape.left() < minFragmentLength) {
+        if (std::abs(el.left() - itemShape.left()) < minFragmentLength) {
             el.adjust(-minFragmentLength, 0.0, 0.0, 0.0);
         }
-        if (itemShape.right() - el.right() < minFragmentLength) {
+        if (std::abs(itemShape.right() - el.right()) < minFragmentLength) {
             el.adjust(0.0, 0.0, minFragmentLength, 0.0);
         }
 
@@ -224,7 +234,7 @@ std::vector<TextBase*> MaskLayout::collectAllSystemText(const System* system)
             }
         }
         for (const Segment& s : measure->segments()) {
-            if (!s.isType(Segment::CHORD_REST_OR_TIME_TICK_TYPE) || !s.enabled()) {
+            if (!s.isType(SegmentType::Duration) || !s.enabled()) {
                 continue;
             }
             for (EngravingItem* annotation : s.annotations()) {
@@ -353,4 +363,167 @@ void MaskLayout::maskTABStringLinesForFrets(StaffLines* staffLines, const Layout
     }
 
     staffLines->mutldata()->setMask(mask);
+}
+
+void MaskLayout::computeSlurTieMasks(SlurTieSegment* slurTieSegment, bool maskOverSignatures, bool maskOverMeasureNumbers)
+{
+    TRACEFUNC;
+
+    Spanner* spanner = slurTieSegment->spanner();
+    const EngravingItem* startElement = spanner->startElement();
+    const EngravingItem* endElement = spanner->endElement();
+    staff_idx_t startStaffIdx = startElement ? startElement->vStaffIdx() : 0;
+    staff_idx_t endStaffIdx = endElement ? endElement->vStaffIdx() : spanner->score()->nstaves() - 1;
+    if (startStaffIdx > endStaffIdx) {
+        std::swap(startStaffIdx, endStaffIdx);
+    }
+
+    std::vector<const EngravingItem*> itemsToMaskOver;
+    if (maskOverSignatures) {
+        collectSignaturesUnderSlurTie(slurTieSegment, startStaffIdx, endStaffIdx, itemsToMaskOver);
+    }
+    if (maskOverMeasureNumbers) {
+        collectMeasureNumbersUnderSlurTie(slurTieSegment, startStaffIdx, endStaffIdx, itemsToMaskOver);
+    }
+
+    PointF slurTiePos = slurTieSegment->pagePos();
+    Shape slurTieShape = slurTieSegment->shape().translated(slurTiePos);
+
+    const double spatium = slurTieSegment->spatium();
+    const double maskPadding = spatium * StyleDef::styleValues[size_t(Sid::keysigLeftMargin)].defaultValue.toDouble() / 2;
+    const double horizontalCollisionPadding = maskPadding;
+    const double verticalCollisionPadding = spatium * 0.1;
+
+    /* Items at the same tick (e.g. a clef, key and time signature change, and the measure number of the bar they start)
+     * are grouped and break the slur/tie only once. Each group gets its own cut, so that a slur/tie spanning several
+     * of them is only broken around each one, not across the whole span between them. */
+    std::map<Fraction, Shape> groups;
+
+    for (const EngravingItem* item : itemsToMaskOver) {
+        PointF itemPos = item->pagePos();
+        Shape itemShape = item->shape().translated(itemPos);
+
+        if (!slurTieShape.bbox().intersects(itemShape.bbox().adjusted(-horizontalCollisionPadding, -verticalCollisionPadding,
+                                                                      horizontalCollisionPadding, verticalCollisionPadding))) {
+            continue;
+        }
+
+        Shape filteredItemShape = createFilteredItemShape(itemShape, slurTieShape, horizontalCollisionPadding, verticalCollisionPadding);
+        if (filteredItemShape.empty()) {
+            continue;
+        }
+
+        // Framed text is masked up to its frame, as barlines are
+        const bool isFramedText = item->isTextBase() && toTextBase(item)->hasFrame();
+        filteredItemShape.pad(isFramedText ? 0.0 : maskPadding);
+        filteredItemShape.translate(-slurTiePos);
+
+        groups[item->tick()].add(filteredItemShape);
+    }
+
+    std::vector<RectF> cuts;
+    cuts.reserve(groups.size());
+    for (const auto& [tick, groupShape] : groups) {
+        cuts.push_back(groupShape.bbox());
+    }
+
+    if (cuts.empty()) {
+        slurTieSegment->mutldata()->setMask(Shape());
+        return;
+    }
+
+    slurTieShape.translate(-slurTiePos);
+
+    /* Avoid the slur/tie line being partially masked (i.e. it should always be either fully "cut",
+     * or not masked at all, so we extend each cut vertically to encompass the slur/tie's full height): */
+    const double maskTop = slurTieShape.top() - maskPadding;
+    const double maskHeight = slurTieShape.bottom() + maskPadding - maskTop;
+
+    // Cuts that overlap, or are too close to leave a visible piece of slur/tie between them, are merged into one
+    const double minFragmentLength = 0.5 * spatium;
+    std::sort(cuts.begin(), cuts.end(), [](const RectF& a, const RectF& b) { return a.left() < b.left(); });
+
+    Shape mask;
+    double cutLeft = cuts.front().left();
+    double cutRight = cuts.front().right();
+    for (size_t i = 1; i < cuts.size(); ++i) {
+        if (cuts[i].left() - cutRight < minFragmentLength) {
+            cutRight = std::max(cutRight, cuts[i].right());
+            continue;
+        }
+        mask.add(RectF(cutLeft, maskTop, cutRight - cutLeft, maskHeight));
+        cutLeft = cuts[i].left();
+        cutRight = cuts[i].right();
+    }
+    mask.add(RectF(cutLeft, maskTop, cutRight - cutLeft, maskHeight));
+
+    slurTieSegment->mutldata()->setMask(mask);
+}
+
+void MaskLayout::collectSignaturesUnderSlurTie(const SlurTieSegment* slurTieSegment, staff_idx_t startStaffIdx, staff_idx_t endStaffIdx,
+                                               std::vector<const EngravingItem*>& items)
+{
+    const Spanner* spanner = slurTieSegment->spanner();
+    const Segment* startSeg = spanner->startSegment();
+    const Segment* endSeg = spanner->endSegment();
+
+    for (const Segment* seg = startSeg; seg && seg != endSeg; seg = seg->next1()) {
+        if (!seg->enabled()
+            || !seg->isType(SegmentType::KeySigTypes | SegmentType::TimeSigTypes | SegmentType::ClefTypes)
+            || seg->system() != slurTieSegment->system()) {
+            continue;
+        }
+        for (staff_idx_t staffIdx = startStaffIdx; staffIdx <= endStaffIdx; ++staffIdx) {
+            // Key/Time/Clef-type segments never have elements in any voice other than 0
+            if (EngravingItem* item = seg->element(staff2track(staffIdx))) {
+                items.push_back(item);
+            }
+        }
+    }
+}
+
+void MaskLayout::collectMeasureNumbersUnderSlurTie(const SlurTieSegment* slurTieSegment, staff_idx_t startStaffIdx,
+                                                   staff_idx_t endStaffIdx, std::vector<const EngravingItem*>& items)
+{
+    const Spanner* spanner = slurTieSegment->spanner();
+
+    for (const MeasureBase* mb : slurTieSegment->system()->measures()) {
+        if (!mb->isMeasure()) {
+            continue;
+        }
+        const Measure* measure = toMeasure(mb);
+        for (staff_idx_t staffIdx = 0; staffIdx < spanner->score()->nstaves(); ++staffIdx) {
+            const MeasureNumber* measureNumber = measure->measureNumber(staffIdx);
+            // A system number is drawn over the first visible staff, which may not be its own
+            const bool isOwnStaff = staffIdx >= startStaffIdx && staffIdx <= endStaffIdx;
+            if (!measureNumber || !(isOwnStaff || measureNumber->systemFlag())
+                || !measureNumber->visible() || !measure->showMeasureNumberOnStaff(staffIdx)) {
+                continue;
+            }
+            const staff_idx_t numberStaffIdx = measureNumber->effectiveStaffIdx();
+            if (numberStaffIdx >= startStaffIdx && numberStaffIdx <= endStaffIdx) {
+                items.push_back(measureNumber);
+            }
+        }
+    }
+}
+
+Shape MaskLayout::createFilteredItemShape(const Shape& overlyingItemShape, const Shape& maskedItemShape, const double collisionPadding)
+{
+    return MaskLayout::createFilteredItemShape(overlyingItemShape, maskedItemShape, collisionPadding, collisionPadding);
+}
+
+Shape MaskLayout::createFilteredItemShape(const Shape& overlyingItemShape, const Shape& maskedItemShape,
+                                          const double horizontalCollisionPadding, const double verticalCollisionPadding)
+{
+    Shape filteredItemShape;
+    filteredItemShape.elements().reserve(overlyingItemShape.elements().size());
+    for (const ShapeElement& el : overlyingItemShape.elements()) {
+        Shape padded = el.adjusted(-horizontalCollisionPadding, -verticalCollisionPadding,
+                                   horizontalCollisionPadding, verticalCollisionPadding);
+        if (maskedItemShape.intersects(padded)) {
+            filteredItemShape.add(el);
+        }
+    }
+    return filteredItemShape;
 }

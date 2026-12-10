@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -47,7 +47,7 @@ public:
 private:
     friend class Factory;
 
-    ChordBracket(Chord* parent);
+    ChordBracket(DummyParentOr<Chord> parent);
 
     Spatium m_hookLength = Spatium(1);
     DirectionV m_hookPos = DirectionV::AUTO; // AUTO == both up and down hooks

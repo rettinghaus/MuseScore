@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2023 MuseScore Limited
+ * Copyright (C) 2023 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -166,7 +166,6 @@ void TupletLayout::createNumber(Tuplet* item, LayoutContext& ctx)
         Text* number = Factory::createText(item, TextStyleType::TUPLET);
         number->setComposition(true);
         number->setTrack(item->track());
-        number->setParent(item);
         number->setVisible(item->visible());
         number->setColor(item->color());
         item->setNumber(number);
@@ -183,21 +182,7 @@ void TupletLayout::createNumber(Tuplet* item, LayoutContext& ctx)
 
     const MStyle& style = ctx.conf().style();
 
-    String numberString = (item->numberType() == TupletNumberType::SHOW_NUMBER)
-                          ? String(u"%1").arg(item->ratio().numerator())
-                          : String(u"%1:%2").arg(item->ratio().numerator(), item->ratio().denominator());
-    if (style.styleB(Sid::tupletUseSymbols)) {
-        String smuflNum;
-        for (size_t i = 0; i < numberString.size(); ++i) {
-            smuflNum.append(u"<sym>tuplet");
-            smuflNum.append(numberString.at(i).unicode());
-            smuflNum.append(u"</sym>");
-        }
-        smuflNum.replace(String(u":"), String(u"Colon"));
-        item->number()->setXmlText(smuflNum);
-    } else {
-        item->number()->setXmlText(numberString);
-    }
+    item->number()->setXmlText(Tuplet::numberText(item->ratio(), item->numberType(), style.styleB(Sid::tupletUseSymbols)));
 
     item->setIsSmall(true);
     for (const DurationElement* e : item->elements()) {
@@ -523,9 +508,9 @@ void TupletLayout::layoutBracket(Tuplet* item, const ChordRest* cr1, const Chord
         item->p2().rx() = shEl->translated(cr2->pagePos()).right() + noteRight;
     }
 
-    PointF mp(item->parentItem()->pagePos());
-    if (item->explicitParent()->isMeasure()) {
-        System* s = toMeasure(item->explicitParent())->system();
+    PointF mp(item->layoutParent()->pagePos());
+    if (item->layoutParent()->isMeasure()) {
+        System* s = toMeasure(item->layoutParent())->system();
         if (s) {
             SysStaff* tupletStaff = s->staff(item->vStaffIdx());
             mp.ry() += tupletStaff ? tupletStaff->y() : 0.0;

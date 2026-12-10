@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,55 +19,46 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #include "playbackcontroller.h"
 
 #include "async/notifylist.h"
-
+#include "containers.h"
 #include "modularity/ioc.h"
-#include "onlinesoundscontroller.h"
-
-#include "playbacktypes.h"
-
-#include "engraving/dom/masterscore.h"
-#include "engraving/dom/stafftext.h"
-#include "engraving/dom/utils.h"
-#include "engraving/dom/factory.h"
+#include "log.h"
+#include "types/ret.h"
 
 #include "audio/common/audioutils.h"
 #include "audio/devtools/inputlag.h"
 
-#include "containers.h"
-#include "defer.h"
-#include "log.h"
+#include "engraving/dom/factory.h"
+#include "engraving/dom/masterscore.h"
+#include "engraving/dom/stafftext.h"
+#include "engraving/dom/utils.h"
+
+#include "notation/iexcerptnotation.h" // IWYU pragma: keep
+#include "notation/imasternotation.h"
+#include "notation/inotationautomation.h"
+#include "notation/inotationinteraction.h"
+#include "notation/inotationnoteinput.h" // IWYU pragma: keep
+#include "notation/inotationparts.h"
+#include "notation/inotationselection.h"
+
+#include "project/inotationproject.h"
+
+#include "../playbacktypes.h"
+#include "onlinesoundscontroller.h"
 
 using namespace muse;
-using namespace muse::actions;
 using namespace muse::async;
 using namespace muse::audio;
 using namespace muse::midi;
 using namespace mu::engraving;
 using namespace mu::notation;
 using namespace mu::playback;
+using namespace mu::project;
 
-static const ActionCode PLAY_CODE("play");
-static const ActionCode PLAY_FROM_SELECTION("play-from-selection");
-static const ActionCode PAUSE_CODE("pause");
-static const ActionCode STOP_CODE("stop");
-static const ActionCode PAUSE_AND_SELECT_CODE("pause-and-select");
-static const ActionCode REWIND_CODE("rewind");
-static const ActionCode LOOP_CODE("loop");
-static const ActionCode LOOP_IN_CODE("loop-in");
-static const ActionCode LOOP_OUT_CODE("loop-out");
-static const ActionCode METRONOME_CODE("metronome");
-static const ActionCode MIDI_ON_CODE("midi-on");
-static const ActionCode INPUT_WRITTEN_PITCH("midi-input-written-pitch");
-static const ActionCode INPUT_SOUNDING_PITCH("midi-input-sounding-pitch");
-static const ActionCode COUNT_IN_CODE("countin");
-static const ActionCode PAN_CODE("pan");
-static const ActionCode REPEAT_CODE("repeat");
-static const ActionCode PLAY_CHORD_SYMBOLS_CODE("play-chord-symbols");
-static const ActionCode PLAYBACK_SETUP("playback-setup");
-static const ActionCode TOGGLE_HEAR_PLAYBACK_WHEN_EDITING_CODE("toggle-hear-playback-when-editing");
+static const muse::Uri NOTATION_REVIEW_PAGE_URI("musescore://notation/review");
 
 static AudioOutputParams makeReverbOutputParams()
 {
@@ -106,64 +97,70 @@ PlaybackController::~PlaybackController() = default;
 
 void PlaybackController::init()
 {
-    dispatcher()->reg(this, PLAY_CODE, [this]() { PlaybackController::togglePlay(); });
-    dispatcher()->reg(this, PLAY_FROM_SELECTION, [this]() { PlaybackController::playFromSelection(); });
-    dispatcher()->reg(this, PAUSE_CODE, [this]() { PlaybackController::pause(/*select*/ false); });
-    dispatcher()->reg(this, PAUSE_AND_SELECT_CODE, [this]() { PlaybackController::pause(/*select*/ true); });
-    dispatcher()->reg(this, STOP_CODE, this, &PlaybackController::stop);
-    dispatcher()->reg(this, REWIND_CODE, this, &PlaybackController::rewind);
-    dispatcher()->reg(this, LOOP_CODE, this, &PlaybackController::toggleLoopPlayback);
-    dispatcher()->reg(this, LOOP_IN_CODE, [this]() { addLoopBoundary(LoopBoundaryType::LoopIn); });
-    dispatcher()->reg(this, LOOP_OUT_CODE, [this]() { addLoopBoundary(LoopBoundaryType::LoopOut); });
-    dispatcher()->reg(this, REPEAT_CODE, this, &PlaybackController::togglePlayRepeats);
-    dispatcher()->reg(this, PLAY_CHORD_SYMBOLS_CODE, this, &PlaybackController::togglePlayChordSymbols);
-    dispatcher()->reg(this, PAN_CODE, this, &PlaybackController::toggleAutomaticallyPan);
-    dispatcher()->reg(this, METRONOME_CODE, this, &PlaybackController::toggleMetronome);
-    dispatcher()->reg(this, COUNT_IN_CODE, this, &PlaybackController::toggleCountIn);
-    dispatcher()->reg(this, MIDI_ON_CODE, this, &PlaybackController::toggleMidiInput);
-    dispatcher()->reg(this, INPUT_WRITTEN_PITCH, [this]() { PlaybackController::setMidiUseWrittenPitch(true); });
-    dispatcher()->reg(this, INPUT_SOUNDING_PITCH, [this]() { PlaybackController::setMidiUseWrittenPitch(false); });
-    dispatcher()->reg(this, PLAYBACK_SETUP, this, &PlaybackController::openPlaybackSetupDialog);
-    dispatcher()->reg(this, TOGGLE_HEAR_PLAYBACK_WHEN_EDITING_CODE, this, &PlaybackController::toggleHearPlaybackWhenEditing);
-    dispatcher()->reg(this, "playback-reload-cache", this, &PlaybackController::reloadPlaybackCache);
-
     m_onlineSoundsController->regActions();
 
-    globalContext()->currentNotationChanged().onNotify(this, [this]() {
+    projectSession()->currentNotationChanged().onNotify(this, [this]() {
         onNotationChanged();
+
+        setupPlaybackIfNeed();
     });
 
-    globalContext()->currentProjectChanged().onNotify(this, [this]() {
-        if (m_currentSequenceId != -1) {
-            resetCurrentSequence();
+    projectSession()->projectChanged().onNotify(this, [this]() {
+        if (m_isPlaybackInited) {
+            resetPlayback();
         }
 
-        if (!globalContext()->currentProject()) {
+        m_needSetupPlayback = projectSession()->project() != nullptr;
+
+        if (m_needSetupPlayback) {
+            m_loadingProgress.start();
+        }
+    });
+
+    playback()->init().onResolve(this, [this](const Ret& ret) {
+        if (!ret) {
+            LOGE() << "failed to init the audio context: " << ret.toString();
             return;
         }
 
-        m_loadingProgress.start();
-
-        playback()->addSequence().onResolve(this, [this](const TrackSequenceId& sequenceId) {
-            setupNewCurrentSequence(sequenceId);
-        });
+        setupPlaybackIfNeed();
     });
 
     m_totalPlayTimeChanged.onNotify(this, [this]() {
         updateCurrentTempo();
 
         updateLoop();
-    });
 
-    notationConfiguration()->isMidiInputEnabledChanged().onNotify(this, [this]() {
-        notifyActionCheckedChanged(MIDI_ON_CODE);
-    });
-
-    configuration()->playNotesWhenEditingChanged().onNotify(this, [this]() {
-        notifyActionCheckedChanged(TOGGLE_HEAR_PLAYBACK_WHEN_EDITING_CODE);
+        // Tempo/repeat/duration changes shift what secs_t a given tick maps to,
+        // which invalidates any Volume/Pan automation envelope already sent to the engine
+        resendAutomationEnvelopes();
     });
 
     m_measureInputLag = configuration()->shouldMeasureInputLag();
+}
+
+void PlaybackController::setupPlaybackIfNeed()
+{
+    if (!m_needSetupPlayback || !playback()->isInited()) {
+        return;
+    }
+
+    m_needSetupPlayback = false;
+
+    setupPlayback();
+}
+
+void PlaybackController::deinit()
+{
+    m_needSetupPlayback = false;
+
+    if (m_isPlaybackInited) {
+        resetPlayback();
+    }
+
+    if (playback()->isInited()) {
+        playback()->deinit();
+    }
 }
 
 void PlaybackController::updateCurrentTempo()
@@ -184,11 +181,39 @@ void PlaybackController::updateCurrentTempo()
 
 bool PlaybackController::isPlayAllowed() const
 {
-    bool allowed = m_currentSequenceId != -1 && m_notation != nullptr && m_notation->hasVisibleParts() && isLoaded();
-    return allowed;
+    if (!m_isPlaybackInited) {
+        return false;
+    }
+
+    if (!m_notation) {
+        return false;
+    }
+
+    if (!m_masterNotation) {
+        return false;
+    }
+
+    const MasterScore* masterScore = m_masterNotation->masterScore();
+    if (!masterScore) {
+        return false;
+    }
+
+    if (!masterScore->firstMeasure()) {
+        return false;
+    }
+
+    if (!m_notation->hasVisibleParts()) {
+        return false;
+    }
+
+    if (!isLoaded()) {
+        return false;
+    }
+
+    return true;
 }
 
-Notification PlaybackController::isPlayAllowedChanged() const
+Channel<bool> PlaybackController::isPlayAllowedChanged() const
 {
     return m_isPlayAllowedChanged;
 }
@@ -199,6 +224,24 @@ bool PlaybackController::isPlaying() const
         return false;
     }
     return currentPlayer()->playbackStatus() == PlaybackStatus::Running;
+}
+
+Channel<bool> PlaybackController::isPlayingChanged() const
+{
+    return m_isPlayingChanged;
+}
+
+muse::audio::secs_t PlaybackController::playbackPosition() const
+{
+    if (!currentPlayer()) {
+        return 0;
+    }
+    return currentPlayer()->playbackPosition();
+}
+
+muse::async::Channel<muse::audio::secs_t> PlaybackController::playbackPositionChanged() const
+{
+    return m_playbackPositionChanged;
 }
 
 bool PlaybackController::isPaused() const
@@ -219,19 +262,14 @@ bool PlaybackController::isLoopEnabled() const
     return notationPlayback() && notationPlayback()->isLoopEnabled();
 }
 
+Channel<bool> PlaybackController::loopEnabledChanged() const
+{
+    return m_loopEnabledChanged;
+}
+
 bool PlaybackController::loopBoundariesSet() const
 {
     return notationPlayback() && !notationPlayback()->loopBoundaries().isNull();
-}
-
-Notification PlaybackController::isPlayingChanged() const
-{
-    return m_isPlayingChanged;
-}
-
-void PlaybackController::reset()
-{
-    stop();
 }
 
 void PlaybackController::seekRawTick(const midi::tick_t tick, const bool flushSound)
@@ -257,19 +295,14 @@ void PlaybackController::seek(const audio::secs_t secs, const bool flushSound)
     currentPlayer()->seek(secs, flushSound);
 }
 
-muse::async::Channel<secs_t, tick_t> PlaybackController::currentPlaybackPositionChanged() const
+bool PlaybackController::isPlaybackInited() const
 {
-    return m_currentPlaybackPositionChanged;
+    return m_isPlaybackInited;
 }
 
-TrackSequenceId PlaybackController::currentTrackSequenceId() const
+muse::async::Channel<bool> PlaybackController::playbackInitedChanged() const
 {
-    return m_currentSequenceId;
-}
-
-Notification PlaybackController::currentTrackSequenceIdChanged() const
-{
-    return m_currentSequenceIdChanged;
+    return m_playbackInited;
 }
 
 const IPlaybackController::InstrumentTrackIdMap& PlaybackController::instrumentTrackIdMap() const
@@ -334,6 +367,35 @@ void PlaybackController::setTrackSoloMuteState(const InstrumentTrackId& trackId,
     m_notation->soloMuteState()->setTrackSoloMuteState(trackId, state);
 }
 
+ControlParams PlaybackController::currentTrackControlParams(const InstrumentTrackId& trackId) const
+{
+    IF_ASSERT_FAILED(audioSettings()) {
+        return {};
+    }
+
+    const AudioOutputParams& outParams = audioSettings()->trackOutputParams(trackId);
+    ControlParams control = outParams.control();
+    control.muted = resolveTrackMuted(trackId, outParams.muted);
+
+    const auto it = m_automationEnvelopesCache.find(trackId);
+    if (it != m_automationEnvelopesCache.end()) {
+        applyEnvelopes(it->second, control);
+    }
+
+    return control;
+}
+
+ControlParams PlaybackController::currentMasterControlParams() const
+{
+    IF_ASSERT_FAILED(audioSettings()) {
+        return {};
+    }
+
+    ControlParams control = audioSettings()->masterAudioOutputParams().control();
+    applyEnvelopes(m_masterAutomationEnvelopes, control);
+    return control;
+}
+
 void PlaybackController::playElements(const std::vector<const notation::EngravingItem*>& elements, const PlayParams& params, bool isMidi)
 {
     IF_ASSERT_FAILED(notationPlayback()) {
@@ -384,14 +446,12 @@ void PlaybackController::playNotes(const NoteValList& notes, staff_idx_t staffId
 {
     Segment* seg = const_cast<Segment*>(segment);
     Chord* chord = engraving::Factory::createChord(seg);
-    chord->setParent(seg);
 
     std::vector<const EngravingItem*> elements;
     elements.reserve(notes.size());
 
     for (const NoteVal& nval : notes) {
         Note* note = engraving::Factory::createNote(chord);
-        note->setParent(chord);
         note->setStaffIdx(staffIdx);
         note->setNval(nval);
         elements.push_back(note);
@@ -489,7 +549,8 @@ bool PlaybackController::shouldLoadDrumset(const engraving::InstrumentTrackId& i
         return false;
     }
 
-    return oldMeta.type == AudioResourceType::MuseSamplerSoundPack || newMeta.type == AudioResourceType::MuseSamplerSoundPack;
+    return isResourceType(oldMeta, AudioResourceType::MuseSamplerSoundPack)
+           || isResourceType(newMeta, AudioResourceType::MuseSamplerSoundPack);
 }
 
 void PlaybackController::addSoundFlagsIfNeed(const std::vector<EngravingItem*>& selection)
@@ -557,15 +618,15 @@ uint64_t PlaybackController::notationPlaybackKey() const
 
 void PlaybackController::onNotationChanged()
 {
-    setNotation(globalContext()->currentNotation());
+    setNotation(projectSession()->currentNotation());
 }
 
 void PlaybackController::onPartChanged(const Part* part)
 {
     if (!m_notation->hasVisibleParts()) {
-        pause();
+        doPause();
     }
-    m_isPlayAllowedChanged.notify();
+    m_isPlayAllowedChanged.send(isPlayAllowed());
 
     if (!configuration()->muteHiddenInstruments()) {
         return;
@@ -611,66 +672,109 @@ void PlaybackController::onSelectionChanged()
     updateSoloMuteStates();
 }
 
-void PlaybackController::togglePlay(bool showErrors)
+muse::Ret PlaybackController::togglePlay()
+{
+    if (isPlaying()) {
+        return pause();
+    }
+
+    if (isPaused()) {
+        doResume();
+        return make_ok();
+    }
+
+    return play();
+}
+
+muse::Ret PlaybackController::play(bool showErrors)
 {
     if (!isPlayAllowed()) {
         LOGW() << "playback not allowed";
-        return;
+        return make_ret(Ret::Code::NotSupported);
+    }
+
+    IF_ASSERT_FAILED(currentPlayer()) {
+        return make_ret(Ret::Code::InternalError);
     }
 
     if (showErrors && m_onlineSoundsController->shouldShowOnlineSoundsProcessingError(isPlaying())) {
-        m_onlineSoundsController->showOnlineSoundsProcessingError([this]() { togglePlay(false /*showErrors*/); });
-        return;
+        m_onlineSoundsController->showOnlineSoundsProcessingError([this]() { play(false /*showErrors*/); });
+        return make_ret(Ret::Code::NotSupported);
     }
 
     interaction()->endEditElement();
     interaction()->noteInput()->endNoteInput();
 
-    if (isPlaying()) {
-        pause();
-    } else if (isPaused()) {
+    if (isPaused()) {
         notationPlayback()->sendEventsForChangedTracks();
 
-        if (currentPlayer()) {
-            secs_t pos = currentPlayer()->playbackPosition();
-            secs_t endSecs = totalPlayTime();
-            if (pos == endSecs) {
-                secs_t startSecs = playbackStartSecs();
-                seek(startSecs);
-            }
-
-            resume();
+        secs_t pos = currentPlayer()->playbackPosition();
+        secs_t endSecs = totalPlayTime();
+        if (pos == endSecs) {
+            secs_t startSecs = playbackStartSecs();
+            seek(startSecs);
         }
+
+        doResume();
     } else {
         notationPlayback()->sendEventsForChangedTracks();
 
-        play();
+        doPlay();
     }
+
+    return make_ok();
 }
 
-void PlaybackController::playFromSelection(bool showErrors)
+muse::Ret PlaybackController::pause(bool select)
 {
-    const EngravingItem* lastElementHit = selection()->lastElementHit();
-    if (selection()->isNone() && !lastElementHit) {
-        return;
+    if (isPlaying()) {
+        doPause(select);
+    }
+
+    return make_ok();
+}
+
+muse::Ret PlaybackController::stop()
+{
+    doStop();
+    return make_ok();
+}
+
+muse::Ret PlaybackController::rewind(muse::secs_t secs)
+{
+    if (!isPlayAllowed()) {
+        LOGW() << "playback not allowed";
+        return make_ret(Ret::Code::NotSupported);
+    }
+
+    doRewind(secs);
+    return make_ok();
+}
+
+muse::Ret PlaybackController::playFromSelection(bool showErrors)
+{
+    if (!isPlayAllowed()) {
+        LOGW() << "playback not allowed";
+        return make_ret(Ret::Code::NotSupported);
     }
 
     if (showErrors && m_onlineSoundsController->shouldShowOnlineSoundsProcessingError(isPlaying())) {
         m_onlineSoundsController->showOnlineSoundsProcessingError([this]() { playFromSelection(false /*showErrors*/); });
-        return;
+        return make_ret(Ret::Code::NotSupported);
     }
 
-    int startTick = INT_MAX;
-    for (const EngravingItem* item : selection()->elements()) {
-        startTick = std::min(startTick, item->tick().ticks());
-    }
+    int startTick = 0;
 
-    if (startTick == INT_MAX) {
-        // Selection is none - fall back to last element hit...
-        IF_ASSERT_FAILED(lastElementHit) {
-            return;
+    if (!selection()->isNone()) {
+        startTick = INT_MAX;
+        for (const EngravingItem* item : selection()->elements()) {
+            startTick = std::min(startTick, item->tick().ticks());
         }
-        startTick = lastElementHit->tick().ticks();
+    } else {
+        // Selection is none - fall back to last element hit...
+        if (const EngravingItem* lastElementHit = selection()->lastElementHit()) {
+            startTick = lastElementHit->tick().ticks();
+        }
     }
 
     const LoopBoundaries& loop = notationPlayback()->loopBoundaries();
@@ -682,19 +786,21 @@ void PlaybackController::playFromSelection(bool showErrors)
 
     const RetVal<midi::tick_t> retval = notationPlayback()->playPositionTickByRawTick(startTick);
     if (!retval.ret) {
-        return;
+        return retval.ret;
     }
 
     seek(playedTickToSecs(retval.val));
 
     if (isPaused()) {
-        resume();
+        doResume();
     } else if (!isPlaying()) {
-        play();
+        doPlay();
     }
+
+    return make_ok();
 }
 
-void PlaybackController::play()
+void PlaybackController::doPlay()
 {
     IF_ASSERT_FAILED(currentPlayer()) {
         return;
@@ -723,17 +829,16 @@ void PlaybackController::play()
     });
 }
 
-void PlaybackController::rewind(const ActionData& args)
+void PlaybackController::doRewind(secs_t newPosition)
 {
     secs_t startSecs = playbackStartSecs();
     secs_t endSecs = totalPlayTime();
-    secs_t newPosition = !args.empty() ? args.arg<secs_t>(0) : secs_t{ 0 };
     newPosition = std::clamp(newPosition, startSecs, endSecs);
 
     seek(newPosition);
 }
 
-void PlaybackController::pause(bool select)
+void PlaybackController::doPause(bool select)
 {
     IF_ASSERT_FAILED(currentPlayer()) {
         return;
@@ -751,7 +856,7 @@ void PlaybackController::pause(bool select)
     }
 }
 
-void PlaybackController::stop()
+void PlaybackController::doStop()
 {
     IF_ASSERT_FAILED(currentPlayer()) {
         return;
@@ -760,7 +865,7 @@ void PlaybackController::stop()
     currentPlayer()->stop();
 }
 
-void PlaybackController::resume()
+void PlaybackController::doResume()
 {
     IF_ASSERT_FAILED(currentPlayer()) {
         return;
@@ -786,11 +891,13 @@ void PlaybackController::resume()
 
 void PlaybackController::onPlaybackStatusChanged()
 {
+    const bool playing = isPlaying();
+    m_isPlayingChanged.send(playing);
+
     if (!notationPlayback()) {
         return;
     }
 
-    bool playing = isPlaying();
     const auto& onlineSounds = m_onlineSoundsController->onlineSounds();
 
     for (const auto& pair : m_instrumentTrackIdMap) {
@@ -845,78 +952,80 @@ InstrumentTrackIdSet PlaybackController::instrumentTrackIdSetForRangePlayback() 
     return result;
 }
 
-void PlaybackController::togglePlayRepeats()
+muse::Ret PlaybackController::togglePlayRepeats()
 {
     bool playRepeatsEnabled = notationConfiguration()->isPlayRepeatsEnabled();
     notationConfiguration()->setIsPlayRepeatsEnabled(!playRepeatsEnabled);
-    notifyActionCheckedChanged(REPEAT_CODE);
+    return make_ok();
 }
 
-void PlaybackController::togglePlayChordSymbols()
+muse::Ret PlaybackController::togglePlayChordSymbols()
 {
     bool playChordSymbolsEnabled = notationConfiguration()->isPlayChordSymbolsEnabled();
     notationConfiguration()->setIsPlayChordSymbolsEnabled(!playChordSymbolsEnabled);
-    notifyActionCheckedChanged(PLAY_CHORD_SYMBOLS_CODE);
 
     for (auto it = m_instrumentTrackIdMap.cbegin(); it != m_instrumentTrackIdMap.cend(); ++it) {
         if (notationPlayback()->isChordSymbolsTrack(it->first)) {
             setTrackActivity(it->first, !playChordSymbolsEnabled);
         }
     }
+    return make_ok();
 }
 
-void PlaybackController::toggleAutomaticallyPan()
+muse::Ret PlaybackController::toggleAutomaticallyPan()
 {
     bool panEnabled = notationConfiguration()->isAutomaticallyPanEnabled();
     notationConfiguration()->setIsAutomaticallyPanEnabled(!panEnabled);
-    notifyActionCheckedChanged(PAN_CODE);
+    return make_ok();
 }
 
-void PlaybackController::toggleMetronome()
+muse::Ret PlaybackController::toggleMetronome()
 {
     bool metronomeEnabled = notationConfiguration()->isMetronomeEnabled();
     bool countInEnabled = notationConfiguration()->isCountInEnabled();
 
     notationConfiguration()->setIsMetronomeEnabled(!metronomeEnabled);
-    notifyActionCheckedChanged(METRONOME_CODE);
 
     setTrackActivity(notationPlayback()->metronomeTrackId(), !metronomeEnabled || countInEnabled);
+
+    return make_ok();
 }
 
-void PlaybackController::toggleCountIn()
+muse::Ret PlaybackController::toggleCountIn()
 {
     bool metronomeEnabled = notationConfiguration()->isMetronomeEnabled();
     bool countInEnabled = notationConfiguration()->isCountInEnabled();
 
     notationConfiguration()->setIsCountInEnabled(!countInEnabled);
-    notifyActionCheckedChanged(COUNT_IN_CODE);
 
     setTrackActivity(notationPlayback()->metronomeTrackId(), metronomeEnabled || !countInEnabled);
+
+    return make_ok();
 }
 
-void PlaybackController::toggleMidiInput()
+muse::Ret PlaybackController::toggleMidiInput()
 {
     bool wasMidiInputEnabled = notationConfiguration()->isMidiInputEnabled();
     notationConfiguration()->setIsMidiInputEnabled(!wasMidiInputEnabled);
+    return make_ok();
 }
 
-void PlaybackController::setMidiUseWrittenPitch(bool useWrittenPitch)
+muse::Ret PlaybackController::setMidiUseWrittenPitch(bool useWrittenPitch)
 {
     notationConfiguration()->setMidiUseWrittenPitch(useWrittenPitch);
-    notifyActionCheckedChanged(INPUT_WRITTEN_PITCH);
-    notifyActionCheckedChanged(INPUT_SOUNDING_PITCH);
+    return make_ok();
 }
 
-void PlaybackController::toggleLoopPlayback()
+muse::Ret PlaybackController::toggleLoopPlayback()
 {
     if (isLoopEnabled()) {
         disableLoop();
-        return;
+        return make_ok();
     }
 
     if (loopBoundariesSet() && !selection()->isRange()) {
         enableLoop();
-        return;
+        return make_ok();
     }
 
     int loopInTick = 0;
@@ -937,34 +1046,36 @@ void PlaybackController::toggleLoopPlayback()
 
     addLoopBoundaryToTick(LoopBoundaryType::LoopIn, loopInTick);
     addLoopBoundaryToTick(LoopBoundaryType::LoopOut, loopOutTick);
+
+    return make_ok();
 }
 
-void PlaybackController::toggleHearPlaybackWhenEditing()
+muse::Ret PlaybackController::toggleHearPlaybackWhenEditing()
 {
     bool wasPlayNotesWhenEditing = configuration()->playNotesWhenEditing();
     configuration()->setPlayNotesWhenEditing(!wasPlayNotesWhenEditing);
+    return make_ok();
 }
 
-void PlaybackController::reloadPlaybackCache()
+muse::Ret PlaybackController::reloadPlaybackCache()
 {
     INotationPlaybackPtr nPlayback = notationPlayback();
     if (nPlayback) {
         nPlayback->reload();
     }
+
+    return make_ok();
 }
 
-void PlaybackController::openPlaybackSetupDialog()
-{
-    interactive()->open("musescore://playback/soundprofilesdialog");
-}
-
-void PlaybackController::addLoopBoundary(LoopBoundaryType type)
+muse::Ret PlaybackController::addLoopBoundary(LoopBoundaryType type)
 {
     if (isPlaying()) {
         addLoopBoundaryToTick(type, m_currentTick);
     } else {
         addLoopBoundaryToTick(type, INotationPlayback::SelectedNoteTick);
     }
+
+    return make_ok();
 }
 
 void PlaybackController::addLoopBoundaryToTick(LoopBoundaryType type, int tick)
@@ -997,11 +1108,9 @@ void PlaybackController::updateLoop()
 
     secs_t fromSecs = playedTickToSecs(playbackTickFrom.val);
     secs_t toSecs = playedTickToSecs(playbackTickTo.val);
-    currentPlayer()->setLoop(secsToMilisecs(fromSecs), secsToMilisecs(toSecs));
+    currentPlayer()->setLoop(fromSecs, toSecs);
 
     enableLoop();
-
-    notifyActionCheckedChanged(LOOP_CODE);
 }
 
 void PlaybackController::enableLoop()
@@ -1019,93 +1128,72 @@ void PlaybackController::disableLoop()
 
     currentPlayer()->resetLoop();
     notationPlayback()->setLoopBoundariesEnabled(false);
-
-    notifyActionCheckedChanged(LOOP_CODE);
-}
-
-void PlaybackController::notifyActionCheckedChanged(const ActionCode& actionCode)
-{
-    m_actionCheckedChanged.send(actionCode);
 }
 
 mu::project::IProjectAudioSettingsPtr PlaybackController::audioSettings() const
 {
-    IF_ASSERT_FAILED(globalContext()->currentProject()) {
+    INotationProjectPtr project = projectSession()->project();
+    IF_ASSERT_FAILED(project) {
         return nullptr;
     }
 
-    return globalContext()->currentProject()->audioSettings();
+    return project->audioSettings();
 }
 
-void PlaybackController::resetCurrentSequence()
+void PlaybackController::resetPlayback()
 {
-    if (currentPlayer()) {
-        currentPlayer()->playbackPositionChanged().disconnect(this);
-        currentPlayer()->playbackStatusChanged().disconnect(this);
+    auto player = m_player;
+
+    m_player = nullptr;
+    m_currentTick = 0;
+
+    if (player) {
+        player->playbackPositionChanged().disconnect(this);
+        player->playbackStatusChanged().disconnect(this);
+
+        player->stop();
+        player->seek(0);
+        m_playbackPositionChanged.send(0);
+        m_isPlayingChanged.send(false);
     }
 
     playback()->clearSources();
-    playback()->inputParamsChanged().disconnect(this);
-
+    playback()->sourceParamsChanged().disconnect(this);
+    playback()->controlParamsChanged().disconnect(this);
+    playback()->fxChainParamsChanged().disconnect(this);
+    playback()->auxSendsParamsChanged().disconnect(this);
     playback()->clearAllFx();
-    playback()->outputParamsChanged().disconnect(this);
-    playback()->masterOutputParamsChanged().disconnect(this);
+    playback()->masterControlParamsChanged().disconnect(this);
+    playback()->masterFxChainParamsChanged().disconnect(this);
+    playback()->masterAuxSendsParamsChanged().disconnect(this);
     playback()->clearMasterOutputParams();
 
     m_seqAsyncReceiver.async_disconnectAll();
 
-    m_currentTick = 0;
-
-    playback()->removeSequence(m_currentSequenceId);
-
     m_instrumentTrackIdMap.clear();
     m_auxTrackIdMap.clear();
+    m_automationEnvelopesCache.clear();
+    m_masterAutomationEnvelopes = {};
 
     m_isRangeSelection = false;
 
-    m_currentSequenceId = -1;
-    m_currentSequenceIdChanged.notify();
+    m_isPlaybackInited = false;
+    m_playbackInited.send(m_isPlaybackInited);
 
-    m_player = nullptr;
-    globalContext()->setCurrentPlayer(nullptr);
-
-    m_onlineSoundsController->resetCurrentSequence();
+    m_onlineSoundsController->reset();
 }
 
-void PlaybackController::addTrack(const InstrumentTrackId& instrumentTrackId, const TrackAddFinished& onFinished)
+void PlaybackController::addTrack(const InstrumentTrackId& instrumentTrackId, bool projectHadNoAudioSettings,
+                                  const TrackAddFinished& onFinished)
 {
-    if (notationPlayback()->metronomeTrackId() == instrumentTrackId) {
-        doAddTrack(instrumentTrackId, muse::trc("playback", "Metronome"), onFinished);
-        return;
-    }
-
-    const Part* part = masterNotationParts()->part(instrumentTrackId.partId);
-    if (!part) {
-        return;
-    }
-
-    if (notationPlayback()->isChordSymbolsTrack(instrumentTrackId)) {
-        const std::string trackName = muse::trc("playback", "Chords") + "." + part->partName().toStdString();
-        doAddTrack(instrumentTrackId, trackName, onFinished);
-        return;
-    }
-
-    const muse::String primaryInstrId = part->instrument()->id();
-    if (instrumentTrackId.instrumentId == primaryInstrId) {
-        const std::string trackName = part->partName().toStdString();
-        doAddTrack(instrumentTrackId, trackName, onFinished);
-        return;
-    }
-
-    const Instrument* instrument = part->instrumentById(instrumentTrackId.instrumentId);
-    if (instrument != nullptr) {
-        std::string trackName = "(" + instrument->trackName().toStdString() + ")";
-        doAddTrack(instrumentTrackId, trackName, onFinished);
+    const std::optional<std::string> trackName = notationPlayback()->trackName(instrumentTrackId);
+    if (trackName) {
+        doAddTrack(instrumentTrackId, *trackName, projectHadNoAudioSettings, onFinished);
     }
 }
 
 void PlaybackController::doAddTrack(const InstrumentTrackId& instrumentTrackId, const std::string& title,
-                                    const TrackAddFinished& onFinished)
+                                    bool projectHadNoAudioSettings, const TrackAddFinished& onFinished)
 {
     IF_ASSERT_FAILED(notationPlayback() && playback()) {
         return;
@@ -1121,7 +1209,7 @@ void PlaybackController::doAddTrack(const InstrumentTrackId& instrumentTrackId, 
     }
 
     AudioInputParams inParams = audioSettings()->trackInputParams(instrumentTrackId);
-    AudioOutputParams outParams = trackOutputParams(instrumentTrackId);
+    AudioOutputParams originParams = trackOutputParams(instrumentTrackId);
     AudioResourceMeta originMeta = inParams.resourceMeta;
 
     bool isMetronome = notationPlayback()->metronomeTrackId() == instrumentTrackId;
@@ -1136,32 +1224,58 @@ void PlaybackController::doAddTrack(const InstrumentTrackId& instrumentTrackId, 
         }
     }
 
-    if (!isMetronome && outParams.auxSends.empty()) {
+    if (!isMetronome && originParams.auxSends.empty()) {
         const muse::String& instrumentSoundId = inParams.resourceMeta.attributeVal(PLAYBACK_SETUP_DATA_ATTRIBUTE);
         AudioSourceType sourceType = inParams.isValid() ? inParams.type() : AudioSourceType::Fluid;
 
         for (aux_channel_idx_t idx = 0; idx < AUX_CHANNEL_NUM; ++idx) {
             gain_t signalAmount = configuration()->defaultAuxSendValue(idx, sourceType, instrumentSoundId);
-            outParams.auxSends.emplace_back(AuxSendParams { signalAmount, true });
+            originParams.auxSends.emplace_back(AuxSendParams { signalAmount, true });
         }
     }
 
     uint64_t playbackKey = notationPlaybackKey();
 
-    playback()->addTrack(m_currentSequenceId, title, std::move(playbackData), { std::move(inParams), std::move(outParams) })
-    .onResolve(this, [this, title, instrumentTrackId, playbackKey, onFinished, originMeta](const TrackId trackId,
-                                                                                           const AudioParams& appliedParams) {
+    TrackParams trackParams;
+    trackParams.source = inParams;
+    trackParams.fxChain = originParams.fxChain;
+    trackParams.auxSends = originParams.auxSends;
+    trackParams.control = trackControlParams(instrumentTrackId, originParams);
+
+    struct {
+        uint64_t playbackKey;
+        InstrumentTrackId instrumentTrackId;
+        bool projectHadNoAudioSettings;
+        AudioOutputParams originParams;
+        TrackAddFinished onFinished;
+        AudioResourceMeta originMeta;
+    } tctx = { playbackKey, instrumentTrackId, projectHadNoAudioSettings, originParams, onFinished,  originMeta };
+
+    playback()->addTrack(title, std::move(playbackData), trackParams)
+    .onResolve(this, [this, tctx](const TrackId trackId, const TrackParams& appliedParams) {
         //! NOTE It may be that while we were adding a track, the notation was already closed (or opened another)
         //! This situation can be if the notation was opened and immediately closed.
-        if (notationPlaybackKey() != playbackKey) {
+        if (notationPlaybackKey() != tctx.playbackKey) {
             return;
         }
 
+        // context variables
+        const InstrumentTrackId instrumentTrackId = tctx.instrumentTrackId;
+        const bool projectHadNoAudioSettings = tctx.projectHadNoAudioSettings;
+        const AudioOutputParams& originParams = tctx.originParams;
+        const TrackAddFinished onFinished = tctx.onFinished;
+        const AudioResourceMeta& originMeta = tctx.originMeta;
+
         m_instrumentTrackIdMap.insert({ instrumentTrackId, trackId });
 
-        const bool trackNewlyAdded = !audioSettings()->trackHasExistingOutputParams(instrumentTrackId);
-        audioSettings()->setTrackInputParams(instrumentTrackId, appliedParams.in);
-        audioSettings()->setTrackOutputParams(instrumentTrackId, appliedParams.out);
+        const bool trackNewlyAdded = projectHadNoAudioSettings
+                                     || !audioSettings()->trackHasExistingOutputParams(instrumentTrackId);
+
+        auto appliedOutParams = originParams;
+        appliedOutParams.fxChain = appliedParams.fxChain;
+
+        audioSettings()->setTrackInputParams(instrumentTrackId, appliedParams.source, !projectHadNoAudioSettings);
+        audioSettings()->setTrackOutputParams(instrumentTrackId, appliedOutParams, !projectHadNoAudioSettings);
 
         updateSoloMuteStates();
 
@@ -1173,12 +1287,12 @@ void PlaybackController::doAddTrack(const InstrumentTrackId& instrumentTrackId, 
             onTrackNewlyAdded(instrumentTrackId);
         }
 
-        if (shouldLoadDrumset(instrumentTrackId, originMeta, appliedParams.in.resourceMeta)) {
-            m_drumsetLoader.loadDrumset(m_notation, instrumentTrackId, appliedParams.in.resourceMeta);
+        if (shouldLoadDrumset(instrumentTrackId, originMeta, appliedParams.source.resourceMeta)) {
+            m_drumsetLoader.loadDrumset(m_notation, instrumentTrackId, appliedParams.source.resourceMeta);
         }
 
-        if (muse::audio::isOnlineAudioResource(appliedParams.in.resourceMeta)) {
-            m_onlineSoundsController->addOnlineTrack(trackId, appliedParams.in.resourceMeta);
+        if (muse::audio::isOnlineAudioResource(appliedParams.source.resourceMeta)) {
+            m_onlineSoundsController->addOnlineTrack(trackId, appliedParams.source.resourceMeta);
 
             if (notationPlayback()) {
                 notationPlayback()->setSendEventsOnScoreChange(instrumentTrackId, true);
@@ -1194,34 +1308,57 @@ void PlaybackController::doAddTrack(const InstrumentTrackId& instrumentTrackId, 
     m_loadingTrackCount++;
 }
 
-void PlaybackController::addAuxTrack(aux_channel_idx_t index, const TrackAddFinished& onFinished)
+void PlaybackController::addAuxTrack(aux_channel_idx_t index, bool projectHadNoAudioSettings, const TrackAddFinished& onFinished)
 {
     IF_ASSERT_FAILED(notationPlayback() && playback()) {
         return;
     }
 
-    AudioOutputParams outParams;
+    AudioOutputParams originParams;
 
     if (audioSettings()->containsAuxOutputParams(index)) {
-        outParams = audioSettings()->auxOutputParams(index);
+        originParams = audioSettings()->auxOutputParams(index);
     } else if (index == REVERB_CHANNEL_IDX) {
-        outParams = makeReverbOutputParams();
+        originParams = makeReverbOutputParams();
     }
 
-    std::string title = resolveAuxTrackTitle(index, outParams, false);
+    TrackParams trackParams;
+    trackParams.source = {};
+    trackParams.fxChain = originParams.fxChain;
+    trackParams.auxSends = originParams.auxSends;
+    trackParams.control = originParams.control();
+
+    std::string title = resolveAuxTrackTitle(index, originParams, false);
     uint64_t playbackKey = notationPlaybackKey();
 
-    playback()->addAuxTrack(m_currentSequenceId, title, outParams)
-    .onResolve(this, [this, playbackKey, index, onFinished](const TrackId trackId, const AudioOutputParams& appliedParams) {
+    struct {
+        uint64_t playbackKey;
+        aux_channel_idx_t index;
+        bool projectHadNoAudioSettings;
+        AudioOutputParams originParams;
+        TrackAddFinished onFinished;
+    } tctx = { playbackKey, index, projectHadNoAudioSettings, originParams, onFinished };
+
+    playback()->addAuxTrack(title, trackParams)
+    .onResolve(this, [this, tctx](const TrackId trackId, const TrackParams& appliedParams) {
         //! NOTE It may be that while we were adding a track, the notation was already closed (or opened another)
         //! This situation can be if the notation was opened and immediately closed.
-        if (notationPlaybackKey() != playbackKey) {
+        if (notationPlaybackKey() != tctx.playbackKey) {
             return;
         }
 
+        // context variables
+        const aux_channel_idx_t index = tctx.index;
+        const bool projectHadNoAudioSettings = tctx.projectHadNoAudioSettings;
+        const AudioOutputParams& originParams = tctx.originParams;
+        const TrackAddFinished onFinished = tctx.onFinished;
+
         m_auxTrackIdMap.insert({ index, trackId });
 
-        audioSettings()->setAuxOutputParams(index, appliedParams);
+        auto appliedOutParams = originParams;
+        appliedOutParams.fxChain = appliedParams.fxChain;
+
+        audioSettings()->setAuxOutputParams(index, appliedOutParams, !projectHadNoAudioSettings);
 
         updateSoloMuteStates();
         onFinished();
@@ -1244,65 +1381,228 @@ void PlaybackController::setTrackActivity(const engraving::InstrumentTrackId& in
     }
 
     AudioOutputParams outParams = audioSettings()->trackOutputParams(instrumentTrackId);
+    ControlParams control = trackControlParams(instrumentTrackId, outParams, /*rebuildVolume*/ false, /*rebuildPan*/ false);
 
-    outParams.muted = !isActive;
+    control.muted = !isActive;
 
     audio::TrackId trackId = m_instrumentTrackIdMap[instrumentTrackId];
-    playback()->setOutputParams(m_currentSequenceId, trackId, std::move(outParams));
+    playback()->setControlParams(trackId, control);
 }
 
 AudioOutputParams PlaybackController::trackOutputParams(const InstrumentTrackId& instrumentTrackId) const
 {
-    IF_ASSERT_FAILED(audioSettings() && notationConfiguration() && notationPlayback()) {
+    IF_ASSERT_FAILED(audioSettings()) {
         return {};
     }
 
     AudioOutputParams result = audioSettings()->trackOutputParams(instrumentTrackId);
+    result.muted = resolveTrackMuted(instrumentTrackId, result.muted);
+    return result;
+}
+
+bool PlaybackController::resolveTrackMuted(const InstrumentTrackId& instrumentTrackId, bool savedMuted) const
+{
+    IF_ASSERT_FAILED(notationPlayback() && notationConfiguration()) {
+        return savedMuted;
+    }
 
     if (instrumentTrackId == notationPlayback()->metronomeTrackId()) {
-        result.muted = !notationConfiguration()->isMetronomeEnabled() && !notationConfiguration()->isCountInEnabled();
-        return result;
+        return !notationConfiguration()->isMetronomeEnabled() && !notationConfiguration()->isCountInEnabled();
     }
 
     if (notationPlayback()->isChordSymbolsTrack(instrumentTrackId)) {
-        result.muted = !notationConfiguration()->isPlayChordSymbolsEnabled();
+        return !notationConfiguration()->isPlayChordSymbolsEnabled();
     }
 
-    return result;
+    return savedMuted;
 }
 
-InstrumentTrackIdSet PlaybackController::availableInstrumentTracks() const
+ControlParams PlaybackController::trackControlParams(const InstrumentTrackId& instrumentTrackId,
+                                                     const AudioOutputParams& outParams,
+                                                     bool rebuildVolume, bool rebuildPan)
 {
-    InstrumentTrackIdSet result;
+    // Fixed values always come from the mixer settings; only envelopes are cached
+    ControlParams control = outParams.control();
+
+    const bool rebuild = rebuildVolume || rebuildPan;
+    const INotationAutomationPtr automation = m_masterNotation ? m_masterNotation->automation() : nullptr;
+    const AutomationDataConstPtr automationData = automation ? automation->automationData() : nullptr;
+
+    if (rebuild && (!automationData || !instrumentTrackId.isValid())) {
+        m_automationEnvelopesCache.erase(instrumentTrackId);
+        return control;
+    }
+
+    const auto it = rebuild ? m_automationEnvelopesCache.try_emplace(instrumentTrackId).first
+                    : m_automationEnvelopesCache.find(instrumentTrackId);
+    if (it == m_automationEnvelopesCache.end()) {
+        return control;
+    }
+
+    AutomationEnvelopes& envelopes = it->second;
+    if (rebuildVolume) {
+        envelopes.volume = buildAutomationEnvelope(AutomationCurveKey::instrument(AutomationType::Volume, instrumentTrackId));
+    }
+    if (rebuildPan) {
+        envelopes.pan = buildAutomationEnvelope(AutomationCurveKey::instrument(AutomationType::Pan, instrumentTrackId));
+    }
+
+    if (!envelopes.volume && !envelopes.pan) {
+        m_automationEnvelopesCache.erase(it);
+        return control;
+    }
+
+    applyEnvelopes(envelopes, control);
+    return control;
+}
+
+void PlaybackController::onAutomationDataChanged(const AutomationChanges& changes)
+{
+    if (changes.isFullReset) {
+        resendMasterControlParams();
+        resendTrackControlParams();
+        return;
+    }
+
+    InstrumentTrackIdSet volumeTrackIds;
+    InstrumentTrackIdSet panTrackIds;
+    bool rebuildMasterVolume = false;
+    bool rebuildMasterPan = false;
+
+    // Envelopes are in seconds, so a tempo change moves them even if the total length doesn't change
+    if (muse::contains(changes.affectedKeys, TEMPO_KEY)) {
+        rebuildMasterVolume = m_masterAutomationEnvelopes.volume.has_value();
+        rebuildMasterPan = m_masterAutomationEnvelopes.pan.has_value();
+        collectEnvelopeTrackIds(volumeTrackIds, panTrackIds);
+    }
+
+    for (const AutomationCurveKey& key : changes.affectedKeys) {
+        switch (key.type) {
+        case AutomationType::Volume:
+            if (key.isGlobal()) {
+                rebuildMasterVolume = true;
+            } else if (const std::optional<InstrumentTrackId> trackId = key.trackId()) {
+                volumeTrackIds.insert(*trackId);
+            }
+            break;
+        case AutomationType::Pan:
+            if (key.isGlobal()) {
+                rebuildMasterPan = true;
+            } else if (const std::optional<InstrumentTrackId> trackId = key.trackId()) {
+                panTrackIds.insert(*trackId);
+            }
+            break;
+        default:
+            break;
+        }
+    }
+
+    if (rebuildMasterVolume || rebuildMasterPan) {
+        resendMasterControlParams(rebuildMasterVolume, rebuildMasterPan);
+    }
+
+    if (!volumeTrackIds.empty() || !panTrackIds.empty()) {
+        resendTrackControlParams(volumeTrackIds, panTrackIds);
+    }
+}
+
+void PlaybackController::resendAutomationEnvelopes()
+{
+    const bool masterVolume = m_masterAutomationEnvelopes.volume.has_value();
+    const bool masterPan = m_masterAutomationEnvelopes.pan.has_value();
+    if (masterVolume || masterPan) {
+        resendMasterControlParams(masterVolume, masterPan);
+    }
+
+    InstrumentTrackIdSet volumeTrackIds;
+    InstrumentTrackIdSet panTrackIds;
+    collectEnvelopeTrackIds(volumeTrackIds, panTrackIds);
+
+    if (volumeTrackIds.empty() && panTrackIds.empty()) {
+        return;
+    }
+
+    resendTrackControlParams(volumeTrackIds, panTrackIds);
+}
+
+void PlaybackController::collectEnvelopeTrackIds(InstrumentTrackIdSet& volumeTrackIds, InstrumentTrackIdSet& panTrackIds) const
+{
+    for (const auto& [trackId, envelopes] : m_automationEnvelopesCache) {
+        if (envelopes.volume) {
+            volumeTrackIds.insert(trackId);
+        }
+        if (envelopes.pan) {
+            panTrackIds.insert(trackId);
+        }
+    }
+}
+
+void PlaybackController::resendTrackControlParams(std::optional<InstrumentTrackIdSet> volumeTrackIds,
+                                                  std::optional<InstrumentTrackIdSet> panTrackIds)
+{
+    if (!playback()) {
+        return;
+    }
 
     for (const auto& pair : m_instrumentTrackIdMap) {
-        result.insert(pair.first);
-    }
+        const bool rebuildVolume = !volumeTrackIds || muse::contains(*volumeTrackIds, pair.first);
+        const bool rebuildPan = !panTrackIds || muse::contains(*panTrackIds, pair.first);
 
-    return result;
+        if (!rebuildVolume && !rebuildPan) {
+            continue;
+        }
+
+        const AudioOutputParams outParams = trackOutputParams(pair.first);
+        playback()->setControlParams(pair.second, trackControlParams(pair.first, outParams, rebuildVolume, rebuildPan));
+    }
 }
 
-void PlaybackController::removeNonExistingTracks()
+void PlaybackController::resendMasterControlParams(bool rebuildVolume, bool rebuildPan)
 {
-    for (const InstrumentTrackId& instrumentTrackId : availableInstrumentTracks()) {
-        if (instrumentTrackId == notationPlayback()->metronomeTrackId()) {
-            continue;
-        }
-
-        if (!masterNotationParts()->partExists(instrumentTrackId.partId)) {
-            removeTrack(instrumentTrackId);
-            continue;
-        }
-
-        const Part* part = masterNotationParts()->part(instrumentTrackId.partId);
-        const InstrumentTrackIdSet& idSet = part->instrumentTrackIdSet();
-
-        if (idSet.find(instrumentTrackId) == idSet.cend()) {
-            removeTrack(instrumentTrackId);
-        }
+    if (!playback() || !audioSettings()) {
+        return;
     }
 
-    updateSoloMuteStates();
+    if (rebuildVolume) {
+        m_masterAutomationEnvelopes.volume = buildAutomationEnvelope(AutomationCurveKey::global(AutomationType::Volume));
+    }
+    if (rebuildPan) {
+        m_masterAutomationEnvelopes.pan = buildAutomationEnvelope(AutomationCurveKey::global(AutomationType::Pan));
+    }
+
+    playback()->setMasterControlParams(currentMasterControlParams());
+}
+
+std::optional<AutomationEnvelope> PlaybackController::buildAutomationEnvelope(const AutomationCurveKey& key) const
+{
+    const INotationAutomationPtr automation = m_masterNotation ? m_masterNotation->automation() : nullptr;
+    const AutomationDataConstPtr automationData = automation ? automation->automationData() : nullptr;
+    if (!automationData) {
+        return std::nullopt;
+    }
+
+    const AutomationCurve& curve = automationData->curve(key);
+    if (curve.empty()) {
+        return std::nullopt;
+    }
+
+    // Repeat passes hold the same points, so with Play Repeats off the first pass wins (insert doesn't overwrite)
+    AutomationEnvelope envelope;
+    for (const auto& [utick, point] : curve) {
+        envelope.insert({ notationPlayback()->utickToSec(utick), point.value });
+    }
+
+    return envelope;
+}
+
+void PlaybackController::applyEnvelopes(const AutomationEnvelopes& envelopes, ControlParams& control)
+{
+    if (envelopes.volume) {
+        control.volume = *envelopes.volume;
+    }
+    if (envelopes.pan) {
+        control.balance = *envelopes.pan;
+    }
 }
 
 void PlaybackController::removeTrack(const InstrumentTrackId& instrumentTrackId)
@@ -1317,7 +1617,7 @@ void PlaybackController::removeTrack(const InstrumentTrackId& instrumentTrackId)
         return;
     }
 
-    playback()->removeTrack(m_currentSequenceId, search->second);
+    playback()->removeTrack(search->second);
     audioSettings()->removeTrackParams(instrumentTrackId);
 
     m_masterNotation->notation()->soloMuteState()->removeTrackSoloMuteState(instrumentTrackId);
@@ -1331,6 +1631,7 @@ void PlaybackController::removeTrack(const InstrumentTrackId& instrumentTrackId)
 
     m_trackRemoved.send(search->second);
     m_instrumentTrackIdMap.erase(instrumentTrackId);
+    m_automationEnvelopesCache.erase(instrumentTrackId);
 }
 
 void PlaybackController::onTrackNewlyAdded(const InstrumentTrackId& instrumentTrackId)
@@ -1350,43 +1651,50 @@ void PlaybackController::onTrackNewlyAdded(const InstrumentTrackId& instrumentTr
     }
 }
 
-void PlaybackController::setupNewCurrentSequence(const TrackSequenceId sequenceId)
+void PlaybackController::setupPlayback()
 {
-    playback()->removeAllTracks(m_currentSequenceId);
+    playback()->removeAllTracks();
 
-    m_currentSequenceId = sequenceId;
-    m_onlineSoundsController->setCurrentSequence(sequenceId);
-    m_player = playback()->player(sequenceId);
-    globalContext()->setCurrentPlayer(m_player);
+    m_player = playback()->player();
 
     if (!notationPlayback()) {
         return;
     }
 
-    const audio::AudioOutputParams& masterOutputParams = audioSettings()->masterAudioOutputParams();
-    playback()->setMasterOutputParams(masterOutputParams);
+    const AudioOutputParams& masterOutputParams = audioSettings()->masterAudioOutputParams();
+    playback()->setMasterFxChainParams(masterOutputParams.fxChain);
+    playback()->setMasterAuxSendsParams(masterOutputParams.auxSends);
+    resendMasterControlParams();
 
     subscribeOnAudioParamsChanges();
-    setupSequenceTracks();
-    setupSequencePlayer();
+    setupTracks();
+    setupPlayer();
 
-    m_currentSequenceIdChanged.notify();
+    m_isPlaybackInited = true;
+    m_playbackInited.send(m_isPlaybackInited);
 }
 
 void PlaybackController::subscribeOnAudioParamsChanges()
 {
-    playback()->masterOutputParamsChanged().onReceive(this, [this](const audio::AudioOutputParams& params) {
-        audioSettings()->setMasterAudioOutputParams(params);
+    playback()->masterControlParamsChanged().onReceive(this, [this](const ControlParams& params) {
+        AudioOutputParams outParams = audioSettings()->masterAudioOutputParams();
+        outParams.setControl(params);
+        audioSettings()->setMasterAudioOutputParams(outParams);
     });
 
-    playback()->inputParamsChanged().onReceive(this,
-                                               [this](const TrackSequenceId sequenceId,
-                                                      const TrackId trackId,
-                                                      const AudioInputParams& params) {
-        if (sequenceId != m_currentSequenceId) {
-            return;
-        }
+    playback()->masterFxChainParamsChanged().onReceive(this, [this](const AudioFxChain& params) {
+        AudioOutputParams outParams = audioSettings()->masterAudioOutputParams();
+        outParams.fxChain = params;
+        audioSettings()->setMasterAudioOutputParams(outParams);
+    });
 
+    playback()->masterAuxSendsParamsChanged().onReceive(this, [this](const AuxSendsParams& params) {
+        AudioOutputParams outParams = audioSettings()->masterAudioOutputParams();
+        outParams.auxSends = params;
+        audioSettings()->setMasterAudioOutputParams(outParams);
+    });
+
+    playback()->sourceParamsChanged().onReceive(this, [this](const TrackId trackId, const AudioInputParams& params) {
         auto search = std::find_if(m_instrumentTrackIdMap.begin(), m_instrumentTrackIdMap.end(), [trackId](const auto& pair) {
             return pair.second == trackId;
         });
@@ -1399,20 +1707,15 @@ void PlaybackController::subscribeOnAudioParamsChanges()
         }
     });
 
-    playback()->outputParamsChanged().onReceive(this,
-                                                [this](const TrackSequenceId sequenceId,
-                                                       const TrackId trackId,
-                                                       const AudioOutputParams& params) {
-        if (sequenceId != m_currentSequenceId) {
-            return;
-        }
-
+    playback()->fxChainParamsChanged().onReceive(this, [this](const TrackId trackId, const AudioFxChain& params) {
         auto instrumentIt = std::find_if(m_instrumentTrackIdMap.begin(), m_instrumentTrackIdMap.end(), [trackId](const auto& pair) {
             return pair.second == trackId;
         });
 
         if (instrumentIt != m_instrumentTrackIdMap.end()) {
-            audioSettings()->setTrackOutputParams(instrumentIt->first, params);
+            AudioOutputParams outParams = audioSettings()->trackOutputParams(instrumentIt->first);
+            outParams.fxChain = params;
+            audioSettings()->setTrackOutputParams(instrumentIt->first, outParams);
             return;
         }
 
@@ -1423,24 +1726,76 @@ void PlaybackController::subscribeOnAudioParamsChanges()
         if (auxIt != m_auxTrackIdMap.end()) {
             aux_channel_idx_t auxIdx = auxIt->first;
             std::string oldName = resolveAuxTrackTitle(auxIdx, audioSettings()->auxOutputParams(auxIdx));
-            std::string newName = resolveAuxTrackTitle(auxIdx, params);
+            AudioOutputParams outParams = audioSettings()->auxOutputParams(auxIdx);
+            outParams.fxChain = params;
+            std::string newName = resolveAuxTrackTitle(auxIdx, outParams);
 
-            audioSettings()->setAuxOutputParams(auxIdx, params);
+            audioSettings()->setAuxOutputParams(auxIdx, outParams);
 
             if (oldName != newName) {
                 m_auxChannelNameChanged.send(auxIdx, newName);
             }
         }
     });
+
+    playback()->controlParamsChanged().onReceive(this, [this](const TrackId trackId, const ControlParams& params) {
+        auto instrumentIt = std::find_if(m_instrumentTrackIdMap.begin(), m_instrumentTrackIdMap.end(), [trackId](const auto& pair) {
+            return pair.second == trackId;
+        });
+
+        if (instrumentIt != m_instrumentTrackIdMap.end()) {
+            AudioOutputParams outParams = audioSettings()->trackOutputParams(instrumentIt->first);
+            outParams.setControl(params);
+            audioSettings()->setTrackOutputParams(instrumentIt->first, outParams);
+            return;
+        }
+
+        auto auxIt = std::find_if(m_auxTrackIdMap.begin(), m_auxTrackIdMap.end(), [trackId](const auto& pair) {
+            return pair.second == trackId;
+        });
+
+        if (auxIt != m_auxTrackIdMap.end()) {
+            aux_channel_idx_t auxIdx = auxIt->first;
+            AudioOutputParams outParams = audioSettings()->auxOutputParams(auxIdx);
+            outParams.setControl(params);
+            audioSettings()->setAuxOutputParams(auxIdx, outParams);
+        }
+    });
+
+    playback()->auxSendsParamsChanged().onReceive(this, [this](const TrackId trackId, const AuxSendsParams& params) {
+        auto instrumentIt = std::find_if(m_instrumentTrackIdMap.begin(), m_instrumentTrackIdMap.end(), [trackId](const auto& pair) {
+            return pair.second == trackId;
+        });
+
+        if (instrumentIt != m_instrumentTrackIdMap.end()) {
+            AudioOutputParams outParams = audioSettings()->trackOutputParams(instrumentIt->first);
+            outParams.auxSends = params;
+            audioSettings()->setTrackOutputParams(instrumentIt->first, outParams);
+            return;
+        }
+
+        auto auxIt = std::find_if(m_auxTrackIdMap.begin(), m_auxTrackIdMap.end(), [trackId](const auto& pair) {
+            return pair.second == trackId;
+        });
+
+        if (auxIt != m_auxTrackIdMap.end()) {
+            aux_channel_idx_t auxIdx = auxIt->first;
+            AudioOutputParams outParams = audioSettings()->auxOutputParams(auxIdx);
+            outParams.auxSends = params;
+            audioSettings()->setAuxOutputParams(auxIdx, outParams);
+        }
+    });
 }
 
-void PlaybackController::setupSequenceTracks()
+void PlaybackController::setupTracks()
 {
     m_instrumentTrackIdMap.clear();
 
     if (!masterNotationParts()) {
         return;
     }
+
+    const bool projectHadNoAudioSettings = !audioSettings()->hasAnyAudioSettings();
 
     m_loadingTrackCount = 0;
 
@@ -1456,22 +1811,22 @@ void PlaybackController::setupSequenceTracks()
 
         if (m_loadingTrackCount == 0) {
             m_loadingProgress.finish(muse::make_ok());
-            m_isPlayAllowedChanged.notify();
+            m_isPlayAllowedChanged.send(isPlayAllowed());
         }
     };
 
     for (const InstrumentTrackId& trackId : trackIdSet) {
-        addTrack(trackId, onAddFinished);
+        addTrack(trackId, projectHadNoAudioSettings, onAddFinished);
     }
 
     for (aux_channel_idx_t idx = 0; idx < AUX_CHANNEL_NUM; ++idx) {
-        addAuxTrack(idx, onAddFinished);
+        addAuxTrack(idx, projectHadNoAudioSettings, onAddFinished);
     }
 
     m_loadingProgress.progress(0, trackCount, title);
 
     notationPlayback()->trackAdded().onReceive(this, [this, onAddFinished](const InstrumentTrackId& instrumentTrackId) {
-        addTrack(instrumentTrackId, onAddFinished);
+        addTrack(instrumentTrackId, false /*projectHadNoAudioSettings*/, onAddFinished);
     });
 
     notationPlayback()->trackRemoved().onReceive(this, [this](const InstrumentTrackId& instrumentTrackId) {
@@ -1482,15 +1837,7 @@ void PlaybackController::setupSequenceTracks()
 
     //! HACK - ideally we would use "this" (PlaybackController) instead of m_seqAsyncReceiver for the following
     //! subscription, but we've already subscribed to onItemChanged for a different reason in setNotation...
-    partList.onItemChanged(&m_seqAsyncReceiver, [this, onAddFinished](const Part* part) {
-        for (const InstrumentTrackId& trackId : part->instrumentTrackIdSet()) {
-            auto search = m_instrumentTrackIdMap.find(trackId);
-            if (search == m_instrumentTrackIdMap.cend()) {
-                removeNonExistingTracks();
-                addTrack(trackId, onAddFinished);
-            }
-        }
-
+    partList.onItemChanged(&m_seqAsyncReceiver, [this](const Part*) {
         updateSoloMuteStates();
     });
 
@@ -1499,32 +1846,32 @@ void PlaybackController::setupSequenceTracks()
         updateSoloMuteStates();
     });
 
-    m_isPlayAllowedChanged.notify();
+    m_isPlayAllowedChanged.send(isPlayAllowed());
 }
 
-void PlaybackController::setupSequencePlayer()
+void PlaybackController::setupPlayer()
 {
     currentPlayer()->playbackPositionChanged().onReceive(this, [this](const audio::secs_t pos) {
+        m_playbackPositionChanged.send(pos);
+
         m_currentTick = notationPlayback()->secToTick(pos);
-        m_currentPlaybackPositionChanged.send(pos, m_currentTick);
 
         updateCurrentTempo();
 
         secs_t endSecs = totalPlayTime();
-        if (pos + milisecsToSecs(1) >= endSecs) {
-            stop();
+        if (pos + muse::msecs_to_secs(1) >= endSecs) {
+            doStop();
         }
     });
 
     currentPlayer()->playbackStatusChanged().onReceive(this, [this](PlaybackStatus) {
-        m_isPlayingChanged.notify();
         onPlaybackStatusChanged();
     });
 
-    currentPlayer()->setDuration(secsToMilisecs(notationPlayback()->totalPlayTime()));
+    currentPlayer()->setDuration(notationPlayback()->totalPlayTime());
 
     notationPlayback()->totalPlayTimeChanged().onReceive(this, [this](const audio::secs_t totalPlaybackTime) {
-        currentPlayer()->setDuration(secsToMilisecs(totalPlaybackTime));
+        currentPlayer()->setDuration(totalPlaybackTime);
         m_totalPlayTimeChanged.notify();
     });
 }
@@ -1582,7 +1929,7 @@ void PlaybackController::updateSoloMuteStates()
         params.forceMute = shouldForceMute;
 
         audio::TrackId trackId = m_instrumentTrackIdMap.at(instrumentTrackId);
-        playback()->setOutputParams(m_currentSequenceId, trackId, std::move(params));
+        playback()->setControlParams(trackId, trackControlParams(instrumentTrackId, params, /*rebuildVolume*/ false, /*rebuildPan*/ false));
     }
 
     updateAuxMuteStates();
@@ -1599,31 +1946,8 @@ void PlaybackController::updateAuxMuteStates()
         }
 
         params.muted = soloMuteState.mute;
-        playback()->setOutputParams(m_currentSequenceId, pair.second, std::move(params));
+        playback()->setControlParams(pair.second, params.control());
     }
-}
-
-bool PlaybackController::actionChecked(const ActionCode& actionCode) const
-{
-    QMap<std::string, bool> isChecked {
-        { LOOP_CODE, isLoopEnabled() },
-        { MIDI_ON_CODE, notationConfiguration()->isMidiInputEnabled() },
-        { INPUT_WRITTEN_PITCH, notationConfiguration()->midiUseWrittenPitch().val },
-        { INPUT_SOUNDING_PITCH, !notationConfiguration()->midiUseWrittenPitch().val },
-        { REPEAT_CODE, notationConfiguration()->isPlayRepeatsEnabled() },
-        { PLAY_CHORD_SYMBOLS_CODE, notationConfiguration()->isPlayChordSymbolsEnabled() },
-        { PAN_CODE, notationConfiguration()->isAutomaticallyPanEnabled() },
-        { METRONOME_CODE, notationConfiguration()->isMetronomeEnabled() },
-        { COUNT_IN_CODE, notationConfiguration()->isCountInEnabled() },
-        { TOGGLE_HEAR_PLAYBACK_WHEN_EDITING_CODE, configuration()->playNotesWhenEditing() }
-    };
-
-    return isChecked[actionCode];
-}
-
-Channel<ActionCode> PlaybackController::actionCheckedChanged() const
-{
-    return m_actionCheckedChanged;
 }
 
 secs_t PlaybackController::totalPlayTime() const
@@ -1679,7 +2003,7 @@ void PlaybackController::setTempoMultiplier(double multiplier)
     bool playing = isPlaying();
 
     if (playing) {
-        pause();
+        doPause();
     }
 
     notationPlayback()->setTempoMultiplier(multiplier);
@@ -1687,7 +2011,7 @@ void PlaybackController::setTempoMultiplier(double multiplier)
     updateLoop();
 
     if (playing) {
-        resume();
+        doResume();
     }
 }
 
@@ -1719,9 +2043,9 @@ void PlaybackController::applyProfile(const SoundProfileName& profileName)
         }
 
         const mpe::PlaybackData& playbackData = notationPlayback()->trackPlaybackData(pair.first);
-        AudioInputParams newInputParams { profile.findResource(playbackData.setupData), {} };
+        AudioSourceParams newSourceParams { profile.findResource(playbackData.setupData), {} };
 
-        playback()->setInputParams(m_currentSequenceId, pair.second, std::move(newInputParams));
+        playback()->setSourceParams(pair.second, newSourceParams);
     }
 
     audioSettingsPtr->setActiveSoundProfile(profileName);
@@ -1745,7 +2069,7 @@ void PlaybackController::setNotation(notation::INotationPtr notation)
 
     m_notation = notation;
 
-    m_isPlayAllowedChanged.notify();
+    m_isPlayAllowedChanged.send(isPlayAllowed());
 
     if (!m_notation) {
         setMasterNotation(nullptr);
@@ -1755,7 +2079,7 @@ void PlaybackController::setNotation(notation::INotationPtr notation)
     setMasterNotation(m_notation->masterNotation());
 
     if (!m_notation->hasVisibleParts()) {
-        pause();
+        doPause();
     }
 
     updateSoloMuteStates();
@@ -1795,11 +2119,15 @@ void PlaybackController::setMasterNotation(notation::IMasterNotationPtr masterNo
     if (m_masterNotation) {
         m_masterNotation->hasPartsChanged().disconnect(this);
         m_masterNotation->playback()->loopBoundariesChanged().disconnect(this);
+        m_masterNotation->playback()->loopEnabledChanged().disconnect(this);
+
+        if (const AutomationDataConstPtr automationData = m_masterNotation->automation()->automationData()) {
+            automationData->changed().disconnect(this);
+        }
     }
 
     m_masterNotation = masterNotation;
 
-    notifyActionCheckedChanged(LOOP_CODE);
     m_totalPlayTimeChanged.notify();
 
     if (!m_masterNotation) {
@@ -1807,12 +2135,22 @@ void PlaybackController::setMasterNotation(notation::IMasterNotationPtr masterNo
     }
 
     m_masterNotation->hasPartsChanged().onNotify(this, [this]() {
-        m_isPlayAllowedChanged.notify();
+        m_isPlayAllowedChanged.send(isPlayAllowed());
     });
 
     m_masterNotation->playback()->loopBoundariesChanged().onNotify(this, [this]() {
         updateLoop();
     });
+
+    m_masterNotation->playback()->loopEnabledChanged().onReceive(this, [this](bool value) {
+        m_loopEnabledChanged.send(value);
+    });
+
+    if (const AutomationDataConstPtr automationData = m_masterNotation->automation()->automationData()) {
+        automationData->changed().onReceive(this, [this](const AutomationChanges& changes) {
+            onAutomationDataChanged(changes);
+        });
+    }
 }
 
 void PlaybackController::setIsExportingAudio(bool exporting)
@@ -1827,31 +2165,6 @@ void PlaybackController::setIsExportingAudio(bool exporting)
     if (exporting && notationPlayback()) {
         notationPlayback()->sendEventsForChangedTracks();
     }
-}
-
-bool PlaybackController::canReceiveAction(const ActionCode& code) const
-{
-    if (!m_masterNotation || !m_masterNotation->hasParts()) {
-        return false;
-    }
-
-    static const std::unordered_set<ActionCode> REQUIRES_MEASURES {
-        PLAY_CODE,
-        PAUSE_CODE,
-        PAUSE_AND_SELECT_CODE,
-        STOP_CODE,
-        REWIND_CODE,
-        LOOP_CODE,
-        LOOP_IN_CODE,
-        LOOP_OUT_CODE,
-    };
-
-    if (muse::contains(REQUIRES_MEASURES, code)) {
-        const MasterScore* score = m_masterNotation->masterScore();
-        return score && score->firstMeasure();
-    }
-
-    return true;
 }
 
 const std::map<TrackId, AudioResourceMeta>& PlaybackController::onlineSounds() const

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -30,7 +30,6 @@ namespace mu::palette {
 class PaletteConfiguration;
 class PaletteProvider;
 class PaletteActionsController;
-class PaletteUiActions;
 class PaletteWorkspaceSetup;
 class PaletteModule : public muse::modularity::IModuleSetup
 {
@@ -62,7 +61,6 @@ public:
 private:
     std::shared_ptr<PaletteProvider> m_paletteProvider;
     std::shared_ptr<PaletteActionsController> m_actionsController;
-    std::shared_ptr<PaletteUiActions> m_paletteUiActions;
     std::shared_ptr<PaletteWorkspaceSetup> m_paletteWorkspaceSetup;
 };
 }

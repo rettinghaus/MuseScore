@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,6 +21,8 @@
  */
 
 #pragma once
+
+#include <unordered_map>
 
 #include "modularity/ioc.h"
 #include "importexport/imagesexport/iimagesexportconfiguration.h"
@@ -51,12 +53,12 @@ public:
     std::vector<UnitType> supportedUnitTypes() const override;
     bool supportsUnitType(UnitType unitType) const override;
 
-    muse::Ret write(notation::INotationPtr notation, muse::io::IODevice& device, const Options& options = Options()) override;
-    muse::Ret writeList(const INotationPtrList& notations, muse::io::IODevice& device, const Options& options = Options()) override;
+    muse::Ret writeSync(notation::INotationPtr notation, muse::io::IODevice& device, const Options& options = Options()) override;
+    muse::Ret writeListSync(const INotationPtrList& notations, muse::io::IODevice& device, const Options& options = Options()) override;
 
 private:
-    qreal pngDpiResolution() const;
-    QHash<void*, int> elementIds(const mu::engraving::Score* score) const;
+    double pngDpiResolution() const;
+    std::unordered_map<void*, int> elementIds(const mu::engraving::Score* score) const;
 
     void writeElementsPositions(muse::XmlStreamWriter& writer, const mu::engraving::Score* score) const;
     void writeSegmentsPositions(muse::XmlStreamWriter& writer, const mu::engraving::Score* score) const;

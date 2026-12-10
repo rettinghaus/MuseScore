@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -23,6 +23,7 @@
 #include "lrcwriter.h"
 
 #include <QBuffer>
+#include <QRegularExpression>
 
 #include "global/io/buffer.h"
 #include "global/io/file.h"
@@ -31,6 +32,9 @@
 #include "engraving/dom/lyrics.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/repeatlist.h"
+
+#include "notation/inotation.h"
+#include "notation/inotationelements.h" // IWYU pragma: keep
 
 using namespace Qt::Literals;
 
@@ -47,7 +51,7 @@ std::vector<INotationWriter::UnitType> LRCWriter::supportedUnitTypes() const
 
 bool LRCWriter::supportsUnitType(UnitType ut) const { return ut == UnitType::PER_PART; }
 
-muse::Ret LRCWriter::write(notation::INotationPtr notation, muse::io::IODevice& device, const Options&)
+muse::Ret LRCWriter::writeSync(notation::INotationPtr notation, muse::io::IODevice& device, const Options&)
 {
     Score* score = notation->elements()->msScore();
     bool enhancedLrc = configuration()->lrcUseEnhancedFormat();
@@ -67,7 +71,7 @@ bool LRCWriter::writeScore(mu::engraving::Score* score, const muse::io::path_t& 
     return File::writeFile(path, outBuf.data());
 }
 
-muse::Ret LRCWriter::writeList(const notation::INotationPtrList&, muse::io::IODevice&, const Options&)
+muse::Ret LRCWriter::writeListSync(const notation::INotationPtrList&, muse::io::IODevice&, const Options&)
 {
     return make_ret(Ret::Code::NotSupported);
 }

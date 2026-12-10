@@ -67,13 +67,14 @@ jobs:
           echo "DO_PUSH_TO_S3=$DO_PUSH_TO_S3" | tee -a $GITHUB_OUTPUT
 
       - name: Clone repository
-        uses: actions/checkout@v6
-
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
       - name: Install Qt for lrelease
         if: steps.configure.outputs.DO_PUSH_TO_S3 == 'true'
         uses: jurplel/install-qt-action@v4
         with:
-          version: 6.10.2
+          version: 6.11.2
           host: "linux"
           target: "desktop"
           arch: "linux_gcc_64"
@@ -82,7 +83,7 @@ jobs:
       - name: Setup environment for pushing to S3
         if: steps.configure.outputs.DO_PUSH_TO_S3 == 'true'
         run: |
-          bash ./buildscripts/ci/tools/s3_install.sh --s3_key ${{ secrets.S3_KEY }} --s3_secret ${{ secrets.S3_SECRET }}
+          bash ./muse/buildscripts/ci/tools/s3_install.sh --s3_key ${{ secrets.S3_KEY }} --s3_secret ${{ secrets.S3_SECRET }}
 
           bash ./buildscripts/ci/tools/make_build_number.sh
           BUILD_NUMBER=$(cat ./build.artifacts/env/build_number.env)

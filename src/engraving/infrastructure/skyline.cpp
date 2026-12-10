@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2023 MuseScore Limited
+ * Copyright (C) 2023 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -33,7 +33,6 @@
 
 #include "shape.h"
 
-using namespace mu;
 using namespace muse::draw;
 
 namespace mu::engraving {
@@ -220,7 +219,7 @@ double SkylineLine::verticalClearanceAbove(const Shape& shapeAbove) const
     return shapeAbove.verticalClearance(m_shape);
 }
 
-double SkylineLine::verticalClaranceBelow(const Shape& shapeBelow) const
+double SkylineLine::verticalClearanceBelow(const Shape& shapeBelow) const
 {
     return m_shape.verticalClearance(shapeBelow);
 }

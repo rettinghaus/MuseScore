@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -25,6 +25,9 @@
 #include <QJsonObject>
 
 #include "async/notifylist.h"
+
+#include "notation/inotationinteraction.h"
+#include "notation/inotationparts.h"
 
 #include "convertercodes.h"
 
@@ -178,11 +181,11 @@ Ret ConverterUtils::applyTranspose(const INotationPtr notation, const TransposeO
         return make_ret(Ret::Code::InternalError);
     }
 
-    interaction->selectAll();
+    interaction->select(SelectionTarget::All);
 
-    bool ok = interaction->transpose(options);
+    Ret ret = interaction->transpose(options);
 
-    return ok ? make_ret(Ret::Code::Ok) : make_ret(Err::TransposeFailed);
+    return ret ? make_ret(Ret::Code::Ok) : make_ret(Err::TransposeFailed);
 }
 
 void ConverterUtils::setVisibleParts(const INotationPtr notation, const std::vector<size_t>& visibleParts)

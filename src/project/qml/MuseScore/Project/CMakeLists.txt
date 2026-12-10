@@ -4,7 +4,7 @@
 # MuseScore Studio
 # Music Composition & Notation
 #
-# Copyright (C) 2021 MuseScore Limited
+# Copyright (C) 2021 MuseScore Limited and others
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License version 3 as
@@ -28,14 +28,20 @@ qt_add_qml_module(project_qml
         audiogenerationsettingsmodel.h
         enums.cpp
         enums.h
+        internal/ConvertFileToScore/convertfiletoscoremodel.cpp
+        internal/ConvertFileToScore/convertfiletoscoremodel.h
+        internal/ConvertFileToScore/filelistmodel.cpp
+        internal/ConvertFileToScore/filelistmodel.h
+        internal/ConvertFileToScore/reviewscorequalitymodel.cpp
+        internal/ConvertFileToScore/reviewscorequalitymodel.h
         internal/Export/exportdialogmodel.cpp
         internal/Export/exportdialogmodel.h
         internal/NewScore/additionalinfomodel.cpp
         internal/NewScore/additionalinfomodel.h
         internal/NewScore/newscoremodel.cpp
         internal/NewScore/newscoremodel.h
-        internal/NewScore/templatepaintview.cpp
-        internal/NewScore/templatepaintview.h
+        internal/NewScore/templateview.cpp
+        internal/NewScore/templateview.h
         internal/NewScore/templatesmodel.cpp
         internal/NewScore/templatesmodel.h
         internal/Properties/projectpropertiesmodel.cpp
@@ -59,8 +65,26 @@ qt_add_qml_module(project_qml
         AskSaveLocationTypeDialog.qml
         AudioGenerationSettings.qml
         AudioGenerationSettingsDialog.qml
+        ConvertFileProcessingDialog.qml
+        ConvertFileToScoreDialog.qml
+        DeleteCloudScoreDialog.qml
+        internal/ConvertFileToScore/ConvertButtonBox.qml
+        internal/ConvertFileToScore/ConvertFromLinkPanel.qml
+        internal/ConvertFileToScore/FileItem.qml
+        internal/ConvertFileToScore/FileRequirements.qml
+        internal/ConvertFileToScore/FileRequirementsPopup.qml
+        internal/ConvertFileToScore/LinkEntryPage.qml
+        internal/ConvertFileToScore/LinkPastePanel.qml
+        internal/ConvertFileToScore/MultipleFilesPanel.qml
+        internal/ConvertFileToScore/SaveAsField.qml
+        internal/ConvertFileToScore/ScoreQualityFeedbackPanel.qml
+        internal/ConvertFileToScore/ScoreQualityRatingPanel.qml
+        internal/ConvertFileToScore/SelectFilePage.qml
+        internal/ConvertFileToScore/SelectedFilesPage.qml
+        internal/ConvertFileToScore/SingleFilePanel.qml
+        internal/ConvertFileToScore/TermsOfUseCheckBox.qml
         ExportDialog.qml
-        internal/Export/AudioSettingsPage.qml
+        internal/Export/AudioSettings.qml
         internal/Export/ExportOptionItem.qml
         internal/Export/ExportOptionsView.qml
         internal/Export/ExportScoresListView.qml
@@ -70,8 +94,12 @@ qt_add_qml_module(project_qml
         internal/Export/MidiSettingsPage.qml
         internal/Export/MnxSettingsPage.qml
         internal/Export/Mp3SettingsPage.qml
-        internal/Export/MusicXmlSettingsPage.qml
         internal/Export/OggSettingsPage.qml
+        internal/Export/FlacSettingsPage.qml
+        internal/Export/WavSettingsPage.qml
+        internal/Export/AacSettingsPage.qml
+        internal/Export/Mp4SettingsPage.qml
+        internal/Export/MusicXmlSettingsPage.qml
         internal/Export/PdfSettingsPage.qml
         internal/Export/PngSettingsPage.qml
         internal/Export/SvgSettingsPage.qml
@@ -98,20 +126,26 @@ qt_add_qml_module(project_qml
         internal/Properties/PropertyItem.qml
         internal/SaveToCloud/SaveLocationOption.qml
         internal/ScoresPage/CloudScoreIndicatorButton.qml
+        internal/ScoresPage/CloudScoresGridView.qml
+        internal/ScoresPage/CloudScoresListView.qml
+        internal/ScoresPage/CloudScoresView.qml
         internal/ScoresPage/RecentScoresView.qml
         internal/ScoresPage/ScoreGridItem.qml
+        internal/ScoresPage/ScoreItemMenuButton.qml
         internal/ScoresPage/ScoreListItem.qml
+        internal/ScoresPage/ScoreProcessingPlaceholder.qml
+        internal/ScoresPage/ScoresGridView.qml
+        internal/ScoresPage/ScoresListView.qml
+        internal/ScoresPage/ScoresView.qml
         internal/ScoresPage/ScoreThumbnail.qml
         Message.qml
         MigrationDialog.qml
         NewScoreDialog.qml
         ProjectPropertiesDialog.qml
         ProjectUploadedDialog.qml
+        ReviewScoreQualityPanel.qml
         SaveToCloudDialog.qml
-        ScoresGridView.qml
-        ScoresListView.qml
         ScoresPage.qml
-        ScoresView.qml
         UploadProgressDialog.qml
     RESOURCES
         internal/Migration/migration.png
@@ -124,7 +158,9 @@ qt_add_qml_module(project_qml
         internal/ScoresPage/images/Placeholder_Other.png
         resources/AudioCom_Waveform.png
         resources/PublishScores.png
+        resources/ScoreProcessing.png
     IMPORTS
+        TARGET muse_cloud_qml
         TARGET muse_ui_qml
         TARGET muse_uicomponents_qml
         TARGET notationscene_qml
@@ -132,11 +168,21 @@ qt_add_qml_module(project_qml
 
 fixup_qml_module_dependencies(project_qml)
 
+target_link_libraries(project_qml PRIVATE
+    muse::uicomponents_qml
+    notationscene_qml
+)
+
 # Necessary for the auto-generated sources
 target_include_directories(project_qml PRIVATE
     internal
+    internal/ConvertFileToScore
     internal/Export
     internal/NewScore
     internal/Properties
     internal/ScoresPage
 )
+
+if (MUE_BUILD_PROJECT_TESTS)
+    add_subdirectory(tests)
+endif()

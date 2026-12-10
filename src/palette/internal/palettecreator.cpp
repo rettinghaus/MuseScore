@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -34,6 +34,7 @@
 #include "engraving/dom/articulation.h"
 #include "engraving/dom/bagpembell.h"
 #include "engraving/dom/barline.h"
+#include "engraving/dom/boxline.h"
 #include "engraving/dom/bracket.h"
 #include "engraving/dom/breath.h"
 #include "engraving/dom/capo.h"
@@ -75,6 +76,7 @@
 #include "engraving/dom/segment.h"
 #include "engraving/dom/slur.h"
 #include "engraving/dom/spacer.h"
+#include "engraving/dom/staff.h"
 #include "engraving/dom/stafftext.h"
 #include "engraving/dom/stringtunings.h"
 #include "engraving/dom/systemtext.h"
@@ -89,6 +91,8 @@
 #include "engraving/dom/vibrato.h"
 #include "engraving/dom/volta.h"
 #include "engraving/dom/whammybar.h"
+
+#include "engraving/editing/editstaffbrackets.h"
 
 using namespace mu;
 using namespace mu::palette;
@@ -117,23 +121,23 @@ struct makeElementImplWrapper {
         } \
     }; \
 
-IMPL_WRAPPER(Dynamic, score->dummy()->segment())
-IMPL_WRAPPER(MeasureRepeat, score->dummy()->segment())
-IMPL_WRAPPER(Hairpin, score->dummy()->segment())
-IMPL_WRAPPER(SystemText, score->dummy()->segment())
-IMPL_WRAPPER(TempoText, score->dummy()->segment())
-IMPL_WRAPPER(StaffText, score->dummy()->segment())
-IMPL_WRAPPER(Expression, score->dummy()->segment())
-IMPL_WRAPPER(PlayTechAnnotation, score->dummy()->segment())
-IMPL_WRAPPER(Capo, score->dummy()->segment())
-IMPL_WRAPPER(StringTunings, score->dummy()->segment())
-IMPL_WRAPPER(RehearsalMark, score->dummy()->segment())
+IMPL_WRAPPER(Dynamic, score->dummy())
+IMPL_WRAPPER(MeasureRepeat, score->dummy())
+IMPL_WRAPPER(Hairpin, score->dummy())
+IMPL_WRAPPER(SystemText, score->dummy())
+IMPL_WRAPPER(TempoText, score->dummy())
+IMPL_WRAPPER(StaffText, score->dummy())
+IMPL_WRAPPER(Expression, score->dummy())
+IMPL_WRAPPER(PlayTechAnnotation, score->dummy())
+IMPL_WRAPPER(Capo, score->dummy())
+IMPL_WRAPPER(StringTunings, score->dummy())
+IMPL_WRAPPER(RehearsalMark, score->dummy())
 
-IMPL_WRAPPER(Jump, score->dummy()->measure())
-IMPL_WRAPPER(MeasureNumber, score->dummy()->measure())
+IMPL_WRAPPER(Jump, score->dummy())
+IMPL_WRAPPER(MeasureNumber, score->dummy())
 
-IMPL_WRAPPER(Fingering, score->dummy()->note())
-IMPL_WRAPPER(NoteHead, score->dummy()->note())
+IMPL_WRAPPER(Fingering, score->dummy())
+IMPL_WRAPPER(NoteHead, score->dummy())
 
 // Dispatcher method ...
 template<class C, typename ... Args>
@@ -200,7 +204,7 @@ PaletteTreePtr PaletteCreator::newDefaultPaletteTree()
     defaultPalette->append(newKeyboardPalette());
     defaultPalette->append(newRepeatsPalette(true));
     defaultPalette->append(newBarLinePalette(true));
-    defaultPalette->append(newLayoutPalette(true));
+    defaultPalette->append(newLayoutPalette());
     defaultPalette->append(newBracketsPalette());
     defaultPalette->append(newOrnamentsPalette(true));
     defaultPalette->append(newBreathPalette(true));
@@ -228,15 +232,14 @@ PalettePtr PaletteCreator::newBeamPalette()
     sp->setDrawGrid(true);
     sp->setVisible(false);
 
-    sp->appendActionIcon(ActionIconType::BEAM_AUTO, "beam-auto")->mag = 1.4;
-    sp->appendActionIcon(ActionIconType::BEAM_NONE, "beam-none")->mag = 1.4;
-    sp->appendActionIcon(ActionIconType::BEAM_BREAK_LEFT, "beam-break-left")->mag = 1.4;
-    sp->appendActionIcon(ActionIconType::BEAM_BREAK_INNER_8TH, "beam-break-inner-8th")->mag = 1.4;
-    sp->appendActionIcon(ActionIconType::BEAM_BREAK_INNER_16TH, "beam-break-inner-16th")->mag = 1.4;
-    sp->appendActionIcon(ActionIconType::BEAM_JOIN, "beam-join")->mag = 1.4;
-
-    sp->appendActionIcon(ActionIconType::BEAM_FEATHERED_DECELERATE, "beam-feathered-decelerate");
-    sp->appendActionIcon(ActionIconType::BEAM_FEATHERED_ACCELERATE, "beam-feathered-accelerate");
+    sp->appendActionIcon(ActionIconType::BEAM_AUTO)->mag = 1.4;
+    sp->appendActionIcon(ActionIconType::BEAM_NONE)->mag = 1.4;
+    sp->appendActionIcon(ActionIconType::BEAM_BREAK_LEFT)->mag = 1.4;
+    sp->appendActionIcon(ActionIconType::BEAM_BREAK_INNER_8TH)->mag = 1.4;
+    sp->appendActionIcon(ActionIconType::BEAM_BREAK_INNER_16TH)->mag = 1.4;
+    sp->appendActionIcon(ActionIconType::BEAM_JOIN)->mag = 1.4;
+    sp->appendActionIcon(ActionIconType::BEAM_FEATHERED_DECELERATE)->mag = 1.4;
+    sp->appendActionIcon(ActionIconType::BEAM_FEATHERED_ACCELERATE)->mag = 1.4;
 
     return sp;
 }
@@ -279,8 +282,9 @@ PalettePtr PaletteCreator::newDynamicsPalette(bool defaultPalette)
         auto hairpin = Factory::makeHairpin(paletteScore()->dummy());
         hairpin->setHairpinType(hairpinType);
         qreal mag = (hairpinType == HairpinType::CRESC_LINE || hairpinType == HairpinType::DIM_LINE) ? 1 : 0.9;
-        const QPointF offset = (hairpinType == HairpinType::CRESC_LINE || hairpinType == HairpinType::DIM_LINE)
-                               ? QPointF(1, 0.25) : QPointF(0, 0);
+        const QPointF offset = hairpinType == HairpinType::CRESC_LINE ? QPointF(1, 0.25)
+                               : hairpinType == HairpinType::DIM_LINE ? QPointF(1, 0.0)
+                               : QPointF(0, 0);
         sp->appendElement(hairpin, hairpin->subtypeUserName(), mag, offset);
     }
 
@@ -297,16 +301,16 @@ PalettePtr PaletteCreator::newKeySigPalette()
     sp->setYOffset(1.0);
 
     for (int i = 0; i < 7; ++i) {
-        auto k = Factory::makeKeySig(paletteScore()->dummy()->segment());
+        auto k = Factory::makeKeySig(paletteScore()->dummy());
         k->setKey(Key(i + 1));
         sp->appendElement(k, TConv::userName(Key(i + 1)));
     }
     for (int i = -7; i < 0; ++i) {
-        auto k = Factory::makeKeySig(paletteScore()->dummy()->segment());
+        auto k = Factory::makeKeySig(paletteScore()->dummy());
         k->setKey(Key(i));
         sp->appendElement(k, TConv::userName(Key(i)));
     }
-    auto k = Factory::makeKeySig(paletteScore()->dummy()->segment());
+    auto k = Factory::makeKeySig(paletteScore()->dummy());
     k->setKey(Key::C);
     sp->appendElement(k, TConv::userName(Key::C));
 
@@ -315,7 +319,7 @@ PalettePtr PaletteCreator::newKeySigPalette()
     nke.setConcertKey(Key::C);
     nke.setCustom(true);
     nke.setMode(KeyMode::NONE);
-    auto nk = Factory::makeKeySig(paletteScore()->dummy()->segment());
+    auto nk = Factory::makeKeySig(paletteScore()->dummy());
     nk->setKeySigEvent(nke);
     sp->appendElement(nk, TConv::userName(Key::C, true));
 
@@ -345,8 +349,8 @@ PalettePtr PaletteCreator::newAccidentalsPalette(bool defaultPalette)
     }
 
     if (!defaultPalette) {
-        sp->appendActionIcon(ActionIconType::PARENTHESES, "add-parentheses");
-        sp->appendActionIcon(ActionIconType::BRACKETS, "add-brackets");
+        sp->appendActionIcon(ActionIconType::PARENTHESES);
+        sp->appendActionIcon(ActionIconType::BRACKETS);
     }
 
     return sp;
@@ -362,7 +366,7 @@ PalettePtr PaletteCreator::newBarLinePalette(bool defaultPalette)
 
     // bar line styles
     for (const BarLineTableItem& bti : BarLine::barLineTable) {
-        auto b = Factory::makeBarLine(paletteScore()->dummy()->segment());
+        auto b = Factory::makeBarLine(paletteScore()->dummy());
         b->setBarLineType(bti.type);
         sp->appendElement(b, bti.userName);
     }
@@ -379,7 +383,7 @@ PalettePtr PaletteCreator::newBarLinePalette(bool defaultPalette)
             { BARLINE_SPAN_SHORT2_FROM, BARLINE_SPAN_SHORT2_TO, muse::TranslatableString("engraving/sym", "Short barline 2") }, // Not in SMuFL
         };
         for (auto span : spans) {
-            auto b = Factory::makeBarLine(paletteScore()->dummy()->segment());
+            auto b = Factory::makeBarLine(paletteScore()->dummy());
             b->setBarLineType(BarLineType::NORMAL);
             b->setSpanFrom(span.from);
             b->setSpanTo(span.to);
@@ -474,7 +478,7 @@ PalettePtr PaletteCreator::newRepeatsPalette(bool defaultPalette)
             continue;
         }
 
-        auto b = Factory::makeBarLine(paletteScore()->dummy()->segment());
+        auto b = Factory::makeBarLine(paletteScore()->dummy());
         b->setBarLineType(bti.type);
         PaletteCellPtr cell = sp->appendElement(b, bti.userName);
         cell->drawStaff = false;
@@ -525,7 +529,7 @@ PalettePtr PaletteCreator::newRepeatsPalette(bool defaultPalette)
     return sp;
 }
 
-PalettePtr PaletteCreator::newLayoutPalette(bool defaultPalette)
+PalettePtr PaletteCreator::newLayoutPalette()
 {
     PalettePtr sp = std::make_shared<Palette>(iocContext(), Palette::Type::Layout);
     //: The name of a palette
@@ -537,20 +541,16 @@ PalettePtr PaletteCreator::newLayoutPalette(bool defaultPalette)
         LayoutBreakType::LINE,
         LayoutBreakType::PAGE,
         LayoutBreakType::SECTION,
+        LayoutBreakType::NOBREAK
     };
     for (LayoutBreakType layoutBreakType : layoutBreaks) {
-        auto lb = Factory::makeLayoutBreak(paletteScore()->dummy()->measure());
+        auto lb = Factory::makeLayoutBreak(paletteScore()->dummy());
         lb->setLayoutBreakType(layoutBreakType);
         sp->appendElement(lb, TConv::userName(layoutBreakType));
     }
 
-    if (!defaultPalette) {
-        auto lb = Factory::makeLayoutBreak(paletteScore()->dummy()->measure());
-        lb->setLayoutBreakType(LayoutBreakType::NOBREAK);
-        sp->appendElement(lb, TConv::userName(LayoutBreakType::NOBREAK));
-    }
-
-    sp->appendActionIcon(ActionIconType::SYSTEM_LOCK, "toggle-system-lock");
+    sp->appendActionIcon(ActionIconType::SYSTEM_LOCK);
+    sp->appendActionIcon(ActionIconType::PAGE_LOCK);
 
     static const std::vector<SpacerType> spacers  {
         SpacerType::DOWN,
@@ -558,19 +558,21 @@ PalettePtr PaletteCreator::newLayoutPalette(bool defaultPalette)
         SpacerType::FIXED
     };
     for (SpacerType spacerType : spacers) {
-        auto spacer = Factory::makeSpacer(paletteScore()->dummy()->measure());
+        auto spacer = Factory::makeSpacer(paletteScore()->dummy());
         spacer->setSpacerType(spacerType);
         spacer->setGap(3_sp);
         PaletteCellPtr cell = sp->appendElement(spacer, spacer->subtypeUserName());
         cell->mag = .7;
     }
 
-    sp->appendActionIcon(ActionIconType::VFRAME, "insert-vbox", FRAME_MAG);
-    sp->appendActionIcon(ActionIconType::HFRAME, "insert-hbox", FRAME_MAG);
-    sp->appendActionIcon(ActionIconType::TFRAME, "insert-textframe", FRAME_MAG);
-    sp->appendActionIcon(ActionIconType::FFRAME, "insert-fretframe", FRAME_MAG);
-    sp->appendActionIcon(ActionIconType::STAFF_TYPE_CHANGE, "insert-staff-type-change");
-    sp->appendActionIcon(ActionIconType::MEASURE, "insert-measure");
+    sp->appendActionIcon(ActionIconType::VFRAME, FRAME_MAG);
+    sp->appendActionIcon(ActionIconType::HFRAME, FRAME_MAG);
+    sp->appendActionIcon(ActionIconType::TFRAME, FRAME_MAG);
+    sp->appendActionIcon(ActionIconType::FFRAME, FRAME_MAG);
+    sp->appendActionIcon(ActionIconType::STAFF_TYPE_CHANGE);
+    sp->appendActionIcon(ActionIconType::MEASURE);
+    sp->appendActionIcon(ActionIconType::STAVE_SHARING_CHANGE);
+    sp->appendActionIcon(ActionIconType::RESET_STAVE_SHARING_CHANGE);
 
     return sp;
 }
@@ -624,7 +626,7 @@ PalettePtr PaletteCreator::newFingeringPalette(bool defaultPalette)
     };
     // include additional symbol-based fingerings (temporarily?) implemented as articulations
     for (auto i : defaultPalette ? defaultLute : masterLute) {
-        auto s = Factory::makeArticulation(paletteScore()->dummy()->chord());
+        auto s = Factory::makeArticulation(paletteScore()->dummy());
         s->setSymId(i);
         sp->appendElement(s, s->subtypeUserName());
     }
@@ -640,13 +642,13 @@ PalettePtr PaletteCreator::newTremoloPalette()
     sp->setVisible(false);
 
     for (int i = int(TremoloType::R8); i <= int(TremoloType::BUZZ_ROLL); ++i) {
-        auto tremolo = Factory::makeTremoloSingleChord(paletteScore()->dummy()->chord());
+        auto tremolo = Factory::makeTremoloSingleChord(paletteScore()->dummy());
         tremolo->setTremoloType(TremoloType(i));
         sp->appendElement(tremolo, tremolo->subtypeUserName());
     }
 
-    for (int i = int(TremoloType::C8); i <= int(TremoloType::C64); ++i) {
-        auto tremolo = Factory::makeTremoloTwoChord(paletteScore()->dummy()->chord());
+    for (int i = int(TremoloType::C8); i <= int(TremoloType::C256); ++i) {
+        auto tremolo = Factory::makeTremoloTwoChord(paletteScore()->dummy());
         tremolo->setTremoloType(TremoloType(i));
         sp->appendElement(tremolo, tremolo->subtypeUserName());
     }
@@ -659,7 +661,7 @@ PalettePtr PaletteCreator::newTremoloPalette()
     };
     // include additional symbol-based tremolo articulations, implemented as articulations
     for (auto i : dots) {
-        auto s = Factory::makeArticulation(paletteScore()->dummy()->chord());
+        auto s = Factory::makeArticulation(paletteScore()->dummy());
         s->setSymId(i);
         sp->appendElement(s, s->subtypeUserName());
     }
@@ -686,7 +688,7 @@ PalettePtr PaletteCreator::newNoteHeadsPalette()
         sp->appendElement(nh, TConv::userName((NoteHeadGroup(i))));
     }
 
-    sp->appendActionIcon(ActionIconType::PARENTHESES, "add-parentheses");
+    sp->appendActionIcon(ActionIconType::PARENTHESES);
 
     return sp;
 }
@@ -767,7 +769,7 @@ PalettePtr PaletteCreator::newArticulationsPalette(bool defaultPalette)
     };
 
     for (SymId articulationType : defaultPalette ? defaultArticulations : masterArticulations) {
-        auto artic = Factory::makeArticulation(paletteScore()->dummy()->chord());
+        auto artic = Factory::makeArticulation(paletteScore()->dummy());
         artic->setSymId(articulationType);
         sp->appendElement(artic, artic->subtypeUserName());
     }
@@ -819,7 +821,7 @@ PalettePtr PaletteCreator::newOrnamentsPalette(bool defaultPalette)
     };
 
     for (auto ornamentType : defaultPalette ? defaultOrnaments : masterOrnaments) {
-        auto ornament = Factory::makeOrnament(paletteScore()->dummy()->chord());
+        auto ornament = Factory::makeOrnament(paletteScore()->dummy());
         ornament->setSymId(ornamentType);
         qreal mag = ornament->symId() == SymId::ornamentTrill ? 1.0 : 1.2;
         sp->appendElement(ornament, ornament->subtypeUserName(), mag);
@@ -937,17 +939,23 @@ PalettePtr PaletteCreator::newBracketsPalette()
         { BracketType::GROUP,  QT_TRANSLATE_NOOP("palette", "Group bracket") }
     } };
 
-    static Part* bracketItemOwnerPart = new Part(paletteScore());
-    static Staff* bracketItemOwner = Factory::createStaff(bracketItemOwnerPart);
-    bracketItemOwner->setBracketType(types.size() - 1, BracketType::NORMAL);
+    static Part* bracketItemOwnerPart = nullptr;
+    static Staff* bracketItemOwner = nullptr;
+    if (!bracketItemOwner) {
+        bracketItemOwnerPart = new Part(paletteScore());
+        bracketItemOwner = Factory::createStaff(bracketItemOwnerPart);
+        paletteScore()->appendStaff(bracketItemOwner);
+    }
+
+    EditStaffBrackets::setBracketType(paletteScore(), bracketItemOwner->idx(), types.size() - 1, BracketType::NORMAL);
 
     for (size_t i = 0; i < types.size(); ++i) {
         auto b1 = Factory::makeBracket(paletteScore()->dummy());
-        auto bi1 = bracketItemOwner->brackets()[i];
+        auto bi1 = paletteScore()->brackets(bracketItemOwner->idx())[i];
         const auto& type = types[i];
         bi1->setBracketType(type.first);
         b1->setBracketItem(bi1);
-        sp->appendElement(b1, type.second); // Bracket, Brace, Square, Line
+        sp->appendElement(b1, type.second); // Bracket, Brace, Square, Line, Group
     }
     return sp;
 }
@@ -962,27 +970,28 @@ PalettePtr PaletteCreator::newBreathPalette(bool defaultPalette)
 
     // Fermatas
 
-    static const SymIdList defaultFermatas {
-        SymId::fermataAbove,
-        SymId::fermataShortAbove,
-        SymId::fermataLongAbove
+    static const std::vector<FermataType> defaultFermatas {
+        FermataType::Normal,
+        FermataType::Short,
+        FermataType::Long
     };
 
-    static const SymIdList masterFermatas {
-        SymId::fermataAbove,
-        SymId::fermataShortAbove,
-        SymId::fermataLongAbove,
-        SymId::fermataLongHenzeAbove,
-        SymId::fermataShortHenzeAbove,
-        SymId::fermataVeryLongAbove,
-        SymId::fermataVeryShortAbove,
+    static const std::vector<FermataType> masterFermatas {
+        FermataType::Normal,
+        FermataType::Short,
+        FermataType::Long,
+        FermataType::LongHenze,
+        FermataType::ShortHenze,
+        FermataType::VeryLong,
+        FermataType::VeryShort,
+        FermataType::Curlew
     };
 
     // Breaths
 
-    for (auto i : defaultPalette ? defaultFermatas : masterFermatas) {
-        auto f = Factory::makeFermata(paletteScore()->dummy()->segment());
-        f->setSymIdAndTimeStretch(i);
+    for (FermataType type : defaultPalette ? defaultFermatas : masterFermatas) {
+        auto f = Factory::makeFermata(paletteScore()->dummy());
+        f->setFermataTypeAndTimeStretch(type);
         sp->appendElement(f, f->subtypeUserName());
     }
 
@@ -990,7 +999,7 @@ PalettePtr PaletteCreator::newBreathPalette(bool defaultPalette)
         if ((breath.id == SymId::chantCaesura || breath.id == SymId::caesuraSingleStroke) && defaultPalette) {
             continue;
         }
-        auto a = Factory::makeBreath(paletteScore()->dummy()->segment());
+        auto a = Factory::makeBreath(paletteScore()->dummy());
         a->setSymId(breath.id);
         a->setPause(breath.pause);
         sp->appendElement(a, SymNames::userNameForSymId(breath.id));
@@ -1012,7 +1021,7 @@ PalettePtr PaletteCreator::newArpeggioPalette()
             // Deprecated, now handled by CHORD_BRACKET
             continue;
         }
-        auto a = Factory::makeArpeggio(paletteScore()->dummy()->chord());
+        auto a = Factory::makeArpeggio(paletteScore()->dummy());
         a->setArpeggioType(ArpeggioType(i));
         sp->appendElement(a, a->arpeggioTypeName());
     }
@@ -1036,20 +1045,20 @@ PalettePtr PaletteCreator::newArpeggioPalette()
     };
 
     for (ChordLineType chordLineType : chordLineTypes) {
-        auto cl = Factory::makeChordLine(paletteScore()->dummy()->chord());
+        auto cl = Factory::makeChordLine(paletteScore()->dummy());
         cl->setChordLineType(chordLineType);
         sp->appendElement(cl, cl->chordLineTypeName());
     }
 
     for (ChordLineType chordLineType : chordLineTypes) {
-        auto cl = Factory::makeChordLine(paletteScore()->dummy()->chord());
+        auto cl = Factory::makeChordLine(paletteScore()->dummy());
         cl->setChordLineType(chordLineType);
         cl->setStraight(true);
         sp->appendElement(cl, cl->chordLineTypeName());
     }
 
     for (ChordLineType chordLineType : chordLineTypes) {
-        auto cl = Factory::makeChordLine(paletteScore()->dummy()->chord());
+        auto cl = Factory::makeChordLine(paletteScore()->dummy());
         cl->setChordLineType(chordLineType);
         cl->setStraight(true);
         cl->setWavy(true);
@@ -1084,7 +1093,7 @@ PalettePtr PaletteCreator::newClefsPalette(bool defaultPalette)
     };
 
     for (ClefType clefType : defaultPalette ? clefsDefault : clefsMaster) {
-        auto clef = Factory::makeClef(paletteScore()->dummy()->segment());
+        auto clef = Factory::makeClef(paletteScore()->dummy());
         clef->setClefType(ClefTypeList(clefType, clefType));
         sp->appendElement(clef, TConv::userName(clefType));
     }
@@ -1100,14 +1109,14 @@ PalettePtr PaletteCreator::newGraceNotePalette()
     sp->setDrawGrid(true);
     sp->setVisible(false);
 
-    sp->appendActionIcon(ActionIconType::ACCIACCATURA,  "acciaccatura");
-    sp->appendActionIcon(ActionIconType::APPOGGIATURA,  "appoggiatura");
-    sp->appendActionIcon(ActionIconType::GRACE4,        "grace4");
-    sp->appendActionIcon(ActionIconType::GRACE16,       "grace16");
-    sp->appendActionIcon(ActionIconType::GRACE32,       "grace32");
-    sp->appendActionIcon(ActionIconType::GRACE8_AFTER,  "grace8after");
-    sp->appendActionIcon(ActionIconType::GRACE16_AFTER, "grace16after");
-    sp->appendActionIcon(ActionIconType::GRACE32_AFTER, "grace32after");
+    sp->appendActionIcon(ActionIconType::ACCIACCATURA);
+    sp->appendActionIcon(ActionIconType::APPOGGIATURA);
+    sp->appendActionIcon(ActionIconType::GRACE4);
+    sp->appendActionIcon(ActionIconType::GRACE16);
+    sp->appendActionIcon(ActionIconType::GRACE32);
+    sp->appendActionIcon(ActionIconType::GRACE8_AFTER);
+    sp->appendActionIcon(ActionIconType::GRACE16_AFTER);
+    sp->appendActionIcon(ActionIconType::GRACE32_AFTER);
 
     return sp;
 }
@@ -1220,6 +1229,7 @@ PalettePtr PaletteCreator::newLinesPalette(bool defaultPalette)
 
     pedal = makeElement<Pedal>(paletteScore());
     pedal->setLineVisible(false);
+    pedal->setEndHookType(HookType::ROSETTE);
     pedal->setBeginText(pedal->propertyDefault(Pid::BEGIN_TEXT).value<String>());
     pedal->setContinueText(pedal->propertyDefault(Pid::CONTINUE_TEXT).value<String>());
     pedal->setEndText(pedal->propertyDefault(Pid::END_TEXT).value<String>());
@@ -1305,9 +1315,9 @@ PalettePtr PaletteCreator::newLinesPalette(bool defaultPalette)
     leftArrowLine->setBeginHookType(HookType::ARROW);
     sp->appendElement(leftArrowLine, QT_TRANSLATE_NOOP("palette", "Line (left arrowhead)"));
 
-    sp->appendActionIcon(ActionIconType::NOTE_ANCHORED_LINE, "add-noteline", 2);
+    sp->appendActionIcon(ActionIconType::NOTE_ANCHORED_LINE, 2);
 
-    auto a = Factory::makeAmbitus(paletteScore()->dummy()->segment());
+    auto a = Factory::makeAmbitus(paletteScore()->dummy());
     sp->appendElement(a, QT_TRANSLATE_NOOP("palette", "Ambitus"));
 
     auto letRing = makeElement<LetRing>(paletteScore());
@@ -1336,10 +1346,13 @@ PalettePtr PaletteCreator::newLinesPalette(bool defaultPalette)
                                      QT_TRANSLATE_NOOP("palette", "Chord bracket (play with right hand)") };
     for (int i = 0; i < 3; ++i) {
         DirectionV hookPos = DirectionV(i);
-        auto c = Factory::makeChordBracket(paletteScore()->dummy()->chord());
+        auto c = Factory::makeChordBracket(paletteScore()->dummy());
         c->setProperty(Pid::BRACKET_HOOK_POS, hookPos);
         sp->appendElement(c, names[i]);
     }
+
+    auto boxLine = makeElement<BoxLine>(paletteScore());
+    sp->appendElement(boxLine, QT_TRANSLATE_NOOP("palette", "Box (staff-attached)"));
 
     return sp;
 }
@@ -1667,7 +1680,7 @@ PalettePtr PaletteCreator::newTimePalette(bool defaultPalette)
     };
 
     for (const TS& timeSignatureType : defaultPalette ? defaultTimeSignatureList : masterTimeSignatureList) {
-        auto timeSignature = Factory::makeTimeSig(paletteScore()->dummy()->segment());
+        auto timeSignature = Factory::makeTimeSig(paletteScore()->dummy());
         timeSignature->setSig(Fraction(timeSignatureType.numerator, timeSignatureType.denominator), timeSignatureType.type);
         sp->appendElement(timeSignature, timeSignatureType.name);
     }
@@ -1721,7 +1734,7 @@ PalettePtr PaletteCreator::newFretboardDiagramPalette(bool defaultPalette)
     };
 
     for (const FretDiagramInfo& fretboardDiagram : fretboardDiagrams) {
-        auto fret = Factory::makeFretDiagram(paletteScore()->dummy()->segment());
+        auto fret = Factory::makeFretDiagram(paletteScore()->dummy());
 
         if (fretboardDiagram.harmony.empty()) {
             fret->clear();
@@ -1734,7 +1747,7 @@ PalettePtr PaletteCreator::newFretboardDiagramPalette(bool defaultPalette)
     }
 
     if (!defaultPalette) {
-        sp->appendActionIcon(ActionIconType::FFRAME, "insert-fretframe", FRAME_MAG);
+        sp->appendActionIcon(ActionIconType::FFRAME, FRAME_MAG);
     }
 
     return sp;
@@ -1773,15 +1786,15 @@ PalettePtr PaletteCreator::newGuitarPalette(bool defaultPalette)
         sp->appendElement(vibrato, TConv::userName(vibratoType));
     }
 
-    sp->appendActionIcon(ActionIconType::DIVE, "dive", 1.5);
-    sp->appendActionIcon(ActionIconType::PRE_DIVE, "pre-dive", 1.5);
-    sp->appendActionIcon(ActionIconType::DIP, "dip", 1.4);
-    sp->appendActionIcon(ActionIconType::SCOOP, "scoop", 1.5);
+    sp->appendActionIcon(ActionIconType::DIVE, 1.5);
+    sp->appendActionIcon(ActionIconType::PRE_DIVE, 1.5);
+    sp->appendActionIcon(ActionIconType::DIP, 1.4);
+    sp->appendActionIcon(ActionIconType::SCOOP, 1.5);
 
-    sp->appendActionIcon(ActionIconType::STANDARD_BEND, "standard-bend", 1.5);
-    sp->appendActionIcon(ActionIconType::PRE_BEND, "pre-bend", 1.5);
-    sp->appendActionIcon(ActionIconType::GRACE_NOTE_BEND, "grace-note-bend", 1.4);
-    sp->appendActionIcon(ActionIconType::SLIGHT_BEND, "slight-bend", 1.5);
+    sp->appendActionIcon(ActionIconType::STANDARD_BEND, 1.5);
+    sp->appendActionIcon(ActionIconType::PRE_BEND, 1.5);
+    sp->appendActionIcon(ActionIconType::GRACE_NOTE_BEND, 1.4);
+    sp->appendActionIcon(ActionIconType::SLIGHT_BEND, 1.5);
 
     const char* finger = "pimac";
     for (unsigned i = 0; i < strlen(finger); ++i) {
@@ -1806,11 +1819,11 @@ PalettePtr PaletteCreator::newGuitarPalette(bool defaultPalette)
         sp->appendElement(f, QT_TRANSLATE_NOOP("palette", "String number %1"));
     }
 
-    auto lhTapping = Factory::makeTapping(paletteScore()->dummy()->chord());
+    auto lhTapping = Factory::makeTapping(paletteScore()->dummy());
     lhTapping->setHand(TappingHand::LEFT);
     sp->appendElement(lhTapping, QT_TRANSLATE_NOOP("palette", "Left-hand tapping"), 1.0);
 
-    auto rhTapping = Factory::makeTapping(paletteScore()->dummy()->chord());
+    auto rhTapping = Factory::makeTapping(paletteScore()->dummy());
     rhTapping->setHand(TappingHand::RIGHT);
     sp->appendElement(rhTapping, QT_TRANSLATE_NOOP("palette", "Right-hand tapping"), 1.0);
 
@@ -1824,7 +1837,7 @@ PalettePtr PaletteCreator::newGuitarPalette(bool defaultPalette)
     };
 
     for (auto i : luteSymbols) {
-        auto s = Factory::makeArticulation(paletteScore()->dummy()->chord());
+        auto s = Factory::makeArticulation(paletteScore()->dummy());
         s->setSymId(i);
         sp->appendElement(s, s->subtypeUserName());
     }
@@ -1858,7 +1871,7 @@ PalettePtr PaletteCreator::newGuitarPalette(bool defaultPalette)
         sp->appendElement(pta, TConv::userName(playTechAnnotation.playTechType), 0.8)->setElementTranslated(true);
     }
 
-    sp->appendActionIcon(ActionIconType::FFRAME, "insert-fretframe", FRAME_MAG);
+    sp->appendActionIcon(ActionIconType::FFRAME, FRAME_MAG);
 
     return sp;
 }
@@ -1872,6 +1885,7 @@ PalettePtr PaletteCreator::newKeyboardPalette()
 
     auto pedal = makeElement<Pedal>(paletteScore());
     pedal->setLineVisible(false);
+    pedal->setEndHookType(HookType::ROSETTE);
     pedal->setBeginText(pedal->propertyDefault(Pid::BEGIN_TEXT).value<String>());
     pedal->setContinueText(pedal->propertyDefault(Pid::CONTINUE_TEXT).value<String>());
     pedal->setEndText(pedal->propertyDefault(Pid::END_TEXT).value<String>());
@@ -1921,7 +1935,7 @@ PalettePtr PaletteCreator::newKeyboardPalette()
                                      QT_TRANSLATE_NOOP("palette", "Chord bracket (play with right hand)") };
     for (int i = 0; i < 3; ++i) {
         DirectionV hookPos = DirectionV(i);
-        auto c = Factory::makeChordBracket(paletteScore()->dummy()->chord());
+        auto c = Factory::makeChordBracket(paletteScore()->dummy());
         c->setProperty(Pid::BRACKET_HOOK_POS, hookPos);
         sp->appendElement(c, names[i]);
     }
@@ -1961,7 +1975,7 @@ PalettePtr PaletteCreator::newPitchPalette(bool defaultPalette)
         sp->appendElement(ottava, ottava->subtypeUserName());
     }
 
-    auto a = Factory::makeAmbitus(paletteScore()->dummy()->segment());
+    auto a = Factory::makeAmbitus(paletteScore()->dummy());
     sp->appendElement(a, QT_TRANSLATE_NOOP("palette", "Ambitus"));
     return sp;
 }
@@ -1974,10 +1988,10 @@ PalettePtr PaletteCreator::newHarpPalette()
     sp->setDrawGrid(true);
     sp->setVisible(false);
 
-    auto pedalDiagram = Factory::makeHarpPedalDiagram(paletteScore()->dummy()->segment());
+    auto pedalDiagram = Factory::makeHarpPedalDiagram(paletteScore()->dummy());
     sp->appendElement(pedalDiagram, QT_TRANSLATE_NOOP("palette", "Harp pedal diagram"));
 
-    auto pedalTextDiagram = Factory::makeHarpPedalDiagram(paletteScore()->dummy()->segment());
+    auto pedalTextDiagram = Factory::makeHarpPedalDiagram(paletteScore()->dummy());
     pedalTextDiagram->setIsDiagram(false);
 
     sp->appendElement(pedalTextDiagram, QT_TRANSLATE_NOOP("palette", "Harp pedal text diagram"));
@@ -2027,14 +2041,14 @@ PalettePtr PaletteCreator::newHandbellsPalette(bool defaultPalette)
     };
 
     for (SymId symId : standardHandbellsArticSymbols) {
-        auto artic = Factory::makeArticulation(paletteScore()->dummy()->chord());
+        auto artic = Factory::makeArticulation(paletteScore()->dummy());
         artic->setSymId(symId);
         sp->appendElement(artic, artic->subtypeUserName(),
                           symId == SymId::handbellsGyro ? 0.7 : symId == SymId::handbellsMalletBellSuspended ? 1.4 : 1.0);
     }
 
     for (ArticulationTextType textType : handbellsTextTypes) {
-        auto artic = Factory::makeArticulation(paletteScore()->dummy()->chord());
+        auto artic = Factory::makeArticulation(paletteScore()->dummy());
         artic->setTextType(textType);
         sp->appendElement(artic, artic->subtypeUserName(), 1.1);
     }
@@ -2056,7 +2070,7 @@ PalettePtr PaletteCreator::newHandbellsPalette(bool defaultPalette)
         };
 
         for (SymId symId : additionalHandbellsArticSymbols) {
-            auto artic = Factory::makeArticulation(paletteScore()->dummy()->chord());
+            auto artic = Factory::makeArticulation(paletteScore()->dummy());
             artic->setSymId(symId);
             sp->appendElement(artic, artic->subtypeUserName());
         }

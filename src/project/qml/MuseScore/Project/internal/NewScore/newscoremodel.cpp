@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,9 +19,14 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #include "newscoremodel.h"
-#include "ui/view/musicalsymbolcodes.h"
+
 #include "log.h"
+
+#include "ui/view/musicalsymbolcodes.h"
+
+#include "types/projectcreateoptions.h"
 
 using namespace mu::project;
 using namespace mu::notation;
@@ -57,7 +62,7 @@ bool NewScoreModel::createScore(const QVariant& info)
         return false;
     }
 
-    globalContext()->setCurrentProject(project);
+    projectSession()->setProject(project);
 
     bool isScoreCreatedFromInstruments = options.templatePath.empty();
     updatePreferredScoreCreationMode(isScoreCreatedFromInstruments);
@@ -115,8 +120,9 @@ ProjectCreateOptions NewScoreModel::parseOptions(const QVariantMap& info) const
         pi.instrumentTemplate = instrumentsRepository()->instrumentTemplate(instrumentId);
         pi.isExistingPart = objMap["isExistingPart"].toBool();
         pi.isSoloist = objMap["isSoloist"].toBool();
+        pi.tablatureOption = static_cast<TablatureOption>(objMap.value("tablatureOption", 0).toInt()); // missing: Notation
 
-        scoreOptions.parts << pi;
+        scoreOptions.parts.push_back(pi);
     }
 
     QVariantMap orderMap = info["scoreOrder"].toMap();

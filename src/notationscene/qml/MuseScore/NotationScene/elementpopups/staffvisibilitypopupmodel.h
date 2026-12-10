@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -30,7 +30,7 @@
 #include <qqmlintegration.h>
 
 #include "async/asyncable.h"
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
 #include "modularity/ioc.h"
 
 #include "engraving/types/types.h"
@@ -82,7 +82,7 @@ class EmptyStavesVisibilityModel : public QAbstractItemModel, public muse::Conte
 
     QML_ELEMENT;
 
-    muse::ContextInject<context::IGlobalContext> globalContext { this };
+    muse::ContextInject<project::IProjectSession> projectSession { this };
 
 public:
     explicit EmptyStavesVisibilityModel(QObject* parent = nullptr);

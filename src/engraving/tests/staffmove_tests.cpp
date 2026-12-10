@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,7 +22,6 @@
 
 #include <gtest/gtest.h>
 
-#include "engraving/compat/scoreaccess.h"
 #include "engraving/dom/excerpt.h"
 #include "engraving/dom/factory.h"
 #include "engraving/dom/linkedobjects.h"
@@ -31,14 +30,16 @@
 #include "engraving/dom/measure.h"
 #include "engraving/dom/part.h"
 #include "engraving/dom/segment.h"
+#include "engraving/editing/editcrossstaff.h"
 #include "engraving/editing/editstaff.h"
+#include "engraving/editing/transaction/transaction.h"
 
 #include "utils/scorerw.h"
 #include "utils/scorecomp.h"
 
 using namespace mu::engraving;
 
-static const String STAFF_MOVE_DIR(u"staffmove_data/");
+static const muse::io::path_t STAFF_MOVE_DIR("staffmove_data/");
 
 class Engraving_StaffMoveTests : public ::testing::Test
 {
@@ -46,20 +47,21 @@ class Engraving_StaffMoveTests : public ::testing::Test
 
 TEST_F(Engraving_StaffMoveTests, hiddenStaff)
 {
-    MasterScore* score = ScoreRW::readScore(STAFF_MOVE_DIR + u"hiddenStaff.mscx");
+    MasterScore* score = ScoreRW::readScore(STAFF_MOVE_DIR + "hiddenStaff.mscx");
     // Get chord
-    EXPECT_TRUE(score);
+    ASSERT_TRUE(score);
+    EXPECT_TRUE(ScoreRW::saveScore(score, "hiddenStaff-before.mscx"));
     Measure* m = score->firstMeasure();
-    EXPECT_TRUE(m);
+    ASSERT_TRUE(m);
     Segment* s = m->first(SegmentType::ChordRest);
-    EXPECT_TRUE(s);
+    ASSERT_TRUE(s);
     Chord* c1 = toChord(s->element(4));
-    EXPECT_TRUE(c1);
+    ASSERT_TRUE(c1);
     Staff* staff = score->staff(0);
 
     // Move chord
     score->startCmd(TranslatableString::untranslatable("Engraving staff move tests"));
-    score->moveUp(c1);
+    EditCrossStaff::moveUp(score->transactionManager()->currentOrDummyTransaction(), score, c1);
     score->endCmd();
 
     // Hide staff
@@ -70,7 +72,7 @@ TEST_F(Engraving_StaffMoveTests, hiddenStaff)
     score->endCmd();
 
     // Compare
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"hiddenStaff1.mscx", STAFF_MOVE_DIR + u"hiddenStaff-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "hiddenStaff1.mscx", STAFF_MOVE_DIR + "hiddenStaff-ref.mscx"));
 
     // Unhide staff
     score->startCmd(TranslatableString::untranslatable("Engraving staff move tests"));
@@ -81,41 +83,42 @@ TEST_F(Engraving_StaffMoveTests, hiddenStaff)
 
     // Move chord back
     score->startCmd(TranslatableString::untranslatable("Engraving staff move tests"));
-    score->moveDown(c1);
+    EditCrossStaff::moveDown(score->transactionManager()->currentOrDummyTransaction(), score, c1);
     score->endCmd();
 
     // Compare
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"hiddenStaff2.mscx", STAFF_MOVE_DIR + u"hiddenStaff.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "hiddenStaff2.mscx", "hiddenStaff-before.mscx", /*compareWithSavedFile*/ true));
 }
 
 TEST_F(Engraving_StaffMoveTests, linkedStaff)
 {
-    MasterScore* score = ScoreRW::readScore(STAFF_MOVE_DIR + u"linkedStaff.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(STAFF_MOVE_DIR + "linkedStaff.mscx");
+    ASSERT_TRUE(score);
+    EXPECT_TRUE(ScoreRW::saveScore(score, "linkedStaff-before.mscx"));
     Measure* m = score->firstMeasure();
-    EXPECT_TRUE(m);
+    ASSERT_TRUE(m);
     Segment* s = m->first(SegmentType::ChordRest);
-    EXPECT_TRUE(s);
+    ASSERT_TRUE(s);
     Chord* c1 = toChord(s->element(0));
-    EXPECT_TRUE(c1);
+    ASSERT_TRUE(c1);
     Chord* c2 = toChord(s->element(8));
-    EXPECT_TRUE(c2);
+    ASSERT_TRUE(c2);
 
     score->startCmd(TranslatableString::untranslatable("Engraving staff move tests"));
-    score->moveDown(c1);
+    EditCrossStaff::moveDown(score->transactionManager()->currentOrDummyTransaction(), score, c1);
     score->endCmd();
 
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"linkedStaff1.mscx", STAFF_MOVE_DIR + u"linkedStaff-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "linkedStaff1.mscx", STAFF_MOVE_DIR + "linkedStaff-ref.mscx"));
 
     // Try to move linked chord - should be no change
     score->startCmd(TranslatableString::untranslatable("Engraving staff move tests"));
-    score->moveUp(c2);
+    EditCrossStaff::moveUp(score->transactionManager()->currentOrDummyTransaction(), score, c2);
     score->endCmd();
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"linkedStaff2.mscx", STAFF_MOVE_DIR + u"linkedStaff-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "linkedStaff2.mscx", STAFF_MOVE_DIR + "linkedStaff-ref.mscx"));
 
     score->startCmd(TranslatableString::untranslatable("Engraving staff move tests"));
-    score->moveUp(c1);
+    EditCrossStaff::moveUp(score->transactionManager()->currentOrDummyTransaction(), score, c1);
     score->endCmd();
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"linkedStaff3.mscx", STAFF_MOVE_DIR + u"linkedStaff.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "linkedStaff3.mscx", "linkedStaff-before.mscx", /*compareWithSavedFile*/ true));
     delete score;
 }

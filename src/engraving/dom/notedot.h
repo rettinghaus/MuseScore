@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -42,16 +42,16 @@ class NoteDot final : public EngravingItem
 public:
 
     NoteDot* clone() const override { return new NoteDot(*this); }
+    void setOwnershipParent(DummyParentOr<Note, Rest> parent) { EngravingItem::setOwnershipParent(parent); }
     double mag() const override;
 
-    Note* note() const { return explicitParent()->isNote() ? toNote(explicitParent()) : 0; }
-    Rest* rest() const { return explicitParent()->isRest() ? toRest(explicitParent()) : 0; }
+    Note* note() const { return ownershipParent()->isNote() ? toNote(ownershipParent()) : 0; }
+    Rest* rest() const { return ownershipParent()->isRest() ? toRest(ownershipParent()) : 0; }
     EngravingItem* elementBase() const override;
 
 private:
     friend class Factory;
-    NoteDot(Note* parent);
-    NoteDot(Rest* parent);
+    NoteDot(DummyParentOr<Note, Rest> parent);
 };
 } // namespace mu::engraving
 #endif

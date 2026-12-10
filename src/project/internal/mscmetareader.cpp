@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,14 +19,19 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #include "mscmetareader.h"
+
+#include <QPixmap>
 
 #include "global/io/buffer.h"
 #include "global/serialization/xmlstreamreader.h"
+#include "log.h"
 
 #include "engraving/infrastructure/mscreader.h"
 
-#include "log.h"
+#include "types/projectmeta.h"
+#include "types/projecttypes.h"
 
 using namespace muse;
 using namespace muse::io;
@@ -298,13 +303,20 @@ void MscMetaReader::doReadMeta(XmlStreamReader& xmlReader, ProjectMeta& meta) co
     while (xmlReader.readNextStartElement()) {
         if (xmlReader.name() == "museScore") {
             const std::string version(xmlReader.asciiAttribute("version"));
+            const QStringList versionParts = QString::fromStdString(version).split(u'.');
+            if (versionParts.size() == 2) {
+                meta.mscVersion = versionParts[0].toInt() * 100 + versionParts[1].toInt();
+            }
+
             bool suitedVersion = version.rfind("1", 0) == 0;
 
             if (suitedVersion) {
                 rawMeta = doReadRawMeta(xmlReader);
             } else {
                 while (xmlReader.readNextStartElement()) {
-                    if (xmlReader.name() == "Score") {
+                    if (xmlReader.name() == "programVersion") {
+                        meta.musescoreVersion = xmlReader.readText().toQString();
+                    } else if (xmlReader.name() == "Score") {
                         rawMeta = doReadRawMeta(xmlReader);
                     } else {
                         xmlReader.skipCurrentElement();

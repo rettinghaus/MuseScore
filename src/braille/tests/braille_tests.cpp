@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -32,27 +32,17 @@
 
 using namespace mu::engraving;
 
-static const String BRAILLE_DIR(u"data/");
+static const muse::io::path_t BRAILLE_DIR("data/");
 
 class Braille_Tests : public ::testing::Test
 {
 public:
-    void brailleSaveTest(const char* file);
+    void brailleSaveTest(const muse::io::path_t& fileName);
 };
 
-//---------------------------------------------------------
-//   fixupScore -- do required fixups after reading/importing score
-//---------------------------------------------------------
-
-static void fixupScore(MasterScore* score)
+static bool saveBraille(MasterScore* score, const muse::io::path_t& savePath)
 {
-    score->connectTies();
-    score->masterScore()->rebuildMidiMapping();
-}
-
-static bool saveBraille(MasterScore* score, const String& saveName)
-{
-    QFile file(saveName);
+    QFile file(savePath.toQString());
     if (!file.open(QIODevice::WriteOnly)) {
         return false;
     }
@@ -62,18 +52,16 @@ static bool saveBraille(MasterScore* score, const String& saveName)
     return res;
 }
 
-static bool saveCompareBrailleScore(MasterScore* score, const String& saveName, const String& compareWithLocalPath)
+static bool saveCompareBrailleScore(MasterScore* score, const muse::io::path_t& savePath, const muse::io::path_t& compareWithLocalPath)
 {
-    EXPECT_TRUE(saveBraille(score, saveName));
-    return ScoreComp::compareFiles(saveName,  ScoreRW::rootPath() + u"/" + compareWithLocalPath);
+    EXPECT_TRUE(saveBraille(score, savePath));
+    return ScoreComp::compareFiles(savePath, ScoreRW::rootPath().appendingComponent(compareWithLocalPath));
 }
 
-void Braille_Tests::brailleSaveTest(const char* file)
+void Braille_Tests::brailleSaveTest(const muse::io::path_t& fileName)
 {
-    String fileName = String::fromUtf8(file);
-    MasterScore* score = ScoreRW::readScore(BRAILLE_DIR + fileName + u".mscx", false);
+    MasterScore* score = ScoreRW::readScore(BRAILLE_DIR + fileName + ".mscx", false);
     EXPECT_TRUE(score);
-    fixupScore(score);
     score->doLayout();
     EXPECT_TRUE(saveCompareBrailleScore(score, fileName + ".brf", BRAILLE_DIR + fileName + "_ref.brf"));
     delete score;
@@ -122,6 +110,12 @@ TEST_F(Braille_Tests, keySigs) {
 }
 TEST_F(Braille_Tests, timeSignature) {
     brailleSaveTest("testTimeSig_Example_7.1_MBC2015");
+}
+TEST_F(Braille_Tests, triplets) {
+    brailleSaveTest("testTriplets_Example_8.4_MBC2015");
+}
+TEST_F(Braille_Tests, tuplets) {
+    brailleSaveTest("testTuplets_Example_8.5_MBC2015");
 }
 TEST_F(Braille_Tests, chords1) {
     brailleSaveTest("testChords_Example_9.1.MBC2015");

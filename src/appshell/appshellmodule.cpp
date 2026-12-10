@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,16 +27,19 @@
 
 #include "modularity/ioc.h"
 
-#include "ui/iuiactionsregister.h"
 #include "interactive/iinteractiveuriregister.h"
+#include "rcommand/icommandsregister.h"
+#include "rcommand/icommandsstate.h"
 
-#include "internal/applicationuiactions.h"
-#include "internal/applicationactioncontroller.h"
+#include "internal/appshellcommandscontroller.h"
 #include "internal/appshellconfiguration.h"
 #include "internal/appshellstate.h"
 #include "internal/startupscenario.h"
-#include "internal/applicationactioncontroller.h"
 #include "internal/sessionsmanager.h"
+#include "internal/appshellcommandsregister.h"
+#include "internal/appshellcommandsstate.h"
+#include "internal/extensioncontextresolver.h"
+#include "internal/appshortcutsscopes.h"
 
 #ifdef Q_OS_MAC
 #include "internal/platform/macos/macosappmenumodelhook.h"
@@ -48,6 +51,8 @@ using namespace mu::appshell;
 using namespace muse;
 using namespace muse::modularity;
 using namespace muse::dock;
+using namespace muse::shortcuts;
+using namespace muse::extensions;
 
 static const std::string mname("appshell");
 
@@ -69,6 +74,7 @@ void AppShellModule::resolveImports()
     if (ir) {
         ir->registerPageUri(Uri("musescore://home"));
         ir->registerPageUri(Uri("musescore://notation"));
+        ir->registerPageUri(Uri("musescore://notation/review"));
         ir->registerPageUri(Uri("musescore://sequencer"));
         ir->registerPageUri(Uri("musescore://publish"));
         ir->registerPageUri(Uri("musescore://devtools"));
@@ -77,6 +83,11 @@ void AppShellModule::resolveImports()
         ir->registerQmlUri(Uri("musescore://about/musicxml"), "MuseScore.AppShell", "AboutMusicXMLDialog");
         ir->registerQmlUri(Uri("musescore://welcomedialog"), "MuseScore.AppShell", "WelcomeDialog");
         ir->registerQmlUri(Uri("musescore://firstLaunchSetup"), "MuseScore.AppShell", "FirstLaunchSetupDialog");
+    }
+
+    auto cr = globalIoc()->resolve<muse::rcommand::ICommandsRegister>(mname);
+    if (cr) {
+        cr->reg(std::make_shared<AppshellCommandsRegister>());
     }
 }
 
@@ -102,13 +113,16 @@ muse::modularity::IContextSetup* AppShellModule::newContext(const muse::modulari
 void AppShellContext::registerExports()
 {
     m_appshellState = std::make_shared<AppShellState>(iocContext());
-    m_applicationActionController = std::make_shared<ApplicationActionController>(iocContext());
-    m_applicationUiActions = std::make_shared<ApplicationUiActions>(m_applicationActionController, iocContext());
+    m_commandsController = std::make_shared<AppshellCommandsController>(iocContext());
     m_sessionsManager = std::make_shared<SessionsManager>(iocContext());
+    m_extensionContextResolver = std::make_shared<ExtensionContextResolver>(iocContext());
+    m_shortcutsScopes = std::make_shared<AppShortcutsScopes>(iocContext());
 
     ioc()->registerExport<IAppShellState>(mname, m_appshellState);
     ioc()->registerExport<IStartupScenario>(mname, new StartupScenario(iocContext()));
     ioc()->registerExport<ISessionsManager>(mname, m_sessionsManager);
+    ioc()->registerExport<IAppshellCommandsController>(mname, m_commandsController);
+    ioc()->registerExport<IExtensionContextResolver>(mname, m_extensionContextResolver);
 
 #ifdef Q_OS_MAC
     ioc()->registerExport<IAppMenuModelHook>(mname, std::make_shared<MacOSAppMenuModelHook>());
@@ -119,25 +133,28 @@ void AppShellContext::registerExports()
 
 void AppShellContext::resolveImports()
 {
-    auto ar = ioc()->resolve<muse::ui::IUiActionsRegister>(mname);
-    if (ar) {
-        ar->reg(m_applicationUiActions);
+    auto cs = ioc()->resolve<muse::rcommand::ICommandsState>(mname);
+    if (cs) {
+        cs->reg(std::make_shared<AppshellCommandsState>(iocContext()));
     }
 }
 
 void AppShellContext::onPreInit(const muse::IApplication::RunMode&)
 {
-    m_applicationActionController->preInit();
+    m_commandsController->preInit();
 }
 
 void AppShellContext::onInit(const muse::IApplication::RunMode& mode)
 {
     m_sessionsManager->init();
 
-    if (mode == IApplication::RunMode::GuiApp) {
-        m_applicationUiActions->init();
-        m_applicationActionController->init();
+    if (mode != IApplication::RunMode::GuiApp) {
+        return;
     }
+
+    m_commandsController->init();
+    m_extensionContextResolver->init();
+    m_shortcutsScopes->init();
 }
 
 void AppShellContext::onDeinit()

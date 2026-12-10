@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -47,13 +47,19 @@
 #include "engraving/types/types.h"
 #include "engraving/types/typesconv.h"
 
+#include "notation/inotation.h"
+#include "notation/inotationelements.h" // IWYU pragma: keep
+#include "notation/inotationstyle.h" // IWYU pragma: keep
+#include "notation/inotationundostack.h" // IWYU pragma: keep
+#include "notation/inotationviewstate.h" // IWYU pragma: keep
+#include "notation/utilities/offsetutilities.h"
+
 #include "ui/view/widgetstatestore.h"
 #include "ui/view/widgetutils.h"
 
 #include "defer.h"
 #include "log.h"
 
-using namespace mu;
 using namespace mu::notation;
 using namespace mu::engraving;
 using namespace muse::ui;
@@ -66,6 +72,7 @@ static const QStringList ALL_PAGE_CODES {
     "measure-number",
     "system",
     "instrument-names",
+    "stave-sharing",
     "clefs-key-and-time-signatures",
     "accidentals",
     "barlines",
@@ -99,6 +106,7 @@ static const QStringList ALL_PAGE_CODES {
     "chord-symbols",
     "fretboard-diagrams",
     "tablature-styles",
+    "jianpu",
     "text-styles"
 };
 
@@ -130,6 +138,7 @@ static const QStringList ALL_TEXT_STYLE_SUBPAGE_CODES {
     "rehearsal-mark",
     "system",
     "staff",
+    "stave-sharing",
     "expression",
     "hairpin",
     "lyrics-odd-lines",
@@ -152,6 +161,7 @@ static const QStringList ALL_TEXT_STYLE_SUBPAGE_CODES {
     "fretboard-diagram-fret-number",
     "harp-pedal-diagram",
     "harp-pedal-text-diagram",
+    "jianpu-number",
     "text-line",
     "system-text-line",
     "note-line",
@@ -411,6 +421,9 @@ void EditStyle::classBegin()
         { StyleId::lyricsMelismaForce,      false, lyricsMelismaForce,   resetLyricsMelismaForce },
         { StyleId::lyricsDashPosAtStartOfSystem, false, lyricsDashStartSystemPlacement, resetLyricsDashStartSystemPlacement },
         { StyleId::lyricsAvoidBarlines, false, lyricsAvoidBarlines, resetLyricsAvoidBarlines },
+        { StyleId::lyricsAutoCenterOnGrandStaff, false, lyricsAutoCenterOnGrandStaff, resetLyricsAutoCenterOnGrandStaff },
+        { StyleId::lyricsAutoCenterOnVocalStaves, false, lyricsAutoCenterOnVocalStaves, resetLyricsAutoCenterOnVocalStaves },
+        { StyleId::lyricsStackingOrder,    false, lyricsUseLegacyStackingOrder, resetLyricsStackingOrder },
         { StyleId::lyricsLimitDashCount, false, limitDashCount, 0 },
         { StyleId::lyricsMaxDashCount, false, lyricsMaxDashCount, resetLyricsMaxDashCount },
         { StyleId::lyricsCenterDashedSyllables, false, lyricsCenterDashedSyllables, lyricsResetCenterDashedSyllables },
@@ -423,6 +436,9 @@ void EditStyle::classBegin()
 
         { StyleId::barWidth,                false, barWidth,                resetBarWidth },
         { StyleId::endBarWidth,             false, endBarWidth,             resetEndBarWidth },
+        { StyleId::dashBarWidth,            false, dashBarWidth,            resetDashBarWidth },
+        { StyleId::dashBarDash,             false, dashBarDash,             resetDashBarDash },
+        { StyleId::dashBarGap,              false, dashBarGap,              resetDashBarGap },
         { StyleId::endBarDistance,          false, endBarDistance,          resetEndBarDistance },
         { StyleId::doubleBarWidth,          false, doubleBarWidth,          resetDoubleBarWidth },
         { StyleId::doubleBarDistance,       false, doubleBarDistance,       resetDoubleBarDistance },
@@ -635,6 +651,7 @@ void EditStyle::classBegin()
 
         { StyleId::dynamicsHairpinVoiceBasedPlacement, false, dynamicsAndHairpinPos, resetDynamicsAndHairpinPos },
         { StyleId::dynamicsHairpinsAutoCenterOnGrandStaff, false, dynamicsAndHairpinsCenterOnGrandStaff, 0 },
+        { StyleId::dynamicsHairpinsAutoCenterOnVocalStaves, false, dynamicsAndHairpinsCenterOnVocalStaves, 0 },
         { StyleId::dynamicsHairpinsAboveForVocalStaves, false, dynamicsAndHairpinsAboveOnVocalStaves, 0 },
 
         { StyleId::tempoPlacement,          false, tempoTextPlacement,          resetTempoTextPlacement },
@@ -702,6 +719,15 @@ void EditStyle::classBegin()
         { StyleId::tabShowTiedFret, false, tabShowTiedFrets, 0 },
         { StyleId::tabParenthesizeTiedFret, false, tabParenthFrets, 0 },
         { StyleId::parenthesizeTiedFretIfArticulation, false, tabParenthArticulation, 0 },
+
+        { StyleId::jianpuNumberVerticalDistance, false, jianpuNumberVerticalDistance, jianpuNumberVerticalDistanceReset },
+        { StyleId::jianpuVoiceVerticalDistance, false, jianpuVoiceVerticalDistance, jianpuVoiceVerticalDistanceReset },
+        { StyleId::jianpuOctaveDotRadius, false, jianpuOctaveDotRadius, jianpuOctaveDotRadiusReset },
+        { StyleId::jianpuOctaveDotDistance, false, jianpuOctaveDotDistance, jianpuOctaveDotDistanceReset },
+        { StyleId::jianpuDiminutionBeamThickness, false, jianpuDiminutionBeamThickness, jianpuDiminutionBeamThicknessReset },
+        { StyleId::jianpuDiminutionBeamDistance, false, jianpuDiminutionBeamDistance, jianpuDiminutionBeamDistanceReset },
+        { StyleId::jianpuDiminutionBeamPlacement, false, jianpuDiminutionBeamPlacement, jianpuDiminutionBeamPlacementReset },
+        { StyleId::jianpuDurationLineThickness, false, jianpuDurationLineThickness, jianpuDurationLineThicknessReset },
     };
 
     // ====================================================
@@ -766,6 +792,7 @@ void EditStyle::classBegin()
         tempoTextPlacement,
         staffTextPlacement,
         rehearsalMarkPlacement,
+        jianpuDiminutionBeamPlacement,
     };
 
     for (QComboBox* cb : verticalPlacementComboBoxes) {
@@ -1009,7 +1036,16 @@ void EditStyle::classBegin()
         QUrl(QString::fromUtf8("qrc:/qt/qml/MuseScore/NotationScene/styledialog/InstrumentNamesPage.qml")));
     instrNamesPage.widget->setMinimumSize(224, 400);
     pageInstrumentNames->layout()->addWidget(instrNamesPage.widget);
-    //connect(instrNamesPage.view->rootObject(), SIGNAL(goToTextStylePage(int)), this, SLOT(goToTextStylePage(int)));
+
+    // ====================================================
+    // Stave sharing page (QML)
+    // ====================================================
+
+    auto staveSharingPage = createQmlWidget(
+        PageStaveSharing,
+        QUrl(QString::fromUtf8("qrc:/qt/qml/MuseScore/NotationScene/styledialog/StaveSharingPage.qml")));
+    staveSharingPage.widget->setMinimumSize(224, 400);
+    PageStaveSharing->layout()->addWidget(staveSharingPage.widget);
 
     // ====================================================
     // Figured Bass
@@ -1106,7 +1142,7 @@ void EditStyle::classBegin()
     connect(setSignalMapper, &QSignalMapper::mappedInt, this, &EditStyle::valueChanged);
     connect(resetSignalMapper, &QSignalMapper::mappedInt, this, &EditStyle::resetStyleValue);
 
-    const INotationPtr notation = globalContext()->currentNotation();
+    const INotationPtr notation = projectSession()->currentNotation();
     IF_ASSERT_FAILED(notation) {
         return;
     }
@@ -1120,17 +1156,22 @@ void EditStyle::classBegin()
         QListWidgetItem* item = new QListWidgetItem(score->getTextStyleUserName(textStyleType).qTranslated());
         item->setData(Qt::UserRole, int(textStyleType));
         textStyles->addItem(item);
+        if (textStyleType == TextStyleType::JIANPU_NUMBER) {
+            item->setHidden(!notationConfiguration()->enableJianpu());
+        }
     }
+
+    pageList->item(ALL_PAGE_CODES.indexOf("jianpu"))->setHidden(!notationConfiguration()->enableJianpu());
 
     textStyleFrameType->clear();
     textStyleFrameType->addItem(muse::qtrc("notation/editstyle", "None", "no frame for text"), int(FrameType::NO_FRAME));
-    textStyleFrameType->addItem(muse::qtrc("notation/editstyle", "Rectangle"), int(FrameType::SQUARE));
+    textStyleFrameType->addItem(muse::qtrc("notation/editstyle", "Rectangle"), int(FrameType::RECTANGLE));
     textStyleFrameType->addItem(muse::qtrc("notation/editstyle", "Circle"), int(FrameType::CIRCLE));
 
-    connect(dynamicsAndHairpinPos, &QComboBox::currentIndexChanged, dynamicsAndHairpinPosDescription, [=]() {
+    connect(dynamicsAndHairpinPos, &QComboBox::currentIndexChanged, dynamicsAndHairpinPosDescription, [this]() {
         dynamicsAndHairpinPosDescription->setVisible(dynamicsAndHairpinPos->currentIndex() == int(DirectionV::AUTO));
     });
-    connect(dynamicsAndHairpinPos, &QComboBox::currentIndexChanged, dynamicsAndHairpinsAboveOnVocalStaves, [=]() {
+    connect(dynamicsAndHairpinPos, &QComboBox::currentIndexChanged, dynamicsAndHairpinsAboveOnVocalStaves, [this]() {
         dynamicsAndHairpinsAboveOnVocalStaves->setEnabled(dynamicsAndHairpinPos->currentIndex() != int(DirectionV::UP));
     });
 
@@ -1142,158 +1183,166 @@ void EditStyle::classBegin()
 
     // font face
     WidgetUtils::setWidgetIcon(resetTextStyleFontFace, IconCode::Code::UNDO);
-    connect(resetTextStyleFontFace, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleFontFace, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::FontFace);
     });
-    connect(textStyleFontFace, &QFontComboBox::currentFontChanged, this, [=]() {
+    connect(textStyleFontFace, &QFontComboBox::currentFontChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::FontFace, textStyleFontFace->currentFont().family());
     });
 
     // font size
     WidgetUtils::setWidgetIcon(resetTextStyleFontSize, IconCode::Code::UNDO);
-    connect(resetTextStyleFontSize, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleFontSize, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::FontSize);
     });
-    connect(textStyleFontSize, &QDoubleSpinBox::valueChanged, this, [=]() {
+    connect(textStyleFontSize, &QDoubleSpinBox::valueChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::FontSize, textStyleFontSize->value());
     });
 
     // musical symbols scale
     WidgetUtils::setWidgetIcon(resetTextStyleMusicalSymbolsScale, IconCode::Code::UNDO);
-    connect(resetTextStyleMusicalSymbolsScale, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleMusicalSymbolsScale, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::MusicalSymbolsScale);
     });
-    connect(textStyleMusicalSymbolsScale, &QDoubleSpinBox::valueChanged, this, [=]() {
+    connect(textStyleMusicalSymbolsScale, &QDoubleSpinBox::valueChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::MusicalSymbolsScale, textStyleMusicalSymbolsScale->value());
     });
 
     // musical symbols size
     WidgetUtils::setWidgetIcon(resetTextStyleMusicalSymbolsSize, IconCode::Code::UNDO);
-    connect(resetTextStyleMusicalSymbolsSize, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleMusicalSymbolsSize, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::MusicalSymbolsSize);
     });
-    connect(textStyleMusicalSymbolsSize, &QDoubleSpinBox::valueChanged, this, [=]() {
+    connect(textStyleMusicalSymbolsSize, &QDoubleSpinBox::valueChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::MusicalSymbolsSize, textStyleMusicalSymbolsSize->value());
     });
 
     // line spacing
     WidgetUtils::setWidgetIcon(resetTextStyleLineSpacing, IconCode::Code::UNDO);
-    connect(resetTextStyleLineSpacing, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleLineSpacing, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::LineSpacing);
     });
-    connect(textStyleLineSpacing, &QDoubleSpinBox::valueChanged, this, [=]() {
+    connect(textStyleLineSpacing, &QDoubleSpinBox::valueChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::LineSpacing, textStyleLineSpacing->value());
     });
 
     // font style
     WidgetUtils::setWidgetIcon(resetTextStyleFontStyle, IconCode::Code::UNDO);
-    connect(resetTextStyleFontStyle, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleFontStyle, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::FontStyle);
     });
-    connect(textStyleFontStyle, &FontStyleSelect::fontStyleChanged, this, [=]() {
+    connect(textStyleFontStyle, &FontStyleSelect::fontStyleChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::FontStyle, int(textStyleFontStyle->fontStyle()));
     });
 
     // align
     WidgetUtils::setWidgetIcon(resetTextStyleAlign, IconCode::Code::UNDO);
-    connect(resetTextStyleAlign, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleAlign, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::TextAlign);
         resetTextStyle(TextStylePropertyType::Position);
     });
-    connect(textStyleAlign, &AlignSelect::alignChanged, this, [=]() {
+    connect(textStyleAlign, &AlignSelect::alignChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::TextAlign, textStyleAlign->align());
     });
 
-    connect(textStyleAlign, &AlignSelect::positionChanged, this, [=]() {
+    connect(textStyleAlign, &AlignSelect::positionChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::Position, textStyleAlign->position());
     });
 
     // offset
     WidgetUtils::setWidgetIcon(resetTextStyleOffset, IconCode::Code::UNDO);
-    connect(resetTextStyleOffset, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleOffset, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::Offset);
     });
-    connect(textStyleOffset, &OffsetSelect::offsetChanged, this, [=]() {
+    connect(textStyleOffset, &OffsetSelect::offsetChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::Offset, textStyleOffset->offset());
     });
 
     // spatium dependent
     WidgetUtils::setWidgetIcon(resetTextStyleSpatiumDependent, IconCode::Code::UNDO);
-    connect(resetTextStyleSpatiumDependent, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleSpatiumDependent, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::SizeSpatiumDependent);
     });
-    connect(textStyleSpatiumDependent, &QCheckBox::toggled, this, [=]() {
+    connect(textStyleSpatiumDependent, &QCheckBox::toggled, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::SizeSpatiumDependent, textStyleSpatiumDependent->isChecked());
     });
 
     WidgetUtils::setWidgetIcon(resetTextStyleFrameType, IconCode::Code::UNDO);
-    connect(resetTextStyleFrameType, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleFrameType, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::FrameType);
     });
-    connect(textStyleFrameType, &QComboBox::currentIndexChanged, this, [=]() {
+    connect(textStyleFrameType, &QComboBox::currentIndexChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::FrameType, textStyleFrameType->currentIndex());
     });
 
     WidgetUtils::setWidgetIcon(resetTextStyleFramePadding, IconCode::Code::UNDO);
-    connect(resetTextStyleFramePadding, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleFramePadding, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::FramePadding);
     });
-    connect(textStyleFramePadding, &QDoubleSpinBox::valueChanged, this, [=]() {
+    connect(textStyleFramePadding, &QDoubleSpinBox::valueChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::FramePadding, textStyleFramePadding->value());
     });
 
     WidgetUtils::setWidgetIcon(resetTextStyleFrameBorder, IconCode::Code::UNDO);
-    connect(resetTextStyleFrameBorder, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleFrameBorder, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::FrameWidth);
     });
-    connect(textStyleFrameBorder, &QDoubleSpinBox::valueChanged, this, [=]() {
+    connect(textStyleFrameBorder, &QDoubleSpinBox::valueChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::FrameWidth, textStyleFrameBorder->value());
     });
 
     WidgetUtils::setWidgetIcon(resetTextStyleFrameBorderRadius, IconCode::Code::UNDO);
-    connect(resetTextStyleFrameBorderRadius, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleFrameBorderRadius, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::FrameRound);
     });
-    connect(textStyleFrameBorderRadius, &QDoubleSpinBox::valueChanged, this, [=]() {
+    connect(textStyleFrameBorderRadius, &QDoubleSpinBox::valueChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::FrameRound, textStyleFrameBorderRadius->value());
     });
 
     WidgetUtils::setWidgetIcon(resetTextStyleFrameForeground, IconCode::Code::UNDO);
-    connect(resetTextStyleFrameForeground, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleFrameForeground, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::FrameBorderColor);
     });
-    connect(textStyleFrameForeground, &Awl::ColorLabel::colorChanged, this, [=]() {
+    connect(textStyleFrameForeground, &Awl::ColorLabel::colorChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::FrameBorderColor, Color::fromQColor(textStyleFrameForeground->color()));
     });
 
     WidgetUtils::setWidgetIcon(resetTextStyleFrameBackground, IconCode::Code::UNDO);
-    connect(resetTextStyleFrameBackground, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleFrameBackground, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::FrameFillColor);
     });
-    connect(textStyleFrameBackground, &Awl::ColorLabel::colorChanged, this, [=]() {
+    connect(textStyleFrameBackground, &Awl::ColorLabel::colorChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::FrameFillColor, Color::fromQColor(textStyleFrameBackground->color()));
     });
 
     WidgetUtils::setWidgetIcon(resetTextStyleColor, IconCode::Code::UNDO);
-    connect(resetTextStyleColor, &QToolButton::clicked, this, [=]() {
+    connect(resetTextStyleColor, &QToolButton::clicked, this, [this]() {
         resetTextStyle(TextStylePropertyType::Color);
     });
-    connect(textStyleColor, &Awl::ColorLabel::colorChanged, this, [=]() {
+    connect(textStyleColor, &Awl::ColorLabel::colorChanged, this, [this]() {
         textStyleValueChanged(TextStylePropertyType::Color, Color::fromQColor(textStyleColor->color()));
     });
 
     connect(textStyles, &QListWidget::currentRowChanged, this, &EditStyle::textStyleChanged);
-    textStyles->setCurrentRow(notation->viewState()->styleDialogLastSubPageIndex());
+    int lastSubPage = notation->viewState()->styleDialogLastSubPageIndex();
+    if (QListWidgetItem* item = textStyles->item(lastSubPage); item&& item->isHidden()) {
+        lastSubPage = 0;
+    }
+    textStyles->setCurrentRow(lastSubPage);
 
     connect(pageList, &QListWidget::currentRowChanged, pageStack, &QStackedWidget::setCurrentIndex);
     connect(pageList, &QListWidget::currentRowChanged, this, &EditStyle::on_pageRowSelectionChanged);
-    pageList->setCurrentRow(notation->viewState()->styleDialogLastPageIndex());
+    int lastPage = notation->viewState()->styleDialogLastPageIndex();
+    if (QListWidgetItem* item = pageList->item(lastPage); item&& item->isHidden()) {
+        lastPage = 0;
+    }
+    pageList->setCurrentRow(lastPage);
 
     editLyricsTextStyleButton->setChecked(false);
-    connect(editLyricsTextStyleButton, &QPushButton::clicked, pageList, [=](){
+    connect(editLyricsTextStyleButton, &QPushButton::clicked, pageList, [this](){
         pageList->setCurrentRow(ALL_PAGE_CODES.indexOf("text-styles"));
     });
-    connect(editLyricsTextStyleButton, &QPushButton::clicked, textStyles, [=](){
+    connect(editLyricsTextStyleButton, &QPushButton::clicked, textStyles, [this](){
         textStyles->setCurrentRow(ALL_TEXT_STYLE_SUBPAGE_CODES.indexOf("lyrics-odd-lines"));
     });
 
@@ -1303,10 +1352,10 @@ void EditStyle::classBegin()
     });
 
     editGroupBracketTextStyleLink->setChecked(false);
-    connect(editGroupBracketTextStyleLink, &QPushButton::clicked, pageList, [=](){
+    connect(editGroupBracketTextStyleLink, &QPushButton::clicked, pageList, [this](){
         pageList->setCurrentRow(ALL_PAGE_CODES.indexOf("text-styles"));
     });
-    connect(editGroupBracketTextStyleLink, &QPushButton::clicked, textStyles, [=](){
+    connect(editGroupBracketTextStyleLink, &QPushButton::clicked, textStyles, [this](){
         textStyles->setCurrentRow(ALL_TEXT_STYLE_SUBPAGE_CODES.indexOf("group-bracket"));
     });
 
@@ -1326,8 +1375,8 @@ void EditStyle::showEvent(QShowEvent* ev)
 {
     setValues();
     pageList->setFocus();
-    globalContext()->currentNotation()->undoStack()->prepareChanges(muse::TranslatableString("undoableAction", "Edit style"));
-    buttonApplyToAllParts->setEnabled(globalContext()->currentNotation()->style()->canApplyToAllParts());
+    projectSession()->currentNotation()->undoStack()->prepareChanges(muse::TranslatableString("undoableAction", "Edit style"));
+    buttonApplyToAllParts->setEnabled(projectSession()->currentNotation()->style()->canApplyToAllParts());
 
     WidgetStateStore::restoreGeometry(this);
     QWidget::showEvent(ev);
@@ -1404,7 +1453,7 @@ void EditStyle::retranslate()
 
     setHeaderFooterMacroInfoText();
 
-    Score* score = globalContext()->currentNotation()->elements()->msScore();
+    Score* score = projectSession()->currentNotation()->elements()->msScore();
 
     int idx = 0;
     for (TextStyleType textStyleType : allTextStyles()) {
@@ -1475,7 +1524,7 @@ void EditStyle::setHeaderFooterMacroInfoText()
           % "<br/></p><table>"_L1;
 
     // show all tags for current score/part
-    Score* score = globalContext()->currentNotation()->elements()->msScore();
+    Score* score = projectSession()->currentNotation()->elements()->msScore();
     if (!score->isMaster()) {
         for (const auto& tag : score->masterScore()->metaTags()) {
             toolTipHeaderFooter += "<tr><td>%1</td><td width=\"12\"/><td><i>%2</i></td></tr>"_L1
@@ -1647,7 +1696,7 @@ void EditStyle::buttonClicked(QAbstractButton* b)
         break;
     default:
         if (b == buttonApplyToAllParts) {
-            globalContext()->currentNotation()->style()->applyToAllParts();
+            projectSession()->currentNotation()->style()->applyToAllParts();
         }
         break;
     }
@@ -1659,8 +1708,8 @@ void EditStyle::buttonClicked(QAbstractButton* b)
 
 void EditStyle::accept()
 {
-    globalContext()->currentNotation()->undoStack()->commitChanges();
-    globalContext()->currentNotation()->style()->styleChanged().notify();
+    projectSession()->currentNotation()->undoStack()->commitChanges();
+    projectSession()->currentNotation()->style()->styleChanged().notify();
 
     QDialog::accept();
 }
@@ -1671,8 +1720,8 @@ void EditStyle::accept()
 
 void EditStyle::reject()
 {
-    globalContext()->currentNotation()->undoStack()->rollbackChanges();
-    globalContext()->currentNotation()->style()->styleChanged().notify();
+    projectSession()->currentNotation()->undoStack()->rollbackChanges();
+    projectSession()->currentNotation()->style()->styleChanged().notify();
 
     QDialog::reject();
 }
@@ -1725,7 +1774,7 @@ void EditStyle::on_resetStylesButton_clicked()
         Sid::createMultiMeasureRests
     };
 
-    globalContext()->currentNotation()->style()->resetAllStyleValues(dontResetTheseStyles);
+    projectSession()->currentNotation()->style()->resetAllStyleValues(dontResetTheseStyles);
     setValues();
 }
 
@@ -1735,10 +1784,10 @@ void EditStyle::on_resetStylesButton_clicked()
 
 void EditStyle::on_pageRowSelectionChanged()
 {
-    IF_ASSERT_FAILED(globalContext()->currentNotation()) {
+    IF_ASSERT_FAILED(projectSession()->currentNotation()) {
         return;
     }
-    globalContext()->currentNotation()->viewState()->setStyleDialogLastPageIndex(pageList->currentRow());
+    projectSession()->currentNotation()->viewState()->setStyleDialogLastPageIndex(pageList->currentRow());
 }
 
 //---------------------------------------------------------
@@ -1782,6 +1831,11 @@ PropertyValue EditStyle::getValue(StyleId idx)
     switch (type) {
     case P_TYPE::SPATIUM: {
         QDoubleSpinBox* sb = qobject_cast<QDoubleSpinBox*>(sw.widget);
+        if (idx == StyleId::mmRestNumberPos) {
+            // Displayed: positive = up, negative = down
+            // Internal:  negative = up, positive = down
+            return Spatium(OffsetUtils::flipSign(sb->value()));
+        }
         return Spatium(sb->value() * (sw.showPercent ? 0.01 : 1.0));
     } break;
     case P_TYPE::REAL: {
@@ -1793,6 +1847,11 @@ PropertyValue EditStyle::getValue(StyleId idx)
         qreal value = v.toReal();
         if (sw.showPercent) {
             value = value * 0.01;
+        }
+        if (idx == StyleId::figuredBassYOffset) {
+            // Displayed: positive = up, negative = down
+            // Internal:  negative = up, positive = down
+            value = OffsetUtils::flipSign(value);
         }
         return value;
     } break;
@@ -1825,7 +1884,11 @@ PropertyValue EditStyle::getValue(StyleId idx)
     case P_TYPE::TIMESIG_STYLE:
     case P_TYPE::TIMESIG_MARGIN:
     case P_TYPE::INT: {
-        if (qobject_cast<QComboBox*>(sw.widget)) {
+        if (sw.idx == StyleId::lyricsStackingOrder) { // special case for enum represented by a checkbox
+            return int(sw.widget->property("checked").toBool()
+                       ? LyricsStackingOrder::LYRICS_AFTER_PEDALS
+                       : LyricsStackingOrder::LYRICS_BEFORE_DYNAMICS);
+        } else if (qobject_cast<QComboBox*>(sw.widget)) {
             QComboBox* cb = qobject_cast<QComboBox*>(sw.widget);
             return cb->currentData().toInt();
         } else if (qobject_cast<QSpinBox*>(sw.widget)) {
@@ -1853,12 +1916,14 @@ PropertyValue EditStyle::getValue(StyleId idx)
         }
     } break;
     case P_TYPE::POINT: {
+        // Displayed: positive = up, negative = down
+        // Internal:  negative = up, positive = down
         if (idx == StyleId::lyricsPosAbove || idx == StyleId::lyricsPosBelow) {
             QDoubleSpinBox* dsb = qobject_cast<QDoubleSpinBox*>(sw.widget);
-            return PointF(0.0, dsb->value());
+            return PointF(0.0, OffsetUtils::flipSign(dsb->value()));
         }
         if (OffsetSelect* cb = qobject_cast<OffsetSelect*>(sw.widget)) {
-            return cb->offset();
+            return OffsetUtils::flipYSign(cb->offset());
         } else {
             ASSERT_X("unhandled muse::PointF");
         }
@@ -1897,8 +1962,12 @@ void EditStyle::setValues()
         if (sw.widget) {
             sw.widget->blockSignals(true);
         }
+        // Displayed: positive = up, negative = down
+        // Internal:  negative = up, positive = down
         PropertyValue val = sw.idx == StyleId::lyricsPosAbove || sw.idx == StyleId::lyricsPosBelow
-                            ? Spatium(styleValue(sw.idx).value<PointF>().y())
+                            ? Spatium(OffsetUtils::flipSign(styleValue(sw.idx).value<PointF>().y()))
+                            : sw.idx == StyleId::mmRestNumberPos
+                            ? Spatium(OffsetUtils::flipSign(styleValue(sw.idx).value<Spatium>().val()))
                             : styleValue(sw.idx);
         if (sw.reset) {
             sw.reset->setEnabled(!hasDefaultStyleValue(sw.idx));
@@ -1917,6 +1986,11 @@ void EditStyle::setValues()
             qreal value = val.toReal();
             if (sw.showPercent) {
                 value = value * 100;
+            }
+            if (sw.idx == StyleId::figuredBassYOffset) {
+                // Displayed: positive = up, negative = down
+                // Internal:  negative = up, positive = down
+                value = OffsetUtils::flipSign(value);
             }
             if (!sw.widget->setProperty("value", value)) {
                 unhandledType(sw);
@@ -1952,7 +2026,9 @@ void EditStyle::setValues()
         case P_TYPE::TIMESIG_MARGIN:
         case P_TYPE::INT: {
             int value = val.toInt();
-            if (qobject_cast<QComboBox*>(sw.widget)) {
+            if (sw.idx == StyleId::lyricsStackingOrder) { // special case for enum represented by a checkbox
+                sw.widget->setProperty("checked", value == int(LyricsStackingOrder::LYRICS_AFTER_PEDALS));
+            } else if (qobject_cast<QComboBox*>(sw.widget)) {
                 QComboBox* cb = qobject_cast<QComboBox*>(sw.widget);
                 cb->setCurrentIndex(cb->findData(value));
             } else if (qobject_cast<QSpinBox*>(sw.widget)) {
@@ -2004,7 +2080,9 @@ void EditStyle::setValues()
         case P_TYPE::POINT: {
             OffsetSelect* as = qobject_cast<OffsetSelect*>(sw.widget);
             if (as) {
-                as->setOffset(val.value<muse::PointF>());
+                // Displayed: positive = up, negative = down
+                // Internal:  negative = up, positive = down
+                as->setOffset(OffsetUtils::flipYSign(val.value<muse::PointF>()));
             }
         } break;
         default: {
@@ -2046,7 +2124,9 @@ void EditStyle::setValues()
         }
     }
     doubleSpinFBSize->setValue(styleValue(StyleId::figuredBassFontSize).toDouble());
-    doubleSpinFBVertPos->setValue(styleValue(StyleId::figuredBassYOffset).toDouble());
+    // Displayed: positive = up, negative = down
+    // Internal:  negative = up, positive = down
+    doubleSpinFBVertPos->setValue(OffsetUtils::flipSign(styleValue(StyleId::figuredBassYOffset).toDouble()));
     spinFBLineHeight->setValue(styleValue(StyleId::figuredBassLineHeight).toDouble() * 100.0);
 
     QString mfont(styleValue(StyleId::musicalSymbolFont).value<String>());
@@ -2121,12 +2201,12 @@ void EditStyle::setSwingParams(bool checked)
 
 const PropertyValue& EditStyle::styleValue(StyleId id) const
 {
-    return globalContext()->currentNotation()->style()->styleValue(id);
+    return projectSession()->currentNotation()->style()->styleValue(id);
 }
 
 const PropertyValue& EditStyle::defaultStyleValue(StyleId id) const
 {
-    return globalContext()->currentNotation()->style()->defaultStyleValue(id);
+    return projectSession()->currentNotation()->style()->defaultStyleValue(id);
 }
 
 bool EditStyle::hasDefaultStyleValue(StyleId id) const
@@ -2137,6 +2217,7 @@ bool EditStyle::hasDefaultStyleValue(StyleId id) const
 bool EditStyle::dynamicsAndHairpinPosPropertiesHaveDefaultStyleValue() const
 {
     return hasDefaultStyleValue(StyleId::dynamicsHairpinsAutoCenterOnGrandStaff)
+           && hasDefaultStyleValue(StyleId::dynamicsHairpinsAutoCenterOnVocalStaves)
            && hasDefaultStyleValue(StyleId::dynamicsHairpinsAboveForVocalStaves)
            && hasDefaultStyleValue(StyleId::dynamicsHairpinVoiceBasedPlacement);
 }
@@ -2148,7 +2229,7 @@ void EditStyle::setStyleQVariantValue(StyleId id, const QVariant& value)
 
 void EditStyle::setStyleValue(StyleId id, const PropertyValue& value)
 {
-    globalContext()->currentNotation()->style()->setStyleValue(id, value);
+    projectSession()->currentNotation()->style()->setStyleValue(id, value);
 }
 
 //---------------------------------------------------------
@@ -2346,7 +2427,7 @@ void EditStyle::valueChanged(int i)
     }
 
     if (idx == StyleId::dynamicsHairpinVoiceBasedPlacement || idx == StyleId::dynamicsHairpinsAutoCenterOnGrandStaff
-        || idx == StyleId::dynamicsHairpinsAboveForVocalStaves) {
+        || idx == StyleId::dynamicsHairpinsAutoCenterOnVocalStaves || idx == StyleId::dynamicsHairpinsAboveForVocalStaves) {
         resetDynamicsAndHairpinPos->setEnabled(!dynamicsAndHairpinPosPropertiesHaveDefaultStyleValue());
     }
 
@@ -2389,7 +2470,9 @@ void EditStyle::resetStyleValue(int i)
 
     setStyleValue(idx, defaultStyleValue(idx));
     if (idx == StyleId::dynamicsHairpinVoiceBasedPlacement) {
-        for (StyleId id : { StyleId::dynamicsHairpinsAutoCenterOnGrandStaff, StyleId::dynamicsHairpinsAboveForVocalStaves }) {
+        for (StyleId id : { StyleId::dynamicsHairpinsAutoCenterOnGrandStaff,
+                            StyleId::dynamicsHairpinsAutoCenterOnVocalStaves,
+                            StyleId::dynamicsHairpinsAboveForVocalStaves }) {
             setStyleValue(id, defaultStyleValue(id));
         }
     }
@@ -2449,11 +2532,6 @@ void EditStyle::textStyleChanged(int row)
             resetTextStyleAlign->setEnabled(styleValue(a.sid) != defaultStyleValue(a.sid));
             break;
 
-        case TextStylePropertyType::Offset:
-            textStyleOffset->setOffset(styleValue(a.sid).value<PointF>());
-            resetTextStyleOffset->setEnabled(styleValue(a.sid) != defaultStyleValue(a.sid));
-            break;
-
         case TextStylePropertyType::SizeSpatiumDependent: {
             PropertyValue val = styleValue(a.sid);
             textStyleSpatiumDependent->setChecked(val.toBool());
@@ -2503,7 +2581,12 @@ void EditStyle::textStyleChanged(int row)
         }
     }
 
-    INotationPtr notation = globalContext()->currentNotation();
+    // Displayed: positive = up, negative = down
+    // Internal:  negative = up, positive = down
+    textStyleOffset->setOffset(OffsetUtils::flipYSign(styleValue(ts->offsetSids.above).value<PointF>()));
+    resetTextStyleOffset->setEnabled(styleValue(ts->offsetSids.above) != defaultStyleValue(ts->offsetSids.above));
+
+    INotationPtr notation = projectSession()->currentNotation();
     IF_ASSERT_FAILED(notation) {
         return;
     }
@@ -2531,14 +2614,20 @@ void EditStyle::textStyleValueChanged(TextStylePropertyType type, const Property
     TextStyleType tid = TextStyleType(textStyles->currentItem()->data(Qt::UserRole).toInt());
     const TextStyle* ts = textStyle(tid);
 
-    for (const auto& a : *ts) {
-        if (a.type == type) {
-            if (type == TextStylePropertyType::MusicalSymbolsScale) {
-                setStyleValue(a.sid, value.toDouble() / 100);
-            } else {
-                setStyleValue(a.sid, value);
+    if (type == TextStylePropertyType::Offset) {
+        // Displayed: positive = up, negative = down
+        // Internal:  negative = up, positive = down
+        setStyleValue(ts->offsetSids.above, OffsetUtils::flipYSign(value.value<PointF>()));
+    } else {
+        for (const auto& a : *ts) {
+            if (a.type == type) {
+                if (type == TextStylePropertyType::MusicalSymbolsScale) {
+                    setStyleValue(a.sid, value.toDouble() / 100);
+                } else {
+                    setStyleValue(a.sid, value);
+                }
+                break;
             }
-            break;
         }
     }
     textStyleChanged(textStyles->currentRow()); // update GUI (reset buttons)
@@ -2553,12 +2642,17 @@ void EditStyle::resetTextStyle(TextStylePropertyType type)
     TextStyleType tid = TextStyleType(textStyles->currentItem()->data(Qt::UserRole).toInt());
     const TextStyle* ts = textStyle(tid);
 
-    for (const auto& a : *ts) {
-        if (a.type == type) {
-            setStyleValue(a.sid, defaultStyleValue(a.sid));
-            break;
+    if (type == TextStylePropertyType::Offset) {
+        setStyleValue(ts->offsetSids.above, defaultStyleValue(ts->offsetSids.above));
+    } else {
+        for (const auto& a : *ts) {
+            if (a.type == type) {
+                setStyleValue(a.sid, defaultStyleValue(a.sid));
+                break;
+            }
         }
     }
+
     textStyleChanged(textStyles->currentRow()); // update GUI
 }
 

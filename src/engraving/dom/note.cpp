@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -31,12 +31,18 @@
 
 #include "translation.h"
 
+#include "iengravingconfiguration.h" // IWYU pragma: keep
+#include "iengravingfont.h"
+
 #include "../editing/addremoveelement.h"
 #include "../editing/editchord.h"
 #include "../editing/editnote.h"
+#include "../editing/editparentheses.h"
+#include "../editing/editstavesharing.h"
+#include "../editing/noteinput.h"
+#include "../editing/transaction/transaction.h"
 #include "../editing/transpose.h"
 #include "types/typesconv.h"
-#include "iengravingfont.h"
 
 #include "rendering/score/horizontalspacing.h"
 
@@ -53,10 +59,10 @@
 #include "fingering.h"
 #include "glissando.h"
 #include "guitarbend.h"
+#include "jianpuoctavedot.h"
 #include "laissezvib.h"
 #include "linkedobjects.h"
 #include "measure.h"
-#include "navigate.h"
 #include "notedot.h"
 #include "noteline.h"
 #include "parenthesis.h"
@@ -75,7 +81,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse::draw;
 using namespace mu::engraving;
 using namespace mu::engraving::rendering::score;
@@ -338,11 +343,18 @@ SymId Note::noteHead(int direction, NoteHeadGroup group, NoteHeadType t, int tpc
         return noteHeads[direction][int(group)][int(t)];
     }
     // other schemes
-    if (scheme == NoteHeadScheme::HEAD_PITCHNAME || scheme == NoteHeadScheme::HEAD_PITCHNAME_GERMAN) {
+    if (scheme == NoteHeadScheme::HEAD_PITCHNAME || scheme == NoteHeadScheme::HEAD_PITCHNAME_GERMAN
+        || scheme == NoteHeadScheme::HEAD_PITCHNAME_NO_ACCIDENTALS
+        || scheme == NoteHeadScheme::HEAD_PITCHNAME_GERMAN_NO_ACCIDENTALS) {
+        const bool no_accidentals = scheme == NoteHeadScheme::HEAD_PITCHNAME_NO_ACCIDENTALS
+                                    || scheme == NoteHeadScheme::HEAD_PITCHNAME_GERMAN_NO_ACCIDENTALS;
+        const bool german = scheme == NoteHeadScheme::HEAD_PITCHNAME_GERMAN
+                            || scheme == NoteHeadScheme::HEAD_PITCHNAME_GERMAN_NO_ACCIDENTALS;
+
         if (tpc == Tpc::TPC_A) {
             group = NoteHeadGroup::HEAD_A;
         } else if (tpc == Tpc::TPC_B) {
-            if (scheme == NoteHeadScheme::HEAD_PITCHNAME_GERMAN) {
+            if (german) {
                 group = NoteHeadGroup::HEAD_H;
             } else {
                 group = NoteHeadGroup::HEAD_B;
@@ -358,41 +370,142 @@ SymId Note::noteHead(int direction, NoteHeadGroup group, NoteHeadType t, int tpc
         } else if (tpc == Tpc::TPC_G) {
             group = NoteHeadGroup::HEAD_G;
         } else if (tpc == Tpc::TPC_A_S) {
-            group = NoteHeadGroup::HEAD_A_SHARP;
-        } else if (tpc == Tpc::TPC_B_S) {
-            if (scheme == NoteHeadScheme::HEAD_PITCHNAME_GERMAN) {
-                group = NoteHeadGroup::HEAD_H_SHARP;
+            if (no_accidentals) {
+                group = NoteHeadGroup::HEAD_A;
             } else {
-                group = NoteHeadGroup::HEAD_B_SHARP;
+                group = NoteHeadGroup::HEAD_A_SHARP;
+            }
+        } else if (tpc == Tpc::TPC_B_S) {
+            if (no_accidentals) {
+                if (german) {
+                    group = NoteHeadGroup::HEAD_H;
+                } else {
+                    group = NoteHeadGroup::HEAD_B;
+                }
+            } else {
+                if (german) {
+                    group = NoteHeadGroup::HEAD_H_SHARP;
+                } else {
+                    group = NoteHeadGroup::HEAD_B_SHARP;
+                }
             }
         } else if (tpc == Tpc::TPC_C_S) {
-            group = NoteHeadGroup::HEAD_C_SHARP;
+            if (no_accidentals) {
+                group = NoteHeadGroup::HEAD_C;
+            } else {
+                group = NoteHeadGroup::HEAD_C_SHARP;
+            }
         } else if (tpc == Tpc::TPC_D_S) {
-            group = NoteHeadGroup::HEAD_D_SHARP;
+            if (no_accidentals) {
+                group = NoteHeadGroup::HEAD_D;
+            } else {
+                group = NoteHeadGroup::HEAD_D_SHARP;
+            }
         } else if (tpc == Tpc::TPC_E_S) {
-            group = NoteHeadGroup::HEAD_E_SHARP;
+            if (no_accidentals) {
+                group = NoteHeadGroup::HEAD_E;
+            } else {
+                group = NoteHeadGroup::HEAD_E_SHARP;
+            }
         } else if (tpc == Tpc::TPC_F_S) {
-            group = NoteHeadGroup::HEAD_F_SHARP;
+            if (no_accidentals) {
+                group = NoteHeadGroup::HEAD_F;
+            } else {
+                group = NoteHeadGroup::HEAD_F_SHARP;
+            }
         } else if (tpc == Tpc::TPC_G_S) {
-            group = NoteHeadGroup::HEAD_G_SHARP;
+            if (no_accidentals) {
+                group = NoteHeadGroup::HEAD_G;
+            } else {
+                group = NoteHeadGroup::HEAD_G_SHARP;
+            }
         } else if (tpc == Tpc::TPC_A_B) {
-            group = NoteHeadGroup::HEAD_A_FLAT;
+            if (no_accidentals) {
+                group = NoteHeadGroup::HEAD_A;
+            } else {
+                group = NoteHeadGroup::HEAD_A_FLAT;
+            }
         } else if (tpc == Tpc::TPC_B_B) {
-            if (scheme == NoteHeadScheme::HEAD_PITCHNAME_GERMAN) {
+            if (no_accidentals) {
                 group = NoteHeadGroup::HEAD_B;
             } else {
-                group = NoteHeadGroup::HEAD_B_FLAT;
+                if (german) {
+                    group = NoteHeadGroup::HEAD_B;
+                } else {
+                    group = NoteHeadGroup::HEAD_B_FLAT;
+                }
             }
         } else if (tpc == Tpc::TPC_C_B) {
-            group = NoteHeadGroup::HEAD_C_FLAT;
+            if (no_accidentals) {
+                group = NoteHeadGroup::HEAD_C;
+            } else {
+                group = NoteHeadGroup::HEAD_C_FLAT;
+            }
         } else if (tpc == Tpc::TPC_D_B) {
-            group = NoteHeadGroup::HEAD_D_FLAT;
+            if (no_accidentals) {
+                group = NoteHeadGroup::HEAD_D;
+            } else {
+                group = NoteHeadGroup::HEAD_D_FLAT;
+            }
         } else if (tpc == Tpc::TPC_E_B) {
-            group = NoteHeadGroup::HEAD_E_FLAT;
+            if (no_accidentals) {
+                group = NoteHeadGroup::HEAD_E;
+            } else {
+                group = NoteHeadGroup::HEAD_E_FLAT;
+            }
         } else if (tpc == Tpc::TPC_F_B) {
-            group = NoteHeadGroup::HEAD_F_FLAT;
+            if (no_accidentals) {
+                group = NoteHeadGroup::HEAD_F;
+            } else {
+                group = NoteHeadGroup::HEAD_F_FLAT;
+            }
         } else if (tpc == Tpc::TPC_G_B) {
-            group = NoteHeadGroup::HEAD_G_FLAT;
+            if (no_accidentals) {
+                group = NoteHeadGroup::HEAD_G;
+            } else {
+                group = NoteHeadGroup::HEAD_G_FLAT;
+            }
+        } else if (no_accidentals) {
+            // for TPCs that don't have their own heads (i.e. with 2 or 3 accidentals),
+            // fall back to using the corresponding ones without accidentals
+            // rather than using the (smaller!) normal noteheads
+            if (tpc == Tpc::TPC_A_SS || tpc == Tpc::TPC_A_SSS) {
+                group = NoteHeadGroup::HEAD_A;
+            } else if (tpc == Tpc::TPC_B_SS || tpc == Tpc::TPC_B_SSS) {
+                if (german) {
+                    group = NoteHeadGroup::HEAD_H;
+                } else {
+                    group = NoteHeadGroup::HEAD_B;
+                }
+            } else if (tpc == Tpc::TPC_C_SS || tpc == Tpc::TPC_C_SSS) {
+                group = NoteHeadGroup::HEAD_C;
+            } else if (tpc == Tpc::TPC_D_SS || tpc == Tpc::TPC_D_SSS) {
+                group = NoteHeadGroup::HEAD_D;
+            } else if (tpc == Tpc::TPC_E_SS || tpc == Tpc::TPC_E_SSS) {
+                group = NoteHeadGroup::HEAD_E;
+            } else if (tpc == Tpc::TPC_F_SS || tpc == Tpc::TPC_F_SSS) {
+                group = NoteHeadGroup::HEAD_F;
+            } else if (tpc == Tpc::TPC_G_SS || tpc == Tpc::TPC_G_SSS) {
+                group = NoteHeadGroup::HEAD_G;
+            } else if (tpc == Tpc::TPC_A_BB || tpc == Tpc::TPC_A_BBB) {
+                group = NoteHeadGroup::HEAD_A;
+            } else if (tpc == Tpc::TPC_B_BB || tpc == Tpc::TPC_B_BBB) {
+                if (german) {
+                    group = NoteHeadGroup::HEAD_H;
+                } else {
+                    group = NoteHeadGroup::HEAD_B;
+                }
+            } else if (tpc == Tpc::TPC_C_BB || tpc == Tpc::TPC_C_BBB) {
+                group = NoteHeadGroup::HEAD_C;
+            } else if (tpc == Tpc::TPC_D_BB || tpc == Tpc::TPC_D_BBB) {
+                group = NoteHeadGroup::HEAD_D;
+            } else if (tpc == Tpc::TPC_E_BB || tpc == Tpc::TPC_E_BBB) {
+                group = NoteHeadGroup::HEAD_E;
+            } else if (tpc == Tpc::TPC_F_BB || tpc == Tpc::TPC_F_BBB) {
+                group = NoteHeadGroup::HEAD_F;
+            } else if (tpc == Tpc::TPC_G_BB || tpc == Tpc::TPC_G_BBB) {
+                group = NoteHeadGroup::HEAD_G;
+            }
         }
     } else if (scheme == NoteHeadScheme::HEAD_SHAPE_NOTE_4) {
         int degree = tpc2degree(tpc, key);
@@ -517,7 +630,7 @@ SymId Note::noteHead(int direction, NoteHeadGroup group, NoteHeadType t, int tpc
     return noteHeads[direction][int(group)][int(t)];
 }
 
-NoteHead::NoteHead(Note* parent)
+NoteHead::NoteHead(DummyParentOr<Note> parent)
     : Symbol(ElementType::NOTEHEAD, parent) {}
 
 //---------------------------------------------------------
@@ -542,7 +655,7 @@ NoteHeadGroup NoteHead::headGroup() const
 //   Note
 //---------------------------------------------------------
 
-Note::Note(Chord* ch)
+Note::Note(DummyParentOr<Chord> ch)
     : EngravingItem(ElementType::NOTE, ch, ElementFlag::MOVABLE)
 {
     m_playEvents.push_back(NoteEvent());      // add default play event
@@ -558,6 +671,7 @@ Note::~Note()
     }
 
     muse::DeleteAll(m_dots);
+    muse::DeleteAll(m_jianpuOctaveDots);
 }
 
 std::vector<Note*> Note::compoundNotes() const
@@ -649,7 +763,7 @@ Note::Note(const Note& n, bool link)
 
     if (n.laissezVib()) {
         m_tieFor = Factory::copyLaissezVib(*toLaissezVib(n.m_tieFor));
-        m_tieFor->setParent(this);
+        m_tieFor->setOwnershipParent(this);
         m_tieFor->setStartNote(this);
         m_tieFor->setTick(tick());
         if (link) {
@@ -657,7 +771,7 @@ Note::Note(const Note& n, bool link)
         }
     } else if (n.outgoingPartialTie()) {
         setTieFor(Factory::copyPartialTie(*toPartialTie(n.m_tieFor)));
-        m_tieFor->setParent(this);
+        m_tieFor->setOwnershipParent(this);
         m_tieFor->setStartNote(this);
         m_tieFor->setTick(tick());
         if (link) {
@@ -672,7 +786,7 @@ Note::Note(const Note& n, bool link)
 
     if (n.incomingPartialTie()) {
         setTieBack(Factory::copyPartialTie(*toPartialTie(n.m_tieBack)));
-        m_tieBack->setParent(this);
+        m_tieBack->setOwnershipParent(this);
         m_tieBack->setEndNote(this);
         m_tieBack->setTick(tick());
         if (link) {
@@ -683,14 +797,14 @@ Note::Note(const Note& n, bool link)
     for (NoteDot* dot : n.m_dots) {
         add(Factory::copyNoteDot(*dot));
     }
-    m_mark      = n.m_mark;
+    m_mark = n.m_mark;
 
     setDropTarget(false);
 }
 
-void Note::setParent(Chord* ch)
+void Note::setOwnershipParent(DummyParentOr<Chord> ch)
 {
-    EngravingItem::setParent(ch);
+    EngravingItem::setOwnershipParent(ch);
 }
 
 //---------------------------------------------------------
@@ -713,8 +827,6 @@ void Note::setPitch(int val, bool notifyAboutChanged)
         m_pitch = val;
 
         if (notifyAboutChanged) {
-            score()->setPlaylistDirty();
-
 #ifndef ENGRAVING_NO_ACCESSIBILITY
             notifyAboutNameChanged();
 #endif
@@ -756,7 +868,7 @@ int Note::tpc2default(int p) const
         Fraction tick = chord()->tick();
         key = staff()->key(tick);
         if (concertPitch()) {
-            Interval interval = part()->instrument(tick)->transpose();
+            Interval interval = originPart()->instrument(tick)->transpose();
             if (!interval.isZero()) {
                 interval.flip();
                 key = Transpose::transposeKey(key, interval);
@@ -842,7 +954,7 @@ String Note::tpcUserName(const bool explicitAccidental, bool full) const
         // see Note::accessibleInfo(), but we return what we have
         return pitchName;
     }
-    if (staff()->isDrumStaff(tick()) && part()->instrument()->drumset()) {
+    if (staff()->isDrumStaff(tick()) && originPart()->instrument(tick())->drumset()) {
         // see Note::accessibleInfo(), but we return what we have
         return pitchName;
     }
@@ -936,7 +1048,7 @@ SymId Note::noteHead() const
         if (st) {
             if (st->staffTypeForElement(chord())->isDrumStaff()) {
                 Fraction t = chord()->tick();
-                Instrument* inst = st->part()->instrument(t);
+                Instrument* inst = originPart()->instrument(t);
                 Drumset* d = inst->drumset();
                 if (d) {
                     return d->noteHeads(m_pitch, ht);
@@ -1126,7 +1238,7 @@ double Note::tabHeadWidth(const StaffType* tab) const
     if (tab && tab->isTabStaff() && m_fret != INVALID_FRET_INDEX && m_string != INVALID_STRING_INDEX) {
         Font f = tab->fretFont();
         f.setPointSizeF(tab->fretFontSize());
-        val = FontMetrics::width(f, m_fretString) * magS();
+        val = FontMetrics::width(f, ldata()->fretString.value()) * magS();
     } else {
         val = headWidth();
     }
@@ -1208,10 +1320,6 @@ void Note::addSpanner(Spanner* l)
     if (e && e->isNote()) {
         Note* note = toNote(e);
         note->addSpannerBack(l);
-        bool isNoteAnchoredTextLine = l->isNoteLine() && toNoteLine(l)->enforceMinLength();
-        if (l->isGlissando() || l->isGuitarBend() || isNoteAnchoredTextLine) {
-            note->chord()->setEndsNoteAnchoredLine(true);
-        }
     }
     addSpannerFor(l);
 }
@@ -1228,9 +1336,6 @@ void Note::removeSpanner(Spanner* l)
             LOGD("Note::removeSpanner(%p): cannot remove spannerBack %s %p", this, l->typeName(), l);
             // abort();
         }
-        if (l->isGlissando()) {
-            e->chord()->updateEndsNoteAnchoredLine();
-        }
     }
     if (!removeSpannerFor(l)) {
         LOGD("Note(%p): cannot remove spannerFor %s %p", this, l->typeName(), l);
@@ -1244,8 +1349,8 @@ void Note::removeSpanner(Spanner* l)
 
 void Note::add(EngravingItem* e)
 {
-    if (e->explicitParent() != this) {
-        e->setParent(this);
+    if (e->ownershipParent() != this) {
+        e->setOwnershipParent(this);
     }
     e->setTrack(track());
 
@@ -1390,6 +1495,7 @@ bool Note::isNoteName() const
             s = st->staffTypeForElement(this)->noteHeadScheme();
         }
         return s == NoteHeadScheme::HEAD_PITCHNAME || s == NoteHeadScheme::HEAD_PITCHNAME_GERMAN
+               || s == NoteHeadScheme::HEAD_PITCHNAME_NO_ACCIDENTALS || s == NoteHeadScheme::HEAD_PITCHNAME_GERMAN_NO_ACCIDENTALS
                || s == NoteHeadScheme::HEAD_SOLFEGE || s == NoteHeadScheme::HEAD_SOLFEGE_FIXED;
     }
     return false;
@@ -1527,6 +1633,11 @@ void Note::setVisible(bool v)
     }
 }
 
+bool Note::isExactUnison(Note* other)
+{
+    return other->pitch() == m_pitch && other->tpc() == tpc();
+}
+
 void Note::setupAfterRead(const Fraction& ctxTick, bool pasteMode)
 {
     // ensure sane values:
@@ -1607,7 +1718,8 @@ void Note::setupAfterRead(const Fraction& ctxTick, bool pasteMode)
 int Note::transposition() const
 {
     Fraction tick = chord() ? chord()->tick() : Fraction(-1, 1);
-    return staff() ? part()->instrument(tick)->transpose().chromatic : 0;
+    Part* origin = originPart();
+    return origin ? origin->instrument(tick)->transpose().chromatic : 0;
 }
 
 //---------------------------------------------------------
@@ -1718,6 +1830,9 @@ bool Note::acceptDrop(EditData& data) const
         case ActionIconType::SCOOP:
         case ActionIconType::NOTE_ANCHORED_LINE:
             return true;
+        case ActionIconType::STAVE_SHARING_CHANGE:
+        case ActionIconType::RESET_STAVE_SHARING_CHANGE:
+            return part() && part()->isSharedPart();
         default: break;
         }
         break;
@@ -1735,7 +1850,7 @@ bool Note::acceptDrop(EditData& data) const
 //   drop
 //---------------------------------------------------------
 
-EngravingItem* Note::drop(EditData& data)
+EngravingItem* Note::drop(Transaction& tx, EditData& data)
 {
     EngravingItem* e = data.dropElement;
 
@@ -1747,13 +1862,13 @@ EngravingItem* Note::drop(EditData& data)
     switch (e->type()) {
     case ElementType::SYMBOL:
     case ElementType::IMAGE:
-        e->setParent(this);
+        e->setOwnershipParent(this);
         score()->undoAddElement(e);
         return e;
 
     case ElementType::FINGERING:
         if (!isTablature || tabFingering) {
-            e->setParent(this);
+            e->setOwnershipParent(this);
             score()->undoAddElement(e);
             return e;
         } else {
@@ -1762,7 +1877,7 @@ EngravingItem* Note::drop(EditData& data)
         return 0;
 
     case ElementType::LYRICS:
-        e->setParent(ch);
+        e->setOwnershipParent(ch);
         e->setTrack(track());
         score()->undoAddElement(e);
         return e;
@@ -1772,7 +1887,7 @@ EngravingItem* Note::drop(EditData& data)
         break;
 
     case ElementType::BEND:
-        e->setParent(this);
+        e->setOwnershipParent(this);
         e->setTrack(track());
         score()->undoAddElement(e);
         return e;
@@ -1859,8 +1974,7 @@ EngravingItem* Note::drop(EditData& data)
         }
 
         case ActionIconType::PARENTHESES: {
-            std::list<Note*> note = { this };
-            score()->cmdAddParenthesesToNotes(note);
+            EditParentheses::addParenthesesToNotes(tx, { this });
             break;
         }
         case ActionIconType::STANDARD_BEND:
@@ -1888,12 +2002,13 @@ EngravingItem* Note::drop(EditData& data)
             score()->select(note, SelectType::SINGLE, 0);
             break;
         }
-        case mu::engraving::ActionIconType::NOTE_ANCHORED_LINE:
+        case ActionIconType::NOTE_ANCHORED_LINE:
             score()->addNoteLine();
+            break;
         default:
             break;
         }
-        return ch->drop(data);
+        return ch->drop(tx, data);
     }
 
     case ElementType::GUITAR_BEND:
@@ -1926,7 +2041,7 @@ EngravingItem* Note::drop(EditData& data)
         v.flip();
         n->setTpc2(Transpose::transposeTpc(n->tpc1(), v, true));
         // replace this note with new note
-        n->setParent(ch);
+        n->setOwnershipParent(ch);
         if (this->tieBack()) {
             n->setTieBack(this->tieBack());
             n->tieBack()->setEndNote(n);
@@ -1936,7 +2051,7 @@ EngravingItem* Note::drop(EditData& data)
         const StaffGroup staffGroup = st->staffType(segment->tick())->group();
         DirectionV stemDirection = DirectionV::AUTO;
         if (staffGroup == StaffGroup::PERCUSSION) {
-            const Drumset* ds = st->part()->instrument(segment->tick())->drumset();
+            const Drumset* ds = originPart()->instrument(segment->tick())->drumset();
             DO_ASSERT(ds);
 
             if (ds) {
@@ -1966,7 +2081,6 @@ EngravingItem* Note::drop(EditData& data)
         Note* finalNote = endEl && endEl->isNote() ? toNote(endEl) : SLine::guessFinalNote(this);
         if (finalNote) {
             // init glissando data
-            gliss->setAnchor(Spanner::Anchor::NOTE);
             gliss->setStartElement(this);
             gliss->setEndElement(finalNote);
             gliss->setTick(ch->tick());
@@ -1978,11 +2092,11 @@ EngravingItem* Note::drop(EditData& data)
                 gliss->setGlissandoType(GlissandoType::STRAIGHT);
                 gliss->setShowText(false);
             }
-            gliss->setParent(this);
+            gliss->setOwnershipParent(this);
 
             const Sid styleId = gliss->getPropertyStyle(Pid::GLISS_STYLE);
             if (gliss->isStyled(Pid::GLISS_STYLE) && score()->style().isDefault(styleId)) {
-                const GlissandoStyle instrumentStyle = part()->instrument(gliss->tick())->glissandoStyle();
+                const GlissandoStyle instrumentStyle = originPart()->instrument(gliss->tick())->glissandoStyle();
                 if (instrumentStyle != gliss->glissandoStyle()) {
                     gliss->setGlissandoStyle(instrumentStyle);
                     gliss->setPropertyFlags(Pid::GLISS_STYLE, PropertyFlags::UNSTYLED);
@@ -2008,10 +2122,10 @@ EngravingItem* Note::drop(EditData& data)
         NoteVal nval;
         nval.pitch = n->pitch();
         nval.headGroup = n->headGroup();
-        ChordRest* cr = nullptr;
+        const ChordRest* cr = nullptr;
         if (data.modifiers & ShiftModifier) {
             // add note to chord
-            score()->addNote(ch, nval);
+            NoteInput::addNote(tx, score(), ch, nval);
         } else {
             // replace current chord
             Segment* seg = score()->setNoteRest(ch->segment(), t, nval,
@@ -2019,7 +2133,7 @@ EngravingItem* Note::drop(EditData& data)
             cr = seg ? toChordRest(seg->element(t)) : nullptr;
         }
         if (cr) {
-            score()->nextInputPos(cr, false);
+            NoteInput::nextInputPos(tx, score(), cr, false);
         }
         delete e;
     }
@@ -2027,12 +2141,12 @@ EngravingItem* Note::drop(EditData& data)
 
     case ElementType::CHORDLINE:
         toChordLine(e)->setNote(this);
-        return ch->drop(data);
+        return ch->drop(tx, data);
 
     default:
         Spanner* spanner;
         if (e->isSpanner() && (spanner = toSpanner(e))->anchor() == Spanner::Anchor::NOTE) {
-            spanner->setParent(this);
+            spanner->setOwnershipParent(this);
             spanner->setStartElement(this);
             spanner->setTick(tick());
             spanner->setTrack(track());
@@ -2041,68 +2155,9 @@ EngravingItem* Note::drop(EditData& data)
             score()->undoAddElement(spanner);
             return e;
         }
-        return ch->drop(data);
+        return ch->drop(tx, data);
     }
     return 0;
-}
-
-//---------------------------------------------------------
-//   setDotY
-//    dotMove is number of staff spaces/lines to move from the note's
-//    space or line
-//---------------------------------------------------------
-
-void Note::setDotRelativeLine(int dotMove)
-{
-    double y = dotMove / 2.0;
-    if (staff()->isTabStaff(chord()->tick())) {
-        // with TAB's, dotPosX is not set:
-        // get dot X from width of fret text and use TAB default spacing
-        const Staff* st = staff();
-        const StaffType* tab = st->staffTypeForElement(this);
-        if (tab->stemThrough()) {
-            // if fret mark on lines, use standard processing
-            if (!tab->onLines()) {
-                // if fret marks above lines, raise the dots by half line distance
-                y = -0.5;
-            }
-            if (dotMove == 0) {
-                bool oddVoice = voice() & 1;
-                y = oddVoice ? 0.5 : -0.5;
-            } else {
-                y = 0.5;
-            }
-        }
-        // if stems beside staff, do nothing
-        else {
-            return;
-        }
-    }
-    y *= spatium() * staff()->lineDistance(tick());
-
-    // apply to dots
-
-    int cdots = static_cast<int>(chord()->dots());
-    int ndots = static_cast<int>(m_dots.size());
-
-    int n = cdots - ndots;
-    for (int i = 0; i < n; ++i) {
-        NoteDot* dot = Factory::createNoteDot(this);
-        dot->setParent(this);
-        dot->setTrack(track());      // needed to know the staff it belongs to (and detect tablature)
-        dot->setVisible(visible());
-        score()->undoAddElement(dot);
-    }
-    if (n < 0) {
-        for (int i = 0; i < -n; ++i) {
-            score()->undoRemoveElement(m_dots.back());
-        }
-    }
-
-    for (NoteDot* dot : m_dots) {
-        renderer()->layoutItem(dot);
-        dot->mutldata()->setPosY(y);
-    }
 }
 
 //---------------------------------------------------------
@@ -2138,6 +2193,16 @@ static bool hasAlteredUnison(Note* note)
 
 void Note::updateAccidental(AccidentalState* as)
 {
+    if (deadNote() && configuration()->keepDeadNotesUnchangedOnTranspose()) {
+        if (m_accidental) {
+            score()->undoRemoveElement(m_accidental);
+        }
+        int eAbsLine = absStep(tpc(), epitch());
+        as->setAccidentalVal(eAbsLine, tpc2alter(tpc()), false);
+        updateRelLine(eAbsLine, true);
+        return;
+    }
+
     int absLine = absStep(tpc(), epitch());
 
     // Ensure m_centOffset and microtonal accidental match (they can mismatch when switching from TAB)
@@ -2189,13 +2254,12 @@ void Note::updateAccidental(AccidentalState* as)
         if (acci != AccidentalType::NONE && !m_hidden) {
             if (m_accidental == 0) {
                 Accidental* a = Factory::createAccidental(this);
-                a->setParent(this);
                 a->setAccidentalType(acci);
                 a->setVisible(visible());
                 score()->undoAddElement(a);
             } else if (m_accidental->accidentalType() != acci) {
                 Accidental* a = m_accidental->clone();
-                a->setParent(this);
+                a->setOwnershipParent(this);
                 a->setAccidentalType(acci);
                 score()->undoChangeElement(m_accidental, a);
             }
@@ -2212,7 +2276,7 @@ void Note::updateAccidental(AccidentalState* as)
                     }
                     if (m_accidental->accidentalType() != acci) {
                         Accidental* a = m_accidental->clone();
-                        a->setParent(this);
+                        a->setOwnershipParent(this);
                         a->setAccidentalType(acci);
                         score()->undoChangeElement(m_accidental, a);
                     }
@@ -2287,6 +2351,9 @@ void Note::scanElements(std::function<void(EngravingItem*)> func)
     for (NoteDot* dot : m_dots) {
         func(dot);
     }
+    for (JianpuOctaveDot* od : m_jianpuOctaveDots) {
+        func(od);
+    }
 }
 
 //---------------------------------------------------------
@@ -2337,6 +2404,9 @@ void Note::setTrack(track_idx_t val)
     for (NoteDot* dot : m_dots) {
         dot->setTrack(val);
     }
+    for (JianpuOctaveDot* dot : m_jianpuOctaveDots) {
+        dot->setTrack(val);
+    }
 }
 
 //---------------------------------------------------------
@@ -2376,7 +2446,7 @@ double Note::mag() const
 //---------------------------------------------------------
 EngravingItem* Note::elementBase() const
 {
-    return parentItem();
+    return chord();
 }
 
 //---------------------------------------------------------
@@ -2596,7 +2666,7 @@ int Note::ppitch() const
         Fraction tick = ch->tick();
 
         if (staff && staff->isDrumStaff(tick)) {
-            const Drumset* ds = staff->part()->instrument(tick)->drumset();
+            const Drumset* ds = originPart()->instrument(tick)->drumset();
             if (ds) {
                 DrumInstrumentVariant div = ds->findVariant(m_pitch, ch->articulations(), ch->tremoloType());
                 if (div.pitch != INVALID_PITCH) {
@@ -2695,6 +2765,7 @@ void Note::startDrag(EditData& ed)
     ned->pushProperty(Pid::TPC2);
     ned->pushProperty(Pid::FRET);
     ned->pushProperty(Pid::STRING);
+    ned->pushProperty(Pid::OFFSET);
 
     ed.addData(ned);
 }
@@ -2742,9 +2813,13 @@ void Note::endDrag(EditData& ed)
     IF_ASSERT_FAILED(ned) {
         return;
     }
-    for (Note* nn : tiedNotes()) {
-        for (const auto& [id, data, flags] : ned->propertyData) {
-            setPropertyFlags(id, flags); // reset initial property flags state
+    for (const auto& [id, data, flags] : ned->propertyData) {
+        setPropertyFlags(id, flags); // reset initial property flags state
+        if (id == Pid::OFFSET) {
+            score()->undoPropertyChanged(this, id, data);
+            continue;
+        }
+        for (Note* nn : tiedNotes()) {
             score()->undoPropertyChanged(nn, id, data);
         }
     }
@@ -2781,7 +2856,7 @@ void Note::dragInEditMode(EditData& editData)
 void Note::verticalDrag(EditData& ed)
 {
     Fraction _tick = chord()->tick();
-    if (part()->instrument(_tick)->useDrumset()) {
+    if (originPart()->instrument(_tick)->useDrumset()) {
         return;
     }
 
@@ -2792,7 +2867,7 @@ void Note::verticalDrag(EditData& ed)
     int lineOffset = lrint(ed.moveDelta.y() / step);
 
     if (tab) {
-        const StringData* strData = part()->stringData(_tick, staffIdx());
+        const StringData* strData = originPart()->stringData(_tick, staffIdx());
         const int pitchOffset = staff()->pitchOffset(_tick);
         int nString = ned->string + (staffType()->upsideDown() ? -lineOffset : lineOffset);
         int nFret   = strData->fret(m_pitch + pitchOffset, nString, staff(), tick());
@@ -2817,17 +2892,31 @@ void Note::verticalDrag(EditData& ed)
         }
         int nStep = absStep(ned->line + lineOffset, score()->staff(idx)->clef(_tick));
         nStep = std::max(0, nStep);
-        int octave = nStep / 7;
-        int newPitch = step2pitch(nStep) + octave * 12 + int(accOffs);
-        newPitch = std::clamp(newPitch, 0, 127);
+        int octave = nStep / STEP_DELTA_OCTAVE;
+        int newPitch = step2pitch(nStep) + octave * PITCH_DELTA_OCTAVE + int(accOffs);
 
-        int newTpc1 = step2tpc(nStep % 7, accOffs);
+        int newTpc1 = step2tpc(nStep % STEP_DELTA_OCTAVE, accOffs);
         int newTpc2 = newTpc1;
         if (concertPitch()) {
             newTpc2 = transposeTpc(newTpc1);
         } else {
             newPitch += staff()->transpose(_tick).chromatic;
             newTpc1 = transposeTpc(newTpc2);
+        }
+
+        int clampedPitch = clampPitch(newPitch);
+        if (clampedPitch != newPitch) {
+            // newTpc1/newTpc2 were derived from a step/accidental that no longer
+            // matches the clamped pitch; respell them so tpc and pitch stay in sync
+            Key key = score()->staff(idx)->key(_tick);
+            if (concertPitch()) {
+                newTpc1 = pitch2tpc(clampedPitch, key, Prefer::NEAREST);
+                newTpc2 = transposeTpc(newTpc1);
+            } else {
+                newTpc2 = pitch2tpc(clampedPitch - staff()->transpose(_tick).chromatic, key, Prefer::NEAREST);
+                newTpc1 = transposeTpc(newTpc2);
+            }
+            newPitch = clampedPitch;
         }
 
         for (Note* nn : tiedNotes()) {
@@ -3080,7 +3169,6 @@ bool Note::setProperty(Pid propertyId, const PropertyValue& v)
     switch (propertyId) {
     case Pid::PITCH:
         setPitch(v.toInt());
-        score()->setPlaylistDirty();
         break;
     case Pid::CENT_OFFSET:
         setCentOffset(v.toDouble());
@@ -3121,11 +3209,9 @@ bool Note::setProperty(Pid propertyId, const PropertyValue& v)
         break;
     case Pid::USER_VELOCITY:
         setUserVelocity(v.toInt());
-        score()->setPlaylistDirty();
         break;
     case Pid::TUNING:
         setTuning(v.toDouble());
-        score()->setPlaylistDirty();
         break;
     case Pid::FRET:
         setFret(v.toInt());
@@ -3139,8 +3225,7 @@ bool Note::setProperty(Pid propertyId, const PropertyValue& v)
     case Pid::DEAD:
         setDeadNote(v.toBool());
         if (!staff()->isDrumStaff(tick())) {
-            NoteHeadGroup head
-                = (m_deadNote && m_headGroup != NoteHeadGroup::HEAD_CROSS) ? NoteHeadGroup::HEAD_CROSS : NoteHeadGroup::HEAD_NORMAL;
+            NoteHeadGroup head = m_deadNote ? NoteHeadGroup::HEAD_CROSS : NoteHeadGroup::HEAD_NORMAL;
             setHeadGroup(head);
         }
         break;
@@ -3149,7 +3234,6 @@ bool Note::setProperty(Pid propertyId, const PropertyValue& v)
         break;
     case Pid::VELO_TYPE:
         m_veloType = v.value<VeloType>();
-        score()->setPlaylistDirty();
         break;
     case Pid::VISIBLE: {
         setVisible(v.toBool());
@@ -3160,7 +3244,6 @@ bool Note::setProperty(Pid propertyId, const PropertyValue& v)
     }
     case Pid::PLAY:
         setPlay(v.toBool());
-        score()->setPlaylistDirty();
         break;
     case Pid::FIXED:
         setFixed(v.toBool());
@@ -3314,6 +3397,9 @@ void Note::setScore(Score* s)
     for (NoteDot* dot : m_dots) {
         dot->setScore(s);
     }
+    for (JianpuOctaveDot* dot : m_jianpuOctaveDots) {
+        dot->setScore(s);
+    }
     for (EngravingItem* el : m_el) {
         el->setScore(s);
     }
@@ -3342,7 +3428,7 @@ String Note::accessibleInfo() const
         }
     }
 
-    const Drumset* drumset = part()->instrument(chord()->tick())->drumset();
+    const Drumset* drumset = originPart()->instrument(chord()->tick())->drumset();
     if (fixed() && headGroup() == NoteHeadGroup::HEAD_SLASH) {
         pitchName = chord()->noStem() ? muse::mtrc("engraving", "Beat slash") : muse::mtrc("engraving", "Rhythm slash");
     } else if (staff()->isDrumStaff(tick()) && drumset) {
@@ -3364,19 +3450,30 @@ String Note::accessibleInfo() const
 
 String Note::screenReaderInfo() const
 {
-    const Instrument* instrument = part()->instrument(chord()->tick());
-    String duration = chord()->durationUserName();
-    Measure* m = chord()->measure();
+    const Part* part = originPart();
+    if (!part) {
+        return String(); // part is nullptr on Linux after an instrument is deleted.
+    }
+
+    const Fraction tick = this->tick();
+    const Chord* chord = this->chord();
+    const Instrument* instrument = part->instrument(tick);
+
+    IF_ASSERT_FAILED(chord && instrument) {
+        return String();
+    }
+
+    String duration = chord->durationUserName();
+    Measure* m = chord->measure();
     bool voices = m ? m->hasVoices(staffIdx()) : false;
     String voice = voices ? muse::mtrc("engraving", "Voice: %1").arg(track() % VOICES + 1) : u"";
     String pitchName;
     String pitchOutOfRangeWarning;
-    const Drumset* drumset = instrument->drumset();
     if (fixed() && headGroup() == NoteHeadGroup::HEAD_SLASH) {
-        pitchName = chord()->noStem() ? muse::mtrc("engraving", "Beat slash") : muse::mtrc("engraving", "Rhythm slash");
-    } else if (staff()->isDrumStaff(tick()) && drumset) {
-        pitchName = drumset->translatedName(pitch());
-    } else if (staff()->isTabStaff(tick())) {
+        pitchName = chord->noStem() ? muse::mtrc("engraving", "Beat slash") : muse::mtrc("engraving", "Rhythm slash");
+    } else if (const Drumset* d = instrument->drumset(); d&& instrument->useDrumset()) {
+        pitchName = d->translatedName(m_pitch);
+    } else if (const Staff* staff = this->staff(); staff&& staff->isTabStaff(tick)) {
         pitchName = muse::mtrc("engraving", "%1; String: %2; Fret: %3")
                     .arg(tpcUserName(true, true), String::number(string() + 1), String::number(fret()));
     } else {
@@ -3384,24 +3481,24 @@ String Note::screenReaderInfo() const
                     ? tpcUserName(true, true)
                     //: head as in note head. %1 is head type (circle, cross, etc.). %2 is pitch (e.g. Db4).
                     : muse::mtrc("engraving", "%1 head %2").arg(translatedSubtypeUserName()).arg(tpcUserName(true));
-        if (chord()->staffMove() < 0) {
+        if (chord->staffMove() < 0) {
             duration += u"; " + muse::mtrc("engraving", "Cross-staff above");
-        } else if (chord()->staffMove() > 0) {
+        } else if (chord->staffMove() > 0) {
             duration += u"; " + muse::mtrc("engraving", "Cross-staff below");
         }
 
-        if (pitch() < instrument->minPitchP()) {
+        if (m_pitch < instrument->minPitchP()) {
             pitchOutOfRangeWarning = u" " + muse::mtrc("engraving", "too low");
-        } else if (pitch() > instrument->maxPitchP()) {
+        } else if (m_pitch > instrument->maxPitchP()) {
             pitchOutOfRangeWarning = u" " + muse::mtrc("engraving", "too high");
-        } else if (pitch() < instrument->minPitchA()) {
+        } else if (m_pitch < instrument->minPitchA()) {
             pitchOutOfRangeWarning = u" " + muse::mtrc("engraving", "too low for amateurs");
-        } else if (pitch() > instrument->maxPitchA()) {
+        } else if (m_pitch > instrument->maxPitchA()) {
             pitchOutOfRangeWarning = u" " + muse::mtrc("engraving", "too high for amateurs");
         }
     }
     return String(u"%1 %2 %3%4%5").arg(noteTypeUserName(), pitchName, duration, pitchOutOfRangeWarning,
-                                       (chord()->isGrace() ? u"" : String(u"; %1").arg(voice)));
+                                       (chord->isGrace() ? u"" : String(u"; %1").arg(voice)));
 }
 
 //---------------------------------------------------------
@@ -4090,7 +4187,7 @@ void Note::addLineAttachPoint(PointF point, EngravingItem* line, bool start)
 
 bool Note::negativeFretUsed() const
 {
-    return configuration()->negativeFretsAllowed() && m_fret < 0;
+    return configuration()->negativeFretsAllowed() && m_fret < 0 && m_string != INVALID_STRING_INDEX;
 }
 
 int Note::stringOrLine() const
@@ -4140,7 +4237,7 @@ bool Note::transposeDiatonic(int interval, bool keepAlterations, bool useDoubleA
     }
 
     // check pitch is in range
-    newPitch = clampPitch(newPitch, true);
+    newPitch = clampPitchOctaved(newPitch);
 
     // store new data
     EditNote::undoChangePitch(score(), this, newPitch, newTpc1, newTpc2);
@@ -4166,5 +4263,25 @@ bool Note::transpose(Interval interval, bool useDoubleSharpsFlats)
     }
     EditNote::undoChangePitch(score(), this, npitch, ntpc1, ntpc2);
     return true;
+}
+
+staff_idx_t Note::vStaffIdx() const
+{
+    const Chord* c = chord();
+    return c ? c->vStaffIdx() : EngravingItem::vStaffIdx();
+}
+
+void Note::setJianpuOctaveDotCount(size_t count)
+{
+    while (m_jianpuOctaveDots.size() < count) {
+        JianpuOctaveDot* dot = new JianpuOctaveDot(this);
+        dot->setOwnershipParent(this);
+        dot->setTrack(track());
+        m_jianpuOctaveDots.push_back(dot);
+    }
+    while (m_jianpuOctaveDots.size() > count) {
+        delete m_jianpuOctaveDots.back();
+        m_jianpuOctaveDots.pop_back();
+    }
 }
 }

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2026 MuseScore Limited
+ * Copyright (C) 2026 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,6 +26,10 @@
 #include "notationmnxwriter.h"
 
 #include "engraving/dom/score.h"
+
+#include "notation/inotation.h"
+#include "notation/inotationelements.h" // IWYU pragma: keep
+
 #include "log.h"
 
 using namespace mu::iex::mnxio;
@@ -44,7 +48,7 @@ bool NotationMnxWriter::supportsUnitType(UnitType unitType) const
     return std::find(unitTypes.cbegin(), unitTypes.cend(), unitType) != unitTypes.cend();
 }
 
-Ret NotationMnxWriter::write(notation::INotationPtr notation, io::IODevice& destinationDevice, const Options&)
+Ret NotationMnxWriter::writeSync(notation::INotationPtr notation, io::IODevice& destinationDevice, const Options&)
 {
     IF_ASSERT_FAILED(notation) {
         return make_ret(Ret::Code::UnknownError);
@@ -76,7 +80,7 @@ Ret NotationMnxWriter::write(notation::INotationPtr notation, io::IODevice& dest
     }
 }
 
-Ret NotationMnxWriter::writeList(const notation::INotationPtrList&, io::IODevice&, const Options&)
+Ret NotationMnxWriter::writeListSync(const notation::INotationPtrList&, io::IODevice&, const Options&)
 {
     NOT_SUPPORTED;
     return Ret(Ret::Code::NotSupported);

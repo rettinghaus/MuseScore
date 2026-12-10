@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -32,12 +32,18 @@ QML_ELEMENT;
 enum ItemType {
     UNDEFINED = -1,
     ROOT,
+    SHARED_PART,
     PART,
-    INSTRUMENT,
     STAFF,
     SYSTEM_OBJECTS_LAYER,
     CONTROL_ADD_STAFF,
 };
 Q_ENUM_NS(ItemType)
+
+enum DropPosition {
+    ON_ITEM = 0,
+    BELOW_ITEM,
+};
+Q_ENUM_NS(DropPosition)
 }
 }

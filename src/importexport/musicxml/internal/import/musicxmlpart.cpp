@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,6 +21,8 @@
  */
 
 #include "musicxmlpart.h"
+
+#include <algorithm>
 
 #include "engraving/dom/interval.h"
 #include "engraving/dom/mscore.h"
@@ -164,6 +166,13 @@ String MusicXmlPart::toString() const
 Interval MusicXmlPart::interval(const Fraction f) const
 {
     return _intervals.interval(f);
+}
+
+bool MusicXmlPart::hasOctaveShifts() const
+{
+    return std::any_of(m_octaveShifts.cbegin(), m_octaveShifts.cend(), [](const MusicXmlOctaveShiftList& shifts) {
+        return !shifts.empty();
+    });
 }
 
 int MusicXmlPart::octaveShift(const staff_idx_t staff, const Fraction f) const

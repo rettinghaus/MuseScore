@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2023 MuseScore Limited
+ * Copyright (C) 2023 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -114,6 +114,10 @@ public:
     void add(const RectF& r, const EngravingItem* p, bool ignoreForLayout) { add(ShapeElement(r, p, ignoreForLayout)); }
     void add(const RectF& r, const EngravingItem* p) { add(ShapeElement(r, p)); }
     void add(const RectF& r) { add(ShapeElement(r)); }
+
+    // Approximate a line/path by a chain of rects of at most `maxStep` length each, padded by `halfWidth`
+    void addLine(const PointF& p1, const PointF& p2, double halfWidth, double maxStep, const EngravingItem* p);
+    void addPath(const PainterPath& path, double halfWidth, double maxStep, const EngravingItem* p);
 
     void remove(const RectF&);
     void remove(const Shape&);

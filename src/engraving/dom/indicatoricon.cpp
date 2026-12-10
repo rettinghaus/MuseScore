@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,13 +22,14 @@
 
 #include "indicatoricon.h"
 
+#include "iengravingconfiguration.h" // IWYU pragma: keep
+
 #include "mscore.h"
-#include "system.h"
 
 using namespace mu::engraving;
 using namespace muse::draw;
 
-IndicatorIcon::IndicatorIcon(const ElementType& type, System* parent, ElementFlags flags)
+IndicatorIcon::IndicatorIcon(const ElementType& type, EngravingObject* parent, ElementFlags flags)
     : EngravingItem(type, parent, flags)
 {
 }

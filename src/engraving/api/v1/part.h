@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -123,14 +123,14 @@ class Part : public ScoreElement
 
 public:
     /// \cond MS_INTERNAL
-    Part(mu::engraving::Part* p = nullptr, Ownership o = Ownership::SCORE)
-        : ScoreElement(p, o) {}
+    Part(mu::engraving::Part* p = nullptr, bool addedToScore = true)
+        : ScoreElement(p, addedToScore) {}
 
     mu::engraving::Part* part() { return toPart(e); }
     const mu::engraving::Part* part() const { return toPart(e); }
 
-    int startTrack() const { return static_cast<int>(part()->startTrack()); }
-    int endTrack()   const { return static_cast<int>(part()->endTrack()); }
+    int startTrack() const { return static_cast<int>(part()->trackRange().startTrack); }
+    int endTrack()   const { return static_cast<int>(part()->trackRange().endTrack); }
     QString instrumentId() const { return part()->instrument()->id(); }
     QString musicXmlId() const { return part()->instrument()->musicXmlId(); }
     int harmonyCount() const { return part()->harmonyCount(); }

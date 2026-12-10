@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,7 +29,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse::draw;
 
 namespace mu::engraving {
@@ -37,7 +36,7 @@ namespace mu::engraving {
 //   StaffState
 //---------------------------------------------------------
 
-StaffState::StaffState(EngravingItem* parent)
+StaffState::StaffState(DummyParentOr<Segment> parent)
     : EngravingItem(ElementType::STAFF_STATE, parent)
 {
     m_staffStateType = StaffStateType::INSTRUMENT;
@@ -105,7 +104,7 @@ bool StaffState::acceptDrop(EditData&) const
 //   drop
 //---------------------------------------------------------
 
-EngravingItem* StaffState::drop(EditData& data)
+EngravingItem* StaffState::drop(Transaction&, EditData& data)
 {
     EngravingItem* e = data.dropElement;
     score()->undoChangeElement(this, e);

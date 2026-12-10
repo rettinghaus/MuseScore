@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2023 MuseScore Limited
+ * Copyright (C) 2023 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -23,6 +23,8 @@
 #define MU_ENGRAVING_LYRICSLAYOUT_DEV_H
 
 #include "layoutcontext.h"
+
+#include <optional>
 
 namespace mu::engraving {
 class Score;
@@ -65,7 +67,7 @@ private:
     static void layoutMelismaLine(LyricsLineSegment* item);
     static void layoutDashes(LyricsLineSegment* item);
 
-    static Lyrics* findNextLyrics(const ChordRest* endChordRest, int verseNumber);
+    static Lyrics* findNextLyrics(const ChordRest* endChordRest, int verseNumber, std::optional<PlacementV> placement = std::nullopt);
 
     static void computeVerticalPositions(staff_idx_t staffIdx, System* system, LayoutContext& ctx);
     static void collectLyricsVerses(staff_idx_t staffIdx, System* system, LyricsVersesMap& lyricsVersesAbove,
@@ -82,8 +84,8 @@ private:
     static void addToSkyline(System* system, staff_idx_t staffIdx, LayoutContext& ctx, const LyricsVersesMap& lyricsVersesAbove,
                              const LyricsVersesMap& lyricsVersesBelow);
 
-    static double lyricsLineStartX(const LyricsLineSegment* item);
-    static double lyricsLineEndX(const LyricsLineSegment* item, const Lyrics* endLyrics = nullptr);
+    static double lyricsLineStartX(LyricsLineSegment* item);
+    static double lyricsLineEndX(LyricsLineSegment* item, const Lyrics* endLyrics = nullptr);
     static void adjustLyricsLineYOffset(LyricsLineSegment* item, const Lyrics* endLyrics = nullptr);
 };
 }

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,8 +22,6 @@
 
 #include "playbackmodel.h"
 
-#include <limits>
-
 #include "dom/fret.h"
 #include "dom/harmony.h"
 #include "dom/instrument.h"
@@ -36,12 +34,12 @@
 #include "dom/segment.h"
 #include "dom/tie.h"
 #include "dom/tremolotwochord.h"
-#include "editing/undo.h"
+
+#include "editing/transaction/undoablecommand.h"
 
 #include "defer.h"
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 using namespace muse::mpe;
 using namespace muse::async;
@@ -62,6 +60,29 @@ static const Harmony* findChordSymbol(const EngravingItem* item)
     return nullptr;
 }
 
+static bool isScopedAutomationChange(const ScoreChanges& changes)
+{
+    if (!changes.isValidBoundary()) {
+        return false;
+    }
+
+    bool hasAutomationChange = false;
+
+    for (const auto& pair : changes.changedObjects) {
+        if (pair.first->type() != ElementType::SCORE) {
+            continue;
+        }
+
+        if (pair.second.size() != 1 || !muse::contains(pair.second, CommandType::EditAutomationPoints)) {
+            return false;
+        }
+
+        hasAutomationChange = true;
+    }
+
+    return hasAutomationChange;
+}
+
 void PlaybackModel::load(Score* score)
 {
     TRACEFUNC;
@@ -71,6 +92,7 @@ void PlaybackModel::load(Score* score)
     }
 
     m_score = score;
+    m_playbackCtx = std::make_shared<PlaybackContext>(score);
 
     auto changesChannel = score->changesChannel();
     changesChannel.disconnect(this);
@@ -85,7 +107,7 @@ void PlaybackModel::load(Score* score)
         ChangedTrackIdSet trackChanges;
 
         clearExpiredTracks();
-        clearExpiredContexts(trackRange.trackFrom, trackRange.trackTo);
+        m_playbackCtx->clear(trackRange.trackFrom, trackRange.trackTo, tickRange.tickFrom, tickRange.tickTo);
         clearExpiredEvents(tickRange.tickFrom, tickRange.tickTo, trackRange.trackFrom, trackRange.trackTo, &trackChanges);
 
         const InstrumentTrackIdSet oldTracks = existingTrackIdSet();
@@ -116,16 +138,16 @@ void PlaybackModel::reload()
 
     TRACEFUNC;
 
-    int trackFrom = 0;
-    size_t trackTo = m_score->ntracks();
+    const int trackFrom = 0;
+    const size_t trackTo = m_score->ntracks();
 
     const Measure* lastMeasure = m_score->lastMeasure();
 
-    int tickFrom = 0;
-    int tickTo = lastMeasure ? lastMeasure->endTick().ticks() : 0;
+    const int tickFrom = 0;
+    const int tickTo = lastMeasure ? lastMeasure->endTick().ticks() : 0;
 
     clearExpiredTracks();
-    clearExpiredContexts(trackFrom, trackTo);
+    m_playbackCtx->clear(trackFrom, trackTo, tickFrom, tickTo);
 
     for (auto& pair : m_playbackDataMap) {
         pair.second.originEvents.clear();
@@ -240,13 +262,13 @@ bool PlaybackModel::isChordSymbolsTrack(const InstrumentTrackId& trackId) const
 
 bool PlaybackModel::hasSoundFlags(const InstrumentTrackId& trackId) const
 {
-    auto search = m_playbackCtxMap.find(trackId);
-
-    if (search == m_playbackCtxMap.cend()) {
+    const Part* part = m_score ? m_score->partById(trackId.partId) : nullptr;
+    if (!part) {
         return false;
     }
 
-    return search->second->hasSoundFlags();
+    const TrackRange trackRange = part->trackRange();
+    return m_playbackCtx->hasSoundFlags(trackRange.startTrack, trackRange.endTrack);
 }
 
 PlaybackData& PlaybackModel::resolveTrackPlaybackData(const InstrumentTrackId& trackId)
@@ -264,7 +286,8 @@ PlaybackData& PlaybackModel::resolveTrackPlaybackData(const InstrumentTrackId& t
         return empty;
     }
 
-    update(0, m_score->lastMeasure()->tick().ticks(), part->startTrack(), part->endTrack());
+    const TrackRange trackRange = part->trackRange();
+    update(0, m_score->lastMeasure()->tick().ticks(), trackRange.startTrack, trackRange.endTrack);
 
     return m_playbackDataMap[trackId];
 }
@@ -301,25 +324,23 @@ void PlaybackModel::triggerEventsForItems(const std::vector<const EngravingItem*
     const RepeatList& repeats = repeatList();
     const int firstItemUtick = repeats.tick2utick(items.front()->tick().ticks());
     const track_idx_t firstItemTrackIdx = items.front()->track();
-    const PlaybackContextPtr ctx = playbackCtx(trackId);
     constexpr timestamp_t timestamp = 0;
 
     PlaybackEventsMap result;
     PlaybackEventList& events = result[timestamp];
-    DynamicLevelLayers dynamics;
 
-    SoundPresetChangeEventList soundPresets = ctx->soundPresets(firstItemTrackIdx, firstItemUtick);
+    SoundPresetChangeEventList soundPresets = m_playbackCtx->soundPresets(firstItemTrackIdx, firstItemUtick);
     if (!soundPresets.empty()) {
         events.insert(events.end(), std::make_move_iterator(soundPresets.begin()),
                       std::make_move_iterator(soundPresets.end()));
     }
 
-    const TextArticulationEvent textArticulation = ctx->textArticulation(firstItemTrackIdx, firstItemUtick);
+    const TextArticulationEvent textArticulation = m_playbackCtx->textArticulation(firstItemTrackIdx, firstItemUtick);
     if (!textArticulation.text.empty()) {
         events.push_back(textArticulation);
     }
 
-    const SyllableEvent syllable = ctx->syllable(firstItemTrackIdx, firstItemUtick);
+    const SyllableEvent syllable = m_playbackCtx->syllable(firstItemTrackIdx, firstItemUtick);
     if (!syllable.text.empty()) {
         events.push_back(syllable);
     }
@@ -330,9 +351,8 @@ void PlaybackModel::triggerEventsForItems(const std::vector<const EngravingItem*
         if (m_useScoreDynamicsForOffstreamPlayback) {
             if (!item->isNote() || toNote(item)->userVelocity() == 0) {
                 const int utick = repeats.tick2utick(item->tick().ticks());
-                dynamicLevel = ctx->appliableDynamicLevel(item->track(), utick);
+                dynamicLevel = m_playbackCtx->appliableDynamicLevel(item->track(), utick);
             }
-            dynamics[static_cast<muse::mpe::layer_idx_t>(item->track())][timestamp] = dynamicLevel;
         }
 
         if (item->isHarmony()) {
@@ -340,10 +360,10 @@ void PlaybackModel::triggerEventsForItems(const std::vector<const EngravingItem*
             continue;
         }
 
-        m_renderer.render(item, timestamp, duration, dynamicLevel, ctx, profile, result);
+        m_renderer.render(item, timestamp, duration, dynamicLevel, m_playbackCtx, profile, result);
     }
 
-    trackPlaybackData.offStream.send(result, dynamics, flushSound);
+    trackPlaybackData.offStream.send(result, flushSound);
 }
 
 void PlaybackModel::triggerMetronome(int tick)
@@ -357,7 +377,7 @@ void PlaybackModel::triggerMetronome(int tick)
 
     PlaybackEventsMap result;
     m_renderer.renderMetronome(m_score, tick, 0, profile, result);
-    trackPlaybackData->second.offStream.send(result, {}, true /*flushOffstream*/);
+    trackPlaybackData->second.offStream.send(result, true /*flushOffstream*/);
 }
 
 void PlaybackModel::triggerCountIn(int tick, muse::mpe::duration_t& countInDuration)
@@ -371,7 +391,7 @@ void PlaybackModel::triggerCountIn(int tick, muse::mpe::duration_t& countInDurat
 
     PlaybackEventsMap result;
     m_renderer.renderCountIn(m_score, tick, 0, profile, result, countInDuration);
-    trackPlaybackData->second.offStream.send(result, {}, true /*flushOffstream*/);
+    trackPlaybackData->second.offStream.send(result, true /*flushOffstream*/);
 }
 
 InstrumentTrackIdSet PlaybackModel::existingTrackIdSet() const
@@ -399,8 +419,9 @@ muse::async::Channel<InstrumentTrackId> PlaybackModel::trackRemoved() const
 void PlaybackModel::update(const int tickFrom, const int tickTo, const track_idx_t trackFrom, const track_idx_t trackTo,
                            ChangedTrackIdSet* trackChanges)
 {
+    m_score->masterScore()->setExpandRepeats(m_expandRepeats);
     updateSetupData();
-    updateContext(trackFrom, trackTo);
+    updateContext(trackFrom, trackTo, tickFrom, tickTo);
     updateEvents(tickFrom, tickTo, trackFrom, trackTo, trackChanges);
 }
 
@@ -438,49 +459,61 @@ void PlaybackModel::updateSetupData()
     metronomeSetupData.scoreId = scoreId;
 }
 
-void PlaybackModel::updateContext(const track_idx_t trackFrom, const track_idx_t trackTo)
+void PlaybackModel::updateContext(const track_idx_t trackFrom, const track_idx_t trackTo, const int tickFrom, const int tickTo)
 {
+    m_playbackCtx->update(trackFrom, trackTo, tickFrom, tickTo, m_expandRepeats);
+
     for (const Part* part : m_score->parts()) {
-        if (trackTo < part->startTrack() || trackFrom >= part->endTrack()) {
+        const TrackRange trackRange = part->trackRange();
+        if (trackTo <= trackRange.startTrack || trackFrom >= trackRange.endTrack) {
             continue;
         }
 
-        for (const InstrumentTrackId& trackId : part->instrumentTrackIdSet()) {
-            updateContext(trackId);
+        InstrumentTrackIdSet trackIds = part->instrumentTrackIdSet();
+        if (part->hasChordSymbol()) {
+            trackIds.insert(chordSymbolsTrackId(part->id()));
         }
 
-        if (part->hasChordSymbol()) {
-            updateContext(chordSymbolsTrackId(part->id()));
+        if (trackIds.empty()) {
+            continue;
+        }
+
+        const PartData data {
+            m_playbackCtx->dynamicLevelLayers(trackRange.startTrack, trackRange.endTrack),
+            m_playbackCtx->soundPresets(trackRange.startTrack, trackRange.endTrack),
+            m_playbackCtx->textArticulations(trackRange.startTrack, trackRange.endTrack),
+            m_playbackCtx->syllables(trackRange.startTrack, trackRange.endTrack)
+        };
+
+        for (const InstrumentTrackId& trackId : trackIds) {
+            applyContextToTrackData(trackId, data);
         }
     }
 }
 
-void PlaybackModel::updateContext(const InstrumentTrackId& trackId)
+void PlaybackModel::applyContextToTrackData(const InstrumentTrackId& trackId, const PartData& data)
 {
-    PlaybackContextPtr ctx = playbackCtx(trackId);
-    ctx->update(trackId.partId, m_score, m_expandRepeats);
-
     PlaybackData& trackData = m_playbackDataMap[trackId];
-    trackData.dynamics = ctx->dynamicLevelLayers(m_score);
+    trackData.dynamics = data.dynamics;
 
     std::set<timestamp_t> newEventTimestamps;
 
-    const auto appendEvents = [&trackData, &newEventTimestamps](auto&& events) {
-        for (auto& pair : events) {
+    const auto appendEvents = [&trackData, &newEventTimestamps](const auto& events) {
+        for (const auto& pair : events) {
             PlaybackEventList& list = trackData.originEvents[pair.first];
 
             //! NOTE: this assumes that the list has already been cleared in clearExpiredEvents
             //! Necessary to prevent event duplication (unchanged lists should not be modified)
             if (list.empty() || muse::contains(newEventTimestamps, pair.first)) {
-                list.insert(list.end(), std::make_move_iterator(pair.second.begin()), std::make_move_iterator(pair.second.end()));
+                list.insert(list.end(), pair.second.begin(), pair.second.end());
                 newEventTimestamps.insert(pair.first);
             }
         }
     };
 
-    appendEvents(ctx->soundPresets(m_score));
-    appendEvents(ctx->textArticulations(m_score));
-    appendEvents(ctx->syllables(m_score));
+    appendEvents(data.soundPresets);
+    appendEvents(data.textArticulations);
+    appendEvents(data.syllables);
 }
 
 void PlaybackModel::processSegment(const int tickPositionOffset, const Segment* segment, const std::set<staff_idx_t>& staffIdxSet,
@@ -510,8 +543,7 @@ void PlaybackModel::processSegment(const int tickPositionOffset, const Segment* 
         }
 
         if (chordSymbol->play()) {
-            const PlaybackContextPtr ctx = playbackCtx(trackId);
-            m_renderer.renderChordSymbol(chordSymbol, tickPositionOffset, profile, ctx,
+            m_renderer.renderChordSymbol(chordSymbol, tickPositionOffset, profile, m_playbackCtx,
                                          m_playbackDataMap[trackId].originEvents);
         }
 
@@ -558,7 +590,7 @@ void PlaybackModel::processSegment(const int tickPositionOffset, const Segment* 
             }
         }
 
-        if (item->isRest()) {
+        if (item->isRestFamily()) {
             continue;
         }
 
@@ -568,8 +600,7 @@ void PlaybackModel::processSegment(const int tickPositionOffset, const Segment* 
             continue;
         }
 
-        const PlaybackContextPtr ctx = playbackCtx(trackId);
-        m_renderer.render(item, tickPositionOffset, profile, ctx, m_playbackDataMap[trackId].originEvents);
+        m_renderer.render(item, tickPositionOffset, profile, m_playbackCtx, m_playbackDataMap[trackId].originEvents);
 
         collectChangesTracks(trackId, trackChanges);
     }
@@ -699,6 +730,7 @@ void PlaybackModel::reloadMetronomeEvents()
 bool PlaybackModel::hasToReloadTracks(const ScoreChanges& changes) const
 {
     static const std::unordered_set<ElementType> REQUIRED_TYPES {
+        ElementType::PART,
         ElementType::PLAYTECH_ANNOTATION,
         ElementType::CAPO,
         ElementType::DYNAMIC,
@@ -762,6 +794,11 @@ bool PlaybackModel::hasToReloadScore(const ScoreChanges& changes) const
     };
 
     for (const ElementType type : changes.changedTypes) {
+        // Automation edits on one staff shouldn't reload all tracks
+        if (type == ElementType::SCORE && isScopedAutomationChange(changes)) {
+            continue;
+        }
+
         if (muse::contains(REQUIRED_TYPES, type)) {
             return true;
         }
@@ -776,6 +813,17 @@ bool PlaybackModel::hasToReloadScore(const ScoreChanges& changes) const
 
     for (const Pid pid: changes.changedPropertyIdSet) {
         if (muse::contains(REQUIRED_PROPERTIES, pid)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool PlaybackModel::hasAutomationChange(const ScoreChanges& changes) const
+{
+    for (const auto& pair : changes.changedObjects) {
+        if (muse::contains(pair.second, CommandType::EditAutomationPoints)) {
             return true;
         }
     }
@@ -817,32 +865,13 @@ void PlaybackModel::clearExpiredTracks()
     }
 }
 
-void PlaybackModel::clearExpiredContexts(const track_idx_t trackFrom, const track_idx_t trackTo)
-{
-    for (const Part* part : m_score->parts()) {
-        if (part->startTrack() > trackTo || part->endTrack() <= trackFrom) {
-            continue;
-        }
-
-        for (const InstrumentTrackId& trackId : part->instrumentTrackIdSet()) {
-            PlaybackContextPtr ctx = playbackCtx(trackId);
-            ctx->clear();
-        }
-
-        if (part->hasChordSymbol()) {
-            InstrumentTrackId trackId = chordSymbolsTrackId(part->id());
-            PlaybackContextPtr ctx = playbackCtx(trackId);
-            ctx->clear();
-        }
-    }
-}
-
 void mu::engraving::PlaybackModel::removeEventsFromRange(const track_idx_t trackFrom, const track_idx_t trackTo,
                                                          const timestamp_t timestampFrom, const timestamp_t timestampTo,
                                                          ChangedTrackIdSet* trackChanges)
 {
     for (const Part* part : m_score->parts()) {
-        if (part->startTrack() > trackTo || part->endTrack() <= trackFrom) {
+        const TrackRange trackRange = part->trackRange();
+        if (trackRange.startTrack > trackTo || trackRange.endTrack <= trackFrom) {
             continue;
         }
 
@@ -869,8 +898,8 @@ void PlaybackModel::clearExpiredEvents(const int tickFrom, const int tickTo, con
     }
 
     if (tickFrom == 0 && lastMeasure->endTick().ticks() == tickTo) {
-        removeEventsFromRange(trackFrom, trackTo);
-        removeTrackEvents(METRONOME_TRACK_ID);
+        removeEventsFromRange(trackFrom, trackTo, -1 /*timestampFrom*/, -1 /*timestampTo*/, trackChanges);
+        removeTrackEvents(METRONOME_TRACK_ID, -1 /*timestampFrom*/, -1 /*timestampTo*/, trackChanges);
         return;
     }
 
@@ -1058,6 +1087,7 @@ PlaybackModel::TickBoundaries PlaybackModel::tickBoundaries(const ScoreChanges& 
 
     if (hasToReloadTracks(changes)
         || hasToReloadScore(changes)
+        || hasAutomationChange(changes)
         || !changes.isValidBoundary()) {
         const Measure* lastMeasure = m_score->lastMeasure();
         result.tickFrom = 0;
@@ -1095,7 +1125,7 @@ PlaybackModel::TickBoundaries PlaybackModel::tickBoundaries(const ScoreChanges& 
             applyTieTickBoundaries(toTie(item), result);
         }
 
-        const EngravingItem* parent = item->parentItem();
+        const EngravingObject* parent = item->ownershipParent();
         if (!parent) {
             continue;
         }
@@ -1170,18 +1200,6 @@ muse::mpe::ArticulationsProfilePtr PlaybackModel::defaultActiculationProfile(con
     }
 
     return profilesRepository()->defaultProfile(it->second.setupData.category);
-}
-
-PlaybackContextPtr PlaybackModel::playbackCtx(const InstrumentTrackId& trackId)
-{
-    auto it = m_playbackCtxMap.find(trackId);
-    if (it == m_playbackCtxMap.end()) {
-        PlaybackContextPtr ctx = std::make_shared<PlaybackContext>();
-        m_playbackCtxMap.emplace(trackId, ctx);
-        return ctx;
-    }
-
-    return it->second;
 }
 
 void PlaybackModel::applyTiedNotesTickBoundaries(const Note* note, TickBoundaries& tickBoundaries)

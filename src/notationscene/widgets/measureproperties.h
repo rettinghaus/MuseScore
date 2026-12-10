@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,10 +26,11 @@
 
 #include "ui_measureproperties.h"
 #include "modularity/ioc.h"
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
 #include "notation/inotation.h"
 
 namespace mu::engraving {
+class Fraction;
 class Measure;
 }
 
@@ -38,7 +39,7 @@ class MeasurePropertiesDialog : public muse::ui::WidgetDialog, private Ui::Measu
 {
     Q_OBJECT
 
-    muse::ContextInject<mu::context::IGlobalContext> context = { this };
+    muse::ContextInject<mu::project::IProjectSession> context = { this };
 
 public:
     MeasurePropertiesDialog(QWidget* parent = nullptr);

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -24,6 +24,7 @@
 #include <array>
 #include <vector>
 
+#include "../dom/mscore.h"
 #include "global/types/string.h"
 
 #include "../types/propertyvalue.h"
@@ -80,6 +81,26 @@ enum class Sid : short {
     instrumentNamesAlignShort,
     instrumentNamesStackVertically,
     instrumentNamesAlignIncludeGroupBrackets,
+
+    instrumentNumeralsTrailingDotSingle,
+    instrumentNumeralsTrailingDotMultiple,
+    instrumentNumeralsOrientation,
+    instrumentNumeralsVerticalThreshold,
+    instrumentNumeralsHorizontalThreshold,
+    instrumentNumeralsHyphenEnable,
+    instrumentNumeralsHyphenThreshold,
+
+    textForUnisonLabel,
+    unisonLabelRestateOnNewSystem,
+    sharedOnStaffNumeralsFollowInstrumentNumerals,
+    sharedOnStaffNumeralsTrailingDotSingle,
+    sharedOnStaffNumeralsTrailingDotMultiple,
+    sharedOnStaffNumeralsHyphenEnable,
+    sharedOnStaffNumeralsHyphenThreshold,
+    staveSharingInstrChangePlayerNum,
+
+    staveSharingChangeMinDistance,
+
     windsNameByGroup,
     vocalsNameByGroup,
     stringsNameByGroup,
@@ -121,6 +142,9 @@ enum class Sid : short {
     lyricsMelismaMinLength,
     lyricsDashPosAtStartOfSystem,
     lyricsAvoidBarlines,
+    lyricsAutoCenterOnGrandStaff,
+    lyricsAutoCenterOnVocalStaves,
+    lyricsStackingOrder,
     lyricsLimitDashCount,
     lyricsMaxDashCount,
     lyricsCenterDashedSyllables,
@@ -169,6 +193,9 @@ enum class Sid : short {
     barWidth,
     doubleBarWidth,
     endBarWidth,
+    dashBarWidth,
+    dashBarDash,
+    dashBarGap,
     doubleBarDistance,
     endBarDistance,
     repeatBarlineDotSeparation,
@@ -303,6 +330,9 @@ enum class Sid : short {
     articulationKeepTogether,
     trillAlwaysShowCueNote,
     lastSystemFillLimit,
+
+    enableStaveSharing,
+    allowVoiceCrossing,
 
     hairpinPlacement,
     hairpinPosAbove,
@@ -603,6 +633,10 @@ enum class Sid : short {
     minWigglyGlissandoLength,
     slurMinDistance,
     tieMinDistance,
+    maskSlursOverSignatures,
+    maskTiesOverSignatures,
+    maskSlursOverMeasureNumbers,
+    maskTiesOverMeasureNumbers,
     laissezVibMinDistance,
     headerToLineStartDistance,   // determines start point of "dangling" lines (ties, gliss, lyrics...) when preceded by header clefs/timesigs/keysigs
     lineEndToBarlineDistance,  // determines end point of "dangling" lines (ties, gliss, lyrics...) in relation to barlines
@@ -787,6 +821,7 @@ enum class Sid : short {
 
     dynamicsHairpinVoiceBasedPlacement,
     dynamicsHairpinsAutoCenterOnGrandStaff,
+    dynamicsHairpinsAutoCenterOnVocalStaves,
     dynamicsHairpinsAboveForVocalStaves,
 
     dynamicsOverrideFont,
@@ -1093,6 +1128,22 @@ enum class Sid : short {
     articulationOffset,
     articulationPosition,
 
+    jianpuNumberFontFace,
+    jianpuNumberFontSize,
+    jianpuNumberLineSpacing,
+    jianpuNumberFontSpatiumDependent,
+    jianpuNumberFontStyle,
+    jianpuNumberColor,
+    jianpuNumberAlign,
+    jianpuNumberOffset,
+    jianpuNumberFrameType,
+    jianpuNumberFramePadding,
+    jianpuNumberFrameWidth,
+    jianpuNumberFrameRound,
+    jianpuNumberFrameFgColor,
+    jianpuNumberFrameBgColor,
+    jianpuNumberPosition,
+
     longInstrumentFontFace,
     longInstrumentFontSize,
     longInstrumentLineSpacing,
@@ -1275,6 +1326,7 @@ enum class Sid : short {
     measureNumberPosition,
     measureNumberTextStyle,
     measureNumberAlignToBarline,
+    measureNumberAvoidance,
 
     measureNumberAlternateFontFace,
     measureNumberAlternateFontSize,
@@ -1372,6 +1424,26 @@ enum class Sid : short {
     staffTextFrameFgColor,
     staffTextFrameBgColor,
     staffTextPosition,
+
+    staveSharingLabelFontFace,
+    staveSharingLabelFontSize,
+    staveSharingLabelLineSpacing,
+    staveSharingLabelFontSpatiumDependent,
+    staveSharingLabelFontStyle,
+    staveSharingLabelColor,
+    staveSharingLabelAlign,
+    staveSharingLabelOffsetType,
+    staveSharingLabelPlacement,
+    staveSharingLabelPosAbove,
+    staveSharingLabelPosBelow,
+    staveSharingLabelMinDistance,
+    staveSharingLabelFrameType,
+    staveSharingLabelFramePadding,
+    staveSharingLabelFrameWidth,
+    staveSharingLabelFrameRound,
+    staveSharingLabelFrameFgColor,
+    staveSharingLabelFrameBgColor,
+    staveSharingLabelPosition,
 
     fretDiagramFingeringFontFace,
     fretDiagramFingeringFontSize,
@@ -2084,6 +2156,7 @@ enum class Sid : short {
     harpPedalTextDiagramMusicalSymbolSize,
     headerMusicalSymbolSize,
     instrumentChangeMusicalSymbolSize,
+    jianpuNumberMusicalSymbolSize,
     letRingMusicalSymbolSize,
     lhGuitarFingeringMusicalSymbolSize,
     longInstrumentMusicalSymbolSize,
@@ -2226,6 +2299,14 @@ enum class Sid : short {
     palmMuteEndFilledArrowHeight,
     palmMuteEndFilledArrowWidth,
 
+    jianpuNumberVerticalDistance,
+    jianpuVoiceVerticalDistance,
+    jianpuOctaveDotRadius,
+    jianpuOctaveDotDistance,
+    jianpuDiminutionBeamThickness,
+    jianpuDiminutionBeamDistance,
+    jianpuDiminutionBeamPlacement,
+    jianpuDurationLineThickness,
     STYLES
 };
 
@@ -2235,6 +2316,7 @@ Q_ENUM_NS(Sid)
 using _Sid::Sid;
 #endif
 
+using StyleId = Sid;
 using StyleIdSet = std::unordered_set<Sid>;
 
 //---------------------------------------------------------
@@ -2267,5 +2349,14 @@ public:
     };
 
     static const std::array<StyleValue, size_t(Sid::STYLES)> styleValues;
+
+    static double DEFAULT_SMUFL_POINT_SIZE()
+    {
+        const double DEFAULT_SPATIUM = styleValues[static_cast<size_t>(Sid::spatium)].defaultValue.toDouble();
+        const double DEFAULT_SPATIUM_IN_POINT_UNITS = DEFAULT_SPATIUM / mu::engraving::DPI * mu::engraving::PPI;
+        const double DEFAULT_SMUFL_POINT_SIZE = 4 * DEFAULT_SPATIUM_IN_POINT_UNITS; // By Smufl spec the spatium is 1/4 of the em
+
+        return DEFAULT_SMUFL_POINT_SIZE;
+    }
 };
 }

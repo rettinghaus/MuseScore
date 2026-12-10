@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -23,8 +23,6 @@
 #include "sig.h"
 
 #include "log.h"
-
-using namespace mu;
 
 namespace mu::engraving {
 //---------------------------------------------------------
@@ -326,8 +324,11 @@ void TimeSigMap::tickValues(int t, int* bar, int* beat, int* tick) const
         return;
     }
     auto e = upper_bound(t);
-    if (empty() || e == begin()) {
-        ASSERT_X(String(u"tickValue(0x%1) not found").arg(t));
+    IF_ASSERT_FAILED_X(e != begin(), String(u"tickValue(0x%1) not found").arg(t)) {
+        *bar  = 0;
+        *beat = 0;
+        *tick = 0;
+        return;
     }
     --e;
     int delta  = t - e->first;

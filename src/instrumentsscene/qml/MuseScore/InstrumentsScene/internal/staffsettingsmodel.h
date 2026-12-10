@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,8 +26,9 @@
 #include <qqmlintegration.h>
 
 #include "modularity/ioc.h"
-#include "context/iglobalcontext.h"
-#include "notation/notationtypes.h"
+#include "project/iprojectsession.h"
+#include "notation/inotationconfiguration.h"
+#include "notation/types/staffparttypes.h"
 
 namespace mu::instrumentsscene {
 class StaffSettingsModel : public QObject, public muse::Contextable
@@ -50,7 +51,8 @@ class StaffSettingsModel : public QObject, public muse::Contextable
 
     QML_ELEMENT
 
-    muse::ContextInject<context::IGlobalContext> context = { this };
+    muse::ContextInject<project::IProjectSession> context = { this };
+    muse::GlobalInject<notation::INotationConfiguration> notationConfiguration;
 
 public:
     explicit StaffSettingsModel(QObject* parent = nullptr);

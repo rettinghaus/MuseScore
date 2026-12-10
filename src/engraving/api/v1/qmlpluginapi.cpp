@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -31,8 +31,13 @@
 #include "engraving/dom/masterscore.h"
 #include "engraving/types/types.h"
 
+#include "notation/inotation.h"
+#include "notation/inotationelements.h" // IWYU pragma: keep
+#include "notation/notationcommands.h"
+
 // api
 #include "engravingapiv1.h"
+#include "rcommand/commandtypes.h"
 #include "score.h"
 #include "instrument.h"
 #include "cursor.h"
@@ -185,6 +190,8 @@ void PluginAPI::registerQmlTypes()
     qmlRegisterAnonymousType<Excerpt>("MuseScore", 3);
     qmlRegisterAnonymousType<Selection>("MuseScore", 3);
     qmlRegisterAnonymousType<Tie>("MuseScore", 3);
+    qmlRegisterAnonymousType<Harmony>("MuseScore", 3);
+    qmlRegisterAnonymousType<FretDiagram>("MuseScore", 3);
     qmlRegisterAnonymousType<Drumset>("MuseScore", 3);
     qmlRegisterAnonymousType<MeasureBase>("MuseScore", 3);
     qmlRegisterAnonymousType<System>("MuseScore", 3);
@@ -200,7 +207,9 @@ void PluginAPI::registerQmlTypes()
     qmlRegisterAnonymousType<OrnamentIntervalWrapper>("MuseScore", 3);
     qRegisterMetaType<OrnamentIntervalWrapper*>("OrnamentIntervalWrapper*");
 
+#ifdef QT_QPROCESS_SUPPORTED
     qmlRegisterType<MsProcess>("MuseScore", 3, 0, "QProcess");
+#endif
     qmlRegisterType<FileIO, 1>("FileIO",    3, 0, "FileIO");
 
     qmlTypesRegistered = true;
@@ -248,7 +257,7 @@ PluginAPI::PluginAPI(const muse::modularity::ContextPtr& ctx)
 apiv1::Score* PluginAPI::curScore() const
 {
     if (currentScore()) {
-        return wrap<apiv1::Score>(currentScore(), Ownership::SCORE);
+        return wrap<apiv1::Score>(currentScore());
     }
 
     return nullptr;
@@ -315,7 +324,7 @@ apiv1::Score* PluginAPI::readScore(const QString& name, bool noninteractive)
 
     mu::engraving::Score* score = helper()->readScore(name);
     if (score) {
-        return wrap<apiv1::Score>(score, Ownership::SCORE);
+        return wrap<apiv1::Score>(score);
     }
     return nullptr;
 }
@@ -367,7 +376,7 @@ apiv1::EngravingItem* PluginAPI::newElement(int elementType)
 
     const ElementType type = ElementType(elementType);
     mu::engraving::EngravingItem* e = Factory::createItem(type, score->dummy());
-    return wrap(e, Ownership::PLUGIN);
+    return wrap(e, false);
 }
 
 //---------------------------------------------------------
@@ -408,26 +417,26 @@ apiv1::Score* PluginAPI::newScore(const QString& /*name*/, const QString& part, 
     qApp->processEvents();
     Q_ASSERT(currentScore() == score);
     score->startCmd(TranslatableString("undoableAction", "New score"));
-    return wrap<Score>(score, Ownership::SCORE);
+    return wrap<Score>(score);
 }
 
 void PluginAPI::cmd(const QString& s)
 {
-    static const QMap<QString, QString> COMPAT_CMD_MAP = {
-        { "escape", "action://notation/cancel" },
-        { "cut", "action://notation/cut" },
-        { "copy", "action://notation/copy" },
-        { "paste", "action://notation/paste" },
-        { "paste-half", "notation-paste-half" },
-        { "paste-double", "notation-paste-double" },
-        { "select-all", "notation-select-all" },
-        { "delete", "action://notation/delete" },
-        { "next-chord", "notation-move-right" },
-        { "prev-chord", "notation-move-left" },
-        { "prev-measure", "notation-move-left-quickly" }
+    static const QMap<QString, muse::rcommand::Command> COMPAT_CMD_MAP = {
+        { "escape", notation::CancelCommand::id },
+        { "cut", notation::CutCommand::id },
+        { "copy", notation::CopyCommand::id },
+        { "paste", notation::PasteDefaultCommand::id },
+        { "paste-half", notation::PasteHalfCommand::id },
+        { "paste-double", notation::PasteDoubleCommand::id },
+        { "select-all", notation::SelectAllCommand::id },
+        { "delete", notation::DeleteCommand::id },
+        { "next-chord", notation::MoveRightCommand::id },
+        { "prev-chord", notation::MoveLeftCommand::id },
+        { "prev-measure", notation::MoveLeftQuicklyCommand::id }
     };
 
-    actionsDispatcher()->dispatch(COMPAT_CMD_MAP.value(s, s).toStdString());
+    commandDispatcher()->dispatch(COMPAT_CMD_MAP.value(s, muse::rcommand::Command(s.toStdString())));
 }
 
 void PluginAPI::openLog(const QString&)
@@ -496,8 +505,8 @@ void PluginAPI::quit()
 
 mu::engraving::Score* PluginAPI::currentScore() const
 {
-    if (context()->currentNotation()) {
-        return context()->currentNotation()->elements()->msScore();
+    if (notation::INotationPtr notation = context()->currentNotation()) {
+        return notation->elements()->msScore();
     }
 
     return nullptr;

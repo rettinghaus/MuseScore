@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -32,9 +32,8 @@
 
 #include "modularity/ioc.h"
 #include "ui/imainwindow.h"
-#include "ui/iuiactionsregister.h"
 #include "ui/iuiconfiguration.h"
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
 #include "interactive/iinteractive.h"
 #include "engraving/ipalettescoreprovider.h"
 
@@ -75,14 +74,13 @@ class PaletteWidget : public QWidget, public muse::async::Asyncable, public muse
     muse::GlobalInject<IPaletteConfiguration> configuration;
     muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
     muse::GlobalInject<engraving::rendering::ISingleRenderer> engravingRender;
-    muse::ContextInject<muse::ui::IUiActionsRegister> actionsRegister = { this };
-    muse::ContextInject<context::IGlobalContext> globalContext = { this };
+    muse::ContextInject<project::IProjectSession> projectSession = { this };
     muse::ContextInject<muse::IInteractive> interactive = { this };
     muse::ContextInject<muse::ui::IMainWindow> mainWindow  = { this };
     muse::ContextInject<engraving::IPaletteScoreProvider> paletteScoreProvider = { this };
 
 public:
-    PaletteWidget(QWidget* parent = nullptr);
+    PaletteWidget(QWidget* parent = nullptr, bool setIocContext = false);
 
     void setPalette(PalettePtr palette);
 
@@ -100,7 +98,7 @@ public:
                                  const QPointF offset = QPointF(), const QString& tag = "");
     PaletteCellPtr appendElement(mu::engraving::ElementPtr element, const QString& name, qreal mag = 1.0,
                                  const QPointF offset = QPointF(), const QString& tag = "");
-    PaletteCellPtr appendActionIcon(mu::engraving::ActionIconType type, muse::actions::ActionCode code);
+    PaletteCellPtr appendActionIcon(mu::engraving::ActionIconType type);
 
     void clear();
 
@@ -144,6 +142,8 @@ public:
     void setApplyingElementsDisabled(bool val);
     bool useDoubleClickForApplyingElements() const;
     void setUseDoubleClickForApplyingElements(bool val);
+    bool ignoreInputEvents() const;
+    void setIgnoreInputEvents(bool val);
 
     void applyCurrentElementToScore();
 
@@ -177,6 +177,8 @@ public:
 
     const PaintOptions& paintOptions() const;
     void setPaintOptions(const PaintOptions& options);
+
+    void setIocContext();
 
 signals:
     void changed();
@@ -225,6 +227,7 @@ private:
     bool m_isReadOnly = false;
     bool m_isApplyingElementsDisabled = false;
     bool m_useDoubleClickForApplyingElements = false;
+    bool m_ignoreInputEvents = false;
     bool m_showContextMenu = true;
 
     int m_currentIdx = -1;

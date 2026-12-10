@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,6 +22,8 @@
 
 #include "tuplet.h"
 
+#include "translation.h"
+
 #include "../editing/elementeditdata.h"
 #include "style/textstyle.h"
 
@@ -37,7 +39,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 namespace mu::engraving {
@@ -63,7 +64,7 @@ static const ElementStyle tupletStyle {
 //   Tuplet
 //---------------------------------------------------------
 
-Tuplet::Tuplet(Measure* parent)
+Tuplet::Tuplet(DummyParentOr<Measure> parent)
     : DurationElement(ElementType::TUPLET, parent)
 {
     m_direction    = DirectionV::AUTO;
@@ -73,6 +74,8 @@ Tuplet::Tuplet(Measure* parent)
     m_number       = 0;
     m_hasBracket   = false;
     m_isUp         = true;
+    // Temporary value to prevent initElementStyle laying out from the start of the score when m_tick is 0
+    m_tick = parent.as<Measure>() ? parent.as<Measure>()->tick() : Fraction(0, 1);
     initElementStyle(&tupletStyle);
 }
 
@@ -114,9 +117,9 @@ Tuplet::~Tuplet()
     delete m_number;
 }
 
-void Tuplet::setParent(Measure* parent)
+void Tuplet::setOwnershipParent(DummyParentOr<Measure> parent)
 {
-    EngravingItem::setParent(parent);
+    EngravingItem::setOwnershipParent(parent);
 }
 
 //---------------------------------------------------------
@@ -155,7 +158,7 @@ void Tuplet::setColor(const Color& col)
     }
 }
 
-EngravingObject* Tuplet::propertyDelegate(Pid id) const
+PropertyDelegate Tuplet::resolvePropertyDelegate(Pid id) const
 {
     switch (id) {
     case Pid::FONT_FACE:
@@ -164,9 +167,9 @@ EngravingObject* Tuplet::propertyDelegate(Pid id) const
     case Pid::ALIGN:
     case Pid::POSITION:
     case Pid::SIZE_SPATIUM_DEPENDENT:
-        return m_number;
+        return PropertyDelegate(m_number);
     default:
-        return nullptr;
+        return PropertyDelegate();
     }
 }
 
@@ -195,6 +198,60 @@ void Tuplet::resetNumberProperty(Text* number)
     for (auto p : { Pid::FONT_FACE, Pid::FONT_STYLE, Pid::FONT_SIZE, Pid::ALIGN, Pid::POSITION, Pid::SIZE_SPATIUM_DEPENDENT }) {
         number->resetProperty(p);
     }
+}
+
+//---------------------------------------------------------
+//   typeUserName
+//    "Triplet" etc., from the number of notes in the tuplet
+//---------------------------------------------------------
+
+String Tuplet::typeUserName(int numerator)
+{
+    switch (numerator) {
+    case 2:
+        return muse::mtrc("engraving", "Duplet");
+    case 3:
+        return muse::mtrc("engraving", "Triplet");
+    case 4:
+        return muse::mtrc("engraving", "Quadruplet");
+    case 5:
+        return muse::mtrc("engraving", "Quintuplet");
+    case 6:
+        return muse::mtrc("engraving", "Sextuplet");
+    case 7:
+        return muse::mtrc("engraving", "Septuplet");
+    case 8:
+        return muse::mtrc("engraving", "Octuplet");
+    case 9:
+        return muse::mtrc("engraving", "Nonuplet");
+    default:
+        //: %1 is tuplet ratio numerator (i.e. the number of notes in the tuplet)
+        return muse::mtrc("engraving", "%1 note tuplet").arg(numerator);
+    }
+}
+
+//---------------------------------------------------------
+//   numberText
+//    The number shown above a tuplet, as XML text
+//---------------------------------------------------------
+
+String Tuplet::numberText(const Fraction& ratio, TupletNumberType numberType, bool useSymbols)
+{
+    String numberString = (numberType == TupletNumberType::SHOW_NUMBER)
+                          ? String(u"%1").arg(ratio.numerator())
+                          : String(u"%1:%2").arg(ratio.numerator(), ratio.denominator());
+    if (!useSymbols) {
+        return numberString;
+    }
+
+    String smuflNum;
+    for (size_t i = 0; i < numberString.size(); ++i) {
+        smuflNum.append(u"<sym>tuplet");
+        smuflNum.append(numberString.at(i).unicode());
+        smuflNum.append(u"</sym>");
+    }
+    smuflNum.replace(String(u":"), String(u"Colon"));
+    return smuflNum;
 }
 
 //---------------------------------------------------------
@@ -296,20 +353,14 @@ void Tuplet::scanElements(std::function<void(EngravingItem*)> func)
 
 void Tuplet::add(EngravingItem* e)
 {
-#ifndef NDEBUG
-    for (DurationElement* el : m_currentElements) {
-        if (el == e) {
-            LOGD("%p: %p %s already there", this, e, e->typeName());
-            return;
-        }
-    }
-#endif
-
     switch (e->type()) {
     case ElementType::CHORD:
     case ElementType::REST:
     case ElementType::TUPLET: {
         DurationElement* de = toDurationElement(e);
+        IF_ASSERT_FAILED(!contains(de)) {
+            return;
+        }
         de->setTuplet(this);
 
         bool found = false;
@@ -415,8 +466,7 @@ void Tuplet::dragGrip(EditData& ed)
     } else if (ed.curGrip == Grip::END) {
         m_userP2 += ed.delta;
     } else if (ed.curGrip == Grip::MIDDLE) {
-        m_userP1 += ed.delta;
-        m_userP2 += ed.delta;
+        setOffset(offset() + ed.delta);
     } else {
         UNREACHABLE;
         return;
@@ -573,8 +623,8 @@ Fraction Tuplet::elementsDuration()
 
 PropertyValue Tuplet::getProperty(Pid propertyId) const
 {
-    if (EngravingObject* delegate = propertyDelegate(propertyId)) {
-        return delegate->getProperty(propertyId);
+    if (const PropertyDelegate d = resolvePropertyDelegate(propertyId); d.hasDelegate) {
+        return d.delegate ? d.delegate->getProperty(propertyId) : propertyDefault(propertyId);
     }
     switch (propertyId) {
     case Pid::DIRECTION:
@@ -605,8 +655,8 @@ PropertyValue Tuplet::getProperty(Pid propertyId) const
 
 bool Tuplet::setProperty(Pid propertyId, const PropertyValue& v)
 {
-    if (EngravingObject* delegate = propertyDelegate(propertyId)) {
-        return delegate->setProperty(propertyId, v);
+    if (const PropertyDelegate d = resolvePropertyDelegate(propertyId); d.hasDelegate) {
+        return d.delegate ? d.delegate->setProperty(propertyId, v) : false;
     }
     switch (propertyId) {
     case Pid::DIRECTION:
@@ -632,6 +682,9 @@ bool Tuplet::setProperty(Pid propertyId, const PropertyValue& v)
         break;
     case Pid::P2:
         m_userP2 = v.value<PointF>();
+        break;
+    case Pid::TICK:
+        setTick(v.value<Fraction>());
         break;
     default:
         return DurationElement::setProperty(propertyId, v);
@@ -866,6 +919,21 @@ int Tuplet::computeTupletDenominator(int numerator, Fraction totalDuration)
         ratio = (totalDuration / baseLen).reduced();
     }
     return ratio.numerator();
+}
+
+int Tuplet::conventionalTupletDenominator(int numerator)
+{
+    if (numerator <= 0) {
+        return 0;
+    }
+    if (numerator == 2) {
+        return 3;
+    }
+    int normal = 1;
+    while (normal * 2 < numerator) {
+        normal *= 2;
+    }
+    return normal * 2 == numerator ? numerator * 3 / 4 : normal;
 }
 
 EngravingItem* Tuplet::nextElement()

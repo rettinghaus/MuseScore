@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,10 +19,14 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #include "engravingpluginapihelper.h"
 
+#include "notation/inotation.h"
+#include "notation/inotationelements.h" // IWYU pragma: keep
+
 #include "inotationwriter.h"
-#include "types/projecttypes.h"
+#include "types/projectfile.h"
 
 #include "log.h"
 
@@ -33,7 +37,7 @@ using namespace muse;
 
 bool EngravingPluginAPIHelper::writeScore(const QString& name, const QString& ext)
 {
-    const INotationPtr notation = globalContext()->currentNotation();
+    const INotationPtr notation = projectSession()->currentNotation();
     if (!notation) {
         LOGW() << "No notation found";
         return false;
@@ -46,24 +50,41 @@ bool EngravingPluginAPIHelper::writeScore(const QString& name, const QString& ex
     }
 
     const QString outPath = name.endsWith(ext) ? name : (name + '.' + ext);
-    return exportProjectScenario()->exportScores({ notation }, outPath, *unitType, /* openDestinationFolderOnExport */ false);
+    exportProjectScenario()->exportScores({ notation }, outPath, *unitType, /* openDestinationFolderOnExport */ false)
+    .onResolve(this, [outPath](const Ret& ret) {
+        if (!ret) {
+            LOGE() << "score was not written to " << outPath << ": " << ret.toString();
+        }
+    });
+
+    //! TODO: return promise to js
+    return true;
 }
 
 Score* EngravingPluginAPIHelper::readScore(const QString& name)
 {
     const muse::io::path_t path(name);
     const ProjectFile file(path);
-    const Ret ret = projectFilesController()->openProject(file);
 
-    if (ret.success() && globalContext()->currentNotation()) {
-        return globalContext()->currentNotation()->elements()->msScore();
-    }
+    openProjectScenario()->openProject(file)
+    .onResolve(this, [](const Ret& ret) {
+        if (!ret) {
+            LOGD() << "score was not opened: " << ret.toString();
+        }
+    });
+
+    //! TODO: return promise to js
     return nullptr;
 }
 
 void EngravingPluginAPIHelper::closeScore()
 {
-    projectFilesController()->closeOpenedProject();
+    closeProjectController()->closeOpenedProject()
+    .onResolve(this, [](const Ret& ret) {
+        if (!ret) {
+            LOGD() << "score was not closed: " << ret.toString();
+        }
+    });
 }
 
 std::optional<INotationWriter::UnitType> EngravingPluginAPIHelper::determineWriterUnitType(const std::string& ext) const

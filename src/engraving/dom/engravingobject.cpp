@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,15 +22,19 @@
 
 #include "engravingobject.h"
 
+#include <algorithm>
+
 #include "global/containers.h"
 
-#include "../editing/undo.h"
 #include "../editing/addremoveelement.h"
 #include "../editing/editproperty.h"
+#include "../editing/transaction/transaction.h"
+#include "../editing/transaction/undostack.h"
 #include "style/textstyle.h"
 #include "types/typesconv.h"
 
-#include "bracketItem.h"
+#include "bracketitem.h"
+#include "dummyparent.h"
 #include "linkedobjects.h"
 #include "masterscore.h"
 #include "score.h"
@@ -38,7 +42,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 namespace mu::engraving {
@@ -55,6 +58,8 @@ EngravingObject::EngravingObject(const ElementType& type, EngravingObject* paren
         assert(parent);
     }
 
+    // The parent an object is constructed with is its parent: it is attached to it
+    // right away. Passing the dummy means it is not attached to anything yet.
     doSetParent(parent);
     if (m_parent) {
         doSetScore(m_parent->score());
@@ -77,7 +82,6 @@ EngravingObject::EngravingObject(const EngravingObject& se)
     m_type = se.m_type;
     doSetParent(se.m_parent);
     m_score = se.m_score;
-    m_isParentExplicitlySet = se.m_isParentExplicitlySet;
     m_elementStyle = se.m_elementStyle;
     if (m_elementStyle) {
         size_t n = m_elementStyle->size();
@@ -111,7 +115,7 @@ EngravingObject::~EngravingObject()
         bool canMoveToDummy = !this->isType(ElementType::ROOT_ITEM)
                               && !this->isType(ElementType::DUMMY)
                               && !this->isType(ElementType::SCORE)
-                              && score()->rootItem() && score()->rootItem()->dummy();
+                              && score()->dummy();
 
         // copy because moveToDummy might modify children
         EngravingObjectList children = m_children;
@@ -181,9 +185,29 @@ void EngravingObject::moveToDummy()
     Score* sc = score();
     if (sc) {
         if (sc->dummy() && sc->dummy() != this) {
-            setParent(sc->dummy());
+            setOwnershipParent(sc->dummy());
         }
     }
+}
+
+static void collectChildrenItems(const EngravingObject* item, EngravingItemList& list, bool all)
+{
+    for (EngravingObject* ch : item->children()) {
+        if (ch->isEngravingItem()) {
+            list.push_back(toEngravingItem(ch));
+
+            if (all) {
+                collectChildrenItems(ch, list, all);
+            }
+        }
+    }
+}
+
+EngravingItemList EngravingObject::childrenItems(bool all) const
+{
+    EngravingItemList list;
+    collectChildrenItems(this, list, all);
+    return list;
 }
 
 EngravingItemList EngravingObject::getChildren(bool includeInvisible) const
@@ -215,7 +239,7 @@ void EngravingObject::setScore(Score* s)
     if (m_parent->isType(ElementType::DUMMY)) {
         moveToDummy();
     } else if (m_parent->isType(ElementType::SCORE)) {
-        setParent(s);
+        setOwnershipParent(s);
     }
 }
 
@@ -234,7 +258,15 @@ void EngravingObject::removeChild(EngravingObject* o)
         return;
     }
     o->m_parent = nullptr;
-    muse::remove(m_children, o);
+
+    // Search from the back: a child is often unparented shortly after it was added, so it
+    // still sits near the end of the list. That matters for the dummy, whose child list is
+    // long-lived and large. Empirical evidence shows that searching from the back walks on
+    // average orders-of-magnitude less list entries than searching from the front.
+    auto it = std::find(m_children.rbegin(), m_children.rend(), o);
+    if (it != m_children.rend()) {
+        m_children.erase(std::next(it).base());
+    }
 }
 
 EngravingObject* EngravingObject::parent() const
@@ -242,20 +274,15 @@ EngravingObject* EngravingObject::parent() const
     return m_parent;
 }
 
-EngravingObject* EngravingObject::explicitParent() const
+EngravingObject* EngravingObject::ownershipParent() const
 {
-    if (!m_isParentExplicitlySet) {
+    if (!m_parent || m_parent->isType(ElementType::DUMMY)) {
         return nullptr;
     }
     return m_parent;
 }
 
-void EngravingObject::setParent(EngravingObject* p)
-{
-    setParentInternal(p);
-}
-
-void EngravingObject::setParentInternal(EngravingObject* p)
+void EngravingObject::setOwnershipParent(EngravingObject* p)
 {
     IF_ASSERT_FAILED(this != p) {
         return;
@@ -270,17 +297,6 @@ void EngravingObject::setParentInternal(EngravingObject* p)
     if (m_parent) {
         doSetScore(m_parent->score());
     }
-
-    if (p && !p->isType(ElementType::DUMMY)) {
-        m_isParentExplicitlySet = true;
-    } else {
-        m_isParentExplicitlySet = false;
-    }
-}
-
-void EngravingObject::resetExplicitParent()
-{
-    m_isParentExplicitlySet = false;
 }
 
 Score* EngravingObject::score() const
@@ -298,9 +314,34 @@ bool EngravingObject::onSameScore(const EngravingObject* other) const
     return this->score() == other->score();
 }
 
+bool EngravingObject::isInScoreTree() const
+{
+    for (const EngravingObject* parent = ownershipParent(); parent; parent = parent->ownershipParent()) {
+        if (parent->isScore()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 const MStyle& EngravingObject::style() const
 {
     return score()->style();
+}
+
+PropertyDelegate EngravingObject::resolvePropertyDelegate(Pid) const
+{
+    return PropertyDelegate();
+}
+
+bool EngravingObject::hasPropertyDelegate(Pid pid) const
+{
+    return resolvePropertyDelegate(pid).hasDelegate;
+}
+
+EngravingObject* EngravingObject::propertyDelegate(Pid pid) const
+{
+    return resolvePropertyDelegate(pid).delegate;
 }
 
 //---------------------------------------------------------
@@ -384,7 +425,7 @@ static void changeProperty(EngravingObject* e, Pid t, const PropertyValue& st, P
     if (e->getProperty(t) != st || e->propertyFlags(t) != ps) {
         if (e->isBracketItem()) {
             BracketItem* bi = toBracketItem(e);
-            e->score()->undo(new ChangeBracketProperty(bi->staff(), bi->column(), t, st, ps));
+            e->score()->undo(new ChangeBracketProperty(bi->startStaff(), bi->column(), t, st, ps));
         } else {
             e->score()->undo(new ChangeProperty(e, t, st, ps));
         }
@@ -424,6 +465,20 @@ static void changeProperties(EngravingObject* object, Pid propertyId, const Prop
             break;
         }
     }
+
+    if (!object->isEngravingItem() || propertyGroup(propertyId) == PropertyGroup::POSITION) {
+        return;
+    }
+
+    EngravingItem* item = toEngravingItem(object);
+    for (EngravingItem* originItem : item->originItems()) {
+        // This is a shared item: propagate to all origin items
+        changeProperty(originItem, propertyId, propertyValue, propertyFlag);
+    }
+    if (EngravingItem* sharedItem = item->sharedItem(); sharedItem && sharedItem->originItems().front() == item) {
+        // This is the first origin item of the shared item: propagate to shared item
+        changeProperty(sharedItem, propertyId, propertyValue, propertyFlag);
+    }
 }
 
 //---------------------------------------------------------
@@ -440,24 +495,7 @@ void EngravingObject::undoChangeProperty(Pid id, const PropertyValue& v, Propert
     if ((getProperty(id) == v) && (propertyFlags(id) == ps)) {
         return;
     }
-    if (id == Pid::PLACEMENT || id == Pid::HAIRPIN_TYPE) {
-        // first set property, then set offset for above/below if styled
-        changeProperties(this, id, v, ps);
-
-        if (isStyled(Pid::OFFSET)) {
-            // TODO: maybe it just makes more sense to do this in EngravingItem::undoChangeProperty,
-            // but some of the overrides call ScoreElement explicitly
-            double sp;
-            if (isEngravingItem()) {
-                sp = toEngravingItem(this)->spatium();
-            } else {
-                sp = style().spatium();
-            }
-            setProperty(Pid::OFFSET, style().styleV(getPropertyStyle(Pid::OFFSET)).value<PointF>() * sp);
-            EngravingItem* e = toEngravingItem(this);
-            e->setOffsetChanged(false);
-        }
-    } else if (id == Pid::TEXT_STYLE) {
+    if (id == Pid::TEXT_STYLE) {
         //
         // change a list of properties
         //
@@ -468,14 +506,6 @@ void EngravingObject::undoChangeProperty(Pid id, const PropertyValue& v, Propert
                 break;
             }
             changeProperties(this, p.pid, style().styleV(p.sid), PropertyFlags::STYLED);
-        }
-    } else if (id == Pid::OFFSET) {
-        // TODO: do this in caller?
-        if (isEngravingItem()) {
-            EngravingItem* e = toEngravingItem(this);
-            if (e->offset() != v.value<PointF>()) {
-                e->setOffsetChanged(true, false, v.value<PointF>() - e->offset());
-            }
         }
     } else if (id == Pid::EXCLUDE_FROM_OTHER_PARTS) {
         if (isEngravingItem() && getProperty(Pid::EXCLUDE_FROM_OTHER_PARTS) != v) {
@@ -504,7 +534,9 @@ void EngravingObject::undoChangeProperty(Pid id, const PropertyValue& v, Propert
 void EngravingObject::undoPushProperty(Pid id)
 {
     PropertyValue val = getProperty(id);
-    score()->undoStack()->pushWithoutPerforming(new ChangeProperty(this, id, val));
+
+    Transaction& tx = masterScore()->transactionManager()->currentOrDummyTransaction();
+    tx.pushWithoutPerforming(new ChangeProperty(this, id, val));
 }
 
 //---------------------------------------------------------
@@ -634,11 +666,11 @@ int EngravingObject::getPropertyFlagsIdx(Pid id) const
 
 PropertyFlags EngravingObject::propertyFlags(Pid id) const
 {
-    if (EngravingObject* e = propertyDelegate(id)) {
-        return e->propertyFlags(id);
-    }
-
     static PropertyFlags f = PropertyFlags::NOSTYLE;
+
+    if (const PropertyDelegate d = resolvePropertyDelegate(id); d.hasDelegate) {
+        return d.delegate ? d.delegate->propertyFlags(id) : f;
+    }
 
     int i = getPropertyFlagsIdx(id);
     if (i == -1) {
@@ -653,8 +685,10 @@ PropertyFlags EngravingObject::propertyFlags(Pid id) const
 
 void EngravingObject::setPropertyFlags(Pid id, PropertyFlags f)
 {
-    if (EngravingObject* e = propertyDelegate(id)) {
-        e->setPropertyFlags(id, f);
+    if (const PropertyDelegate d = resolvePropertyDelegate(id); d.hasDelegate) {
+        if (d.delegate) {
+            d.delegate->setPropertyFlags(id, f);
+        }
         return;
     }
 
@@ -731,7 +765,8 @@ bool EngravingObject::isSLineSegment() const
 {
     return isHairpinSegment() || isOttavaSegment() || isPedalSegment()
            || isTrillSegment() || isVoltaSegment() || isTextLineSegment()
-           || isGlissandoSegment() || isLetRingSegment() || isVibratoSegment() || isPalmMuteSegment()
+           || isGlissandoSegment() || isLetRingSegment() || isVibratoSegment()
+           || isBoxLineSegment() || isPalmMuteSegment()
            || isGradualTempoChangeSegment() || isWhammyBarSegment();
 }
 
@@ -741,32 +776,7 @@ bool EngravingObject::isSLineSegment() const
 
 bool EngravingObject::isTextBase() const
 {
-    return type() == ElementType::TEXT
-           || type() == ElementType::LYRICS
-           || type() == ElementType::DYNAMIC
-           || type() == ElementType::EXPRESSION
-           || type() == ElementType::FINGERING
-           || type() == ElementType::HARMONY
-           || type() == ElementType::MARKER
-           || type() == ElementType::JUMP
-           || type() == ElementType::STAFF_TEXT
-           || type() == ElementType::SYSTEM_TEXT
-           || type() == ElementType::TRIPLET_FEEL
-           || type() == ElementType::PLAY_COUNT_TEXT
-           || type() == ElementType::PLAYTECH_ANNOTATION
-           || type() == ElementType::CAPO
-           || type() == ElementType::STRING_TUNINGS
-           || type() == ElementType::REHEARSAL_MARK
-           || type() == ElementType::INSTRUMENT_CHANGE
-           || type() == ElementType::FIGURED_BASS
-           || type() == ElementType::TEMPO_TEXT
-           || type() == ElementType::INSTRUMENT_NAME
-           || type() == ElementType::MEASURE_NUMBER
-           || type() == ElementType::MMREST_RANGE
-           || type() == ElementType::STICKING
-           || type() == ElementType::HARP_DIAGRAM
-           || type() == ElementType::GUITAR_BEND_TEXT
-           || type() == ElementType::HAMMER_ON_PULL_OFF_TEXT;
+    return muse::contains(TEXTBASE_TYPES, type());
 }
 
 //---------------------------------------------------------

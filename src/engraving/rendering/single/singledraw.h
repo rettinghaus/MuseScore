@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -43,6 +43,7 @@ class BagpipeEmbellishment;
 class BarLine;
 class Beam;
 class Bend;
+class BoxLineSegment;
 class Bracket;
 class Breath;
 
@@ -129,6 +130,8 @@ class Spacer;
 class StaffLines;
 class StaffState;
 class StaffText;
+class StaveSharingChange;
+class StaveSharingLabel;
 class StaffTypeChange;
 class Stem;
 class StemSlash;
@@ -185,6 +188,7 @@ private:
     static void draw(const BarLine* item, muse::draw::Painter* painter, const PaintOptions& opt);
     static void draw(const Beam* item, muse::draw::Painter* painter, const PaintOptions& opt);
     static void draw(const Bend* item, muse::draw::Painter* painter, const PaintOptions& opt);
+    static void draw(const BoxLineSegment* item, muse::draw::Painter* painter, const PaintOptions& opt);
     static void draw(const Bracket* item, muse::draw::Painter* painter, const PaintOptions& opt);
     static void draw(const Breath* item, muse::draw::Painter* painter, const PaintOptions& opt);
 
@@ -255,6 +259,8 @@ private:
     static void draw(const StaffLines* item, muse::draw::Painter* painter, const PaintOptions& opt);
     static void draw(const StaffState* item, muse::draw::Painter* painter, const PaintOptions& opt);
     static void draw(const StaffText* item, muse::draw::Painter* painter, const PaintOptions& opt);
+    static void draw(const StaveSharingChange* item, muse::draw::Painter* painter, const PaintOptions& opt);
+    static void draw(const StaveSharingLabel* item, muse::draw::Painter* painter, const PaintOptions& opt);
     static void draw(const StaffTypeChange* item, muse::draw::Painter* painter, const PaintOptions& opt);
     static void draw(const Stem* item, muse::draw::Painter* painter, const PaintOptions& opt);
     static void draw(const StemSlash* item, muse::draw::Painter* painter, const PaintOptions& opt);

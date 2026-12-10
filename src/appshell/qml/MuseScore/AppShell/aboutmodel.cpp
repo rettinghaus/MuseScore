@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,15 +19,19 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #include "aboutmodel.h"
+
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QUrl>
 
 #include "translation.h"
 
-#include <QApplication>
-#include <QClipboard>
-#include <QUrl>
-
 using namespace mu::appshell;
+
+//! NOTE: Should match value in projectpropertiesmodel.cpp
+static const QString GITHUB_REVISION_URL("https://github.com/musescore/MuseScore/commit/");
 
 AboutModel::AboutModel(QObject* parent)
     : QObject(parent), muse::Contextable(muse::iocCtxForQmlObject(this))
@@ -42,9 +46,33 @@ QString AboutModel::museScoreVersion() const
            : version;
 }
 
-QString AboutModel::museScoreRevision() const
+QString AboutModel::museScoreRevisionLink() const
 {
-    return QString::fromStdString(configuration()->museScoreRevision());
+    const QString rev = QString::fromStdString(configuration()->museScoreRevision());
+    if (rev.isEmpty()) {
+        return muse::qtrc("global", "Unknown");
+    }
+    const QString revUrl = GITHUB_REVISION_URL + rev;
+    return QString("<a href=\"%1\">%2</a>").arg(revUrl, rev);
+}
+
+QString AboutModel::museScoreBuildDateTime() const
+{
+    auto buildDateISO = []() -> QString {
+        // Attempt to convert __DATE__ into ISO 8601 format (YYYY-MM-DD)
+        QDate date = QDate::fromString(__DATE__, "MMM dd yyyy");
+        if (!date.isValid()) {
+            date = QDate::fromString(__DATE__, "MMM  d yyyy");
+        }
+        return date.isValid() ? date.toString(Qt::ISODate) : __DATE__;
+    };
+
+    QString dateTime;
+    dateTime += buildDateISO();
+    dateTime += " ";
+    dateTime += __TIME__;
+
+    return dateTime;
 }
 
 QVariantMap AboutModel::museScoreUrl() const
@@ -67,7 +95,7 @@ QVariantMap AboutModel::museScoreContributionUrl() const
 
 QVariantMap AboutModel::museScorePrivacyPolicyUrl() const
 {
-    QUrl museScorePrivacyPolicyUrl(QString::fromStdString(updateConfiguration()->museScorePrivacyPolicyUrl()));
+    QUrl museScorePrivacyPolicyUrl(QString::fromStdString(updateConfiguration()->privacyPolicyUrl()));
     return makeUrl(museScorePrivacyPolicyUrl);
 }
 
@@ -85,16 +113,23 @@ QVariantMap AboutModel::musicXMLLicenseDeedUrl() const
 
 void AboutModel::copyRevisionToClipboard() const
 {
-    QApplication::clipboard()->setText(
-        QString("OS: %1, Arch.: %2, MuseScore Studio version (%3-bit): %4-%5, revision: github-musescore-musescore-%6")
-        .arg(QSysInfo::prettyProductName()
-             + ((QSysInfo::productType() == "windows" && (QSysInfo::productVersion() == "10" || QSysInfo::productVersion() == "11"))
-                ? " or later" : ""))
-        .arg(QSysInfo::currentCpuArchitecture())
-        .arg(QSysInfo::WordSize)
-        .arg(application()->version().toString())
-        .arg(application()->build())
-        .arg(application()->revision()));
+    QString osName = QSysInfo::prettyProductName();
+    if (QSysInfo::productType() == "windows" && (QSysInfo::productVersion() == "10" || QSysInfo::productVersion() == "11")) {
+        osName += " or later";
+    }
+
+    QString forClipboard = QString("OS: %1, Arch.: %2, MuseScore Studio version (%3-bit): %4-%5")
+                           .arg(osName, QSysInfo::currentCpuArchitecture())
+                           .arg(QSysInfo::WordSize)
+                           .arg(application()->version().toString(), application()->build());
+
+    const QString rev = QString::fromStdString(configuration()->museScoreRevision());
+    if (!rev.isEmpty()) {
+        const QString revUrl = GITHUB_REVISION_URL + rev;
+        forClipboard += QString(", revision: [%1](%2)").arg(rev, revUrl);
+    }
+
+    QGuiApplication::clipboard()->setText(forClipboard);
 }
 
 void AboutModel::toggleDevMode()
