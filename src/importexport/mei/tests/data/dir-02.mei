@@ -87,7 +87,6 @@
                         </layer>
                      </staff>
                      <dir xml:id="d1jhg5yd" type="mscore-hairpin mscore-cresc" staff="1" tstamp="1" tstamp2="1m+3" extender="true">cresc.</dir>
-                     <dir xml:id="d1aftytm" staff="2" tstamp="1" tstamp2="1m+1" extender="true"></dir>
                   </measure>
                   <measure xml:id="mvrfsn6" right="end" n="4">
                      <staff xml:id="m4s1" n="1">
