@@ -48,7 +48,6 @@
                   </staffGrp>
                </scoreDef>
                <section xml:id="s1">
-                  <pb />
                   <measure xml:id="m1jreum9" n="1">
                      <staff xml:id="m1s1" n="1">
                         <layer xml:id="m1s1l1" n="1">
