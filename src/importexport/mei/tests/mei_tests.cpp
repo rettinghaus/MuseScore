@@ -226,6 +226,10 @@ TEST_F(Mei_Tests, mei_hairpin_01) {
     meiReadTest("hairpin-01");
 }
 
+TEST_F(Mei_Tests, mei_hairpin_02) {
+    meiReadTest("hairpin-02");
+}
+
 TEST_F(Mei_Tests, mei_harp_01) {
     meiReadTest("harp-01");
 }
