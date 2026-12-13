@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -30,10 +30,18 @@ public:
 
     std::string moduleName() const override;
 
-    void onInit(const muse::IApplication::RunMode& mode) override;
-    void onDeinit() override;
     void onStartApp() override;
 
-private:
+    muse::modularity::IContextSetup* newContext(const muse::modularity::ContextPtr& ctx) const override;
+};
+
+class AppJsContext : public muse::modularity::IContextSetup
+{
+public:
+    AppJsContext(const muse::modularity::ContextPtr& ctx)
+        : muse::modularity::IContextSetup(ctx) {}
+
+    void onInit(const muse::IApplication::RunMode& mode) override;
+    void onDeinit() override;
 };
 }

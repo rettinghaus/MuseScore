@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,10 +22,11 @@
 
 #include "meiconverter.h"
 
-#include <iostream>
 #include <sstream>
 #include <string>
 #include <valarray>
+
+#include "engraving/iengravingconfiguration.h"
 
 #include "engraving/types/symnames.h"
 #include "engraving/types/typesconv.h"
@@ -65,6 +66,9 @@ using namespace mu;
 using namespace muse;
 
 StringList Convert::logs;
+
+muse::GlobalInject<engraving::IEngravingFontsProvider> Convert::engravingFonts;
+muse::GlobalInject<engraving::IEngravingConfiguration> Convert::engravingConfiguration;
 
 engraving::ElementType Convert::elementTypeForDir(const libmei::Element& meiElement)
 {
@@ -366,17 +370,6 @@ void Convert::articFromMEI(engraving::Articulation* articulation, const libmei::
         case (libmei::ARTICULATION_stroke): symId = engraving::SymId::articStaccatissimoStrokeAbove;
             break;
         default: break;
-
-            // the following cases would be chordLines:
-            // case (libmei::ARTICULATION_doit): break;
-            // case (libmei::ARTICULATION_scoop): break;
-            // case (libmei::ARTICULATION_rip): break;
-            // case (libmei::ARTICULATION_plop): break;
-            // case (libmei::ARTICULATION_fall): break;
-            // case (libmei::ARTICULATION_longfall): break;
-            // case (libmei::ARTICULATION_bend): break;
-            // case (libmei::ARTICULATION_flip): break;
-            // case (libmei::ARTICULATION_smear): break;
         }
     }
     if (meiArtic.HasArtic() && (meiArtic.GetArtic().size() == 2)) {
@@ -414,6 +407,45 @@ void Convert::articFromMEI(engraving::Articulation* articulation, const libmei::
 
     // @color
     Convert::colorFromMEI(articulation, meiArtic);
+}
+
+void Convert::articFromMEI(engraving::ChordLine* chordline, const libmei::Artic& meiArtic, bool& warning)
+{
+    // @artic
+    if (meiArtic.HasArtic() && (meiArtic.GetArtic().size() == 1)) {
+        switch (meiArtic.GetArtic().at(0)) {
+        case (libmei::ARTICULATION_doit): chordline->setChordLineType(engraving::ChordLineType::DOIT);
+            break;
+        case (libmei::ARTICULATION_scoop): chordline->setChordLineType(engraving::ChordLineType::SCOOP);
+            break;
+        case (libmei::ARTICULATION_rip): break;
+        case (libmei::ARTICULATION_plop): chordline->setChordLineType(engraving::ChordLineType::PLOP);
+            break;
+        case (libmei::ARTICULATION_fall): chordline->setChordLineType(engraving::ChordLineType::FALL);
+            break;
+        case (libmei::ARTICULATION_longfall): break;
+        case (libmei::ARTICULATION_bend): break;
+        case (libmei::ARTICULATION_flip): break;
+        case (libmei::ARTICULATION_smear): break;
+        default: break;
+        }
+    }
+
+    // @type
+    if (Convert::hasTypeValue(meiArtic.GetType(), std::string(CHORDLINE_TYPE) + "straight")) {
+        chordline->setStraight(true);
+    } else if (Convert::hasTypeValue(meiArtic.GetType(), std::string(CHORDLINE_TYPE) + "wavy")) {
+        chordline->setWavy(true);
+    }
+
+    // @place
+    if (meiArtic.HasPlace()) {
+        bool placeWarning = true;
+        warning = (warning || placeWarning);
+    }
+
+    // @color
+    Convert::colorFromMEI(chordline, meiArtic);
 }
 
 libmei::Artic Convert::articToMEI(const engraving::Articulation* articulation)
@@ -508,6 +540,37 @@ libmei::Artic Convert::articToMEI(const engraving::Articulation* articulation)
 
     // @color
     Convert::colorToMEI(articulation, meiArtic);
+
+    return meiArtic;
+}
+
+libmei::Artic Convert::articToMEI(const engraving::ChordLine* chordline)
+{
+    libmei::Artic meiArtic;
+
+    // @artic
+    switch (chordline->chordLineType()) {
+    case engraving::ChordLineType::FALL: meiArtic.SetArtic({ libmei::ARTICULATION_fall });
+        break;
+    case engraving::ChordLineType::DOIT: meiArtic.SetArtic({ libmei::ARTICULATION_doit });
+        break;
+    case engraving::ChordLineType::PLOP: meiArtic.SetArtic({ libmei::ARTICULATION_plop });
+        break;
+    case engraving::ChordLineType::SCOOP: meiArtic.SetArtic({ libmei::ARTICULATION_scoop });
+        break;
+    case engraving::ChordLineType::NOTYPE: meiArtic.SetArtic({ libmei::ARTICULATION_NONE });
+        break;
+    }
+
+    // @type
+    if (chordline->isWavy()) {
+        meiArtic.SetType(std::string(CHORDLINE_TYPE) + "wavy");
+    } else if (chordline->isStraight()) {
+        meiArtic.SetType(std::string(CHORDLINE_TYPE) + "straight");
+    }
+
+    // @color
+    Convert::colorToMEI(chordline, meiArtic);
 
     return meiArtic;
 }
@@ -1213,50 +1276,6 @@ libmei::Dir Convert::dirToMEI(const engraving::TextLineBase* textLineBase, Strin
     return meiDir;
 }
 
-engraving::DurationType Convert::durFromMEI(const libmei::data_DURATION meiDuration, bool& warning)
-{
-    warning = false;
-    switch (meiDuration) {
-    case (libmei::DURATION_long): return engraving::DurationType::V_LONG;
-    case (libmei::DURATION_breve): return engraving::DurationType::V_BREVE;
-    case (libmei::DURATION_1): return engraving::DurationType::V_WHOLE;
-    case (libmei::DURATION_2): return engraving::DurationType::V_HALF;
-    case (libmei::DURATION_4): return engraving::DurationType::V_QUARTER;
-    case (libmei::DURATION_8): return engraving::DurationType::V_EIGHTH;
-    case (libmei::DURATION_16): return engraving::DurationType::V_16TH;
-    case (libmei::DURATION_32): return engraving::DurationType::V_32ND;
-    case (libmei::DURATION_64): return engraving::DurationType::V_64TH;
-    case (libmei::DURATION_128): return engraving::DurationType::V_128TH;
-    case (libmei::DURATION_256): return engraving::DurationType::V_256TH;
-    case (libmei::DURATION_512): return engraving::DurationType::V_512TH;
-    case (libmei::DURATION_1024): return engraving::DurationType::V_1024TH;
-    default:
-        warning = true;
-        return engraving::DurationType::V_QUARTER;
-    }
-}
-
-libmei::data_DURATION Convert::durToMEI(const engraving::DurationType duration)
-{
-    switch (duration) {
-    case (engraving::DurationType::V_LONG): return libmei::DURATION_long;
-    case (engraving::DurationType::V_BREVE): return libmei::DURATION_breve;
-    case (engraving::DurationType::V_WHOLE): return libmei::DURATION_1;
-    case (engraving::DurationType::V_HALF): return libmei::DURATION_2;
-    case (engraving::DurationType::V_QUARTER): return libmei::DURATION_4;
-    case (engraving::DurationType::V_EIGHTH): return libmei::DURATION_8;
-    case (engraving::DurationType::V_16TH): return libmei::DURATION_16;
-    case (engraving::DurationType::V_32ND): return libmei::DURATION_32;
-    case (engraving::DurationType::V_64TH): return libmei::DURATION_64;
-    case (engraving::DurationType::V_128TH): return libmei::DURATION_128;
-    case (engraving::DurationType::V_256TH): return libmei::DURATION_256;
-    case (engraving::DurationType::V_512TH): return libmei::DURATION_512;
-    case (engraving::DurationType::V_1024TH): return libmei::DURATION_1024;
-    default:
-        return libmei::DURATION_4;
-    }
-}
-
 void Convert::dynamFromMEI(engraving::Dynamic* dynamic, const StringList& meiLines, const libmei::Dynam& meiDynam, bool& warning)
 {
     // The letters in the MEI to be mapped to SMuFL symbols in the xmlText
@@ -1433,7 +1452,7 @@ libmei::Ending Convert::endingToMEI(const engraving::Volta* volta)
     // @type used for storing endings
     StringList endings;
     for (int ending : volta->endings()) {
-        endings << String("%1%2").arg(String(ENDING_REPEAT_TYPE)).arg(ending);
+        endings << String(u"%1%2").arg(String(ENDING_REPEAT_TYPE)).arg(ending);
     }
     meiEnding.SetType(endings.join(u" ").toStdString());
 
@@ -1535,7 +1554,12 @@ void Convert::fermataFromMEI(engraving::Fermata* fermata, const libmei::Fermata&
         symId = engraving::SymId::fermataBelow;
     }
 
-    fermata->setSymId(symId);
+    const engraving::FermataType fermataType = engraving::Fermata::fermataTypeFromSymId(symId);
+    if (fermataType == engraving::FermataType::Undefined) {
+        warning = true;
+    }
+
+    fermata->setFermataType(fermataType);
     if (below) {
         fermata->setPlacement(engraving::PlacementV::BELOW);
     }
@@ -1548,35 +1572,25 @@ libmei::Fermata Convert::fermataToMEI(const engraving::Fermata* fermata)
 {
     libmei::Fermata meiFermata;
 
-    bool below = false;
+    const engraving::FermataType fermataType = fermata->fermataType();
+    const bool below = fermataType != engraving::FermataType::Undefined && fermataType != engraving::FermataType::Curlew
+                       && !fermata->placeAbove();
     bool smufl = false;
     // @shape and @glyph.name
-    switch (fermata->symId()) {
-    case (engraving::SymId::fermataAbove): break;
-    case (engraving::SymId::fermataBelow): below = true;
+    switch (fermataType) {
+    case engraving::FermataType::Normal:
         break;
-    case (engraving::SymId::fermataLongAbove): meiFermata.SetShape(libmei::fermataVis_SHAPE_square);
+    case engraving::FermataType::Long: meiFermata.SetShape(libmei::fermataVis_SHAPE_square);
         break;
-    case (engraving::SymId::fermataLongBelow): meiFermata.SetShape(libmei::fermataVis_SHAPE_square);
-        below = true;
+    case engraving::FermataType::Short: meiFermata.SetShape(libmei::fermataVis_SHAPE_angular);
         break;
-    case (engraving::SymId::fermataShortAbove): meiFermata.SetShape(libmei::fermataVis_SHAPE_angular);
+    case engraving::FermataType::LongHenze:
+    case engraving::FermataType::VeryLong:
+    case engraving::FermataType::ShortHenze:
+    case engraving::FermataType::VeryShort:
+    case engraving::FermataType::Curlew: smufl = true;
         break;
-    case (engraving::SymId::fermataShortBelow): meiFermata.SetShape(libmei::fermataVis_SHAPE_angular);
-        below = true;
-        break;
-    case (engraving::SymId::fermataLongHenzeAbove):
-    case (engraving::SymId::fermataVeryLongAbove):
-    case (engraving::SymId::fermataShortHenzeAbove):
-    case (engraving::SymId::fermataVeryShortAbove): smufl = true;
-        break;
-    case (engraving::SymId::fermataLongHenzeBelow):
-    case (engraving::SymId::fermataVeryLongBelow):
-    case (engraving::SymId::fermataShortHenzeBelow):
-    case (engraving::SymId::fermataVeryShortBelow): smufl = true;
-        below = true;
-        break;
-    default:
+    case engraving::FermataType::Undefined:
         break;
     }
     // @place
@@ -1585,7 +1599,7 @@ libmei::Fermata Convert::fermataToMEI(const engraving::Fermata* fermata)
     }
     // @glyph.name
     if (smufl) {
-        AsciiStringView glyphName = engraving::SymNames::nameForSymId(fermata->symId());
+        AsciiStringView glyphName = engraving::SymNames::nameForSymId(engraving::Fermata::symIdForFermataType(fermataType, !below));
         meiFermata.SetGlyphName(glyphName.ascii());
         meiFermata.SetGlyphAuth(SMUFL_AUTH);
     }
@@ -2236,7 +2250,7 @@ Convert::MeasureStruct Convert::measureFromMEI(const libmei::Measure& meiMeasure
     return measureSt;
 }
 
-libmei::Measure Convert::measureToMEI(const engraving::Measure* measure, int& measureN, bool& wasPreviousIrregular)
+libmei::Measure Convert::measureToMEI(const engraving::Measure* measure, int& measureN, bool& isLastExcludedFromNumbering)
 {
     libmei::Measure meiMeasure;
 
@@ -2245,9 +2259,9 @@ libmei::Measure Convert::measureToMEI(const engraving::Measure* measure, int& me
         meiMeasure.SetMetcon(libmei::BOOLEAN_false);
     }
     // @n
-    if (!measure->irregular()) {
+    if (!measure->excludeFromNumbering()) {
         measureN++;
-        meiMeasure.SetN(String::number(measure->no() + 1).toStdString());
+        meiMeasure.SetN(String::number(measure->measureNumber() + 1).toStdString());
     }
     // @left
     if (measure->repeatStart()) {
@@ -2263,7 +2277,7 @@ libmei::Measure Convert::measureToMEI(const engraving::Measure* measure, int& me
     meiMeasure.SetRight(Convert::barlineToMEI(measure->endBarLineType()));
 
     // update the flag for the next measure
-    wasPreviousIrregular = (measure->irregular());
+    isLastExcludedFromNumbering = (measure->excludeFromNumbering());
 
     return meiMeasure;
 }
@@ -2664,12 +2678,12 @@ String Convert::ornamintervalToMEI(const engraving::Ornament* ornament)
     if (ornament->hasIntervalAbove() && (ornament->intervalAbove().type != engraving::IntervalType::AUTO)) {
         // Since a , is not valid in a type attribute, replace with :
         String intervalStr = engraving::TConv::toXml(ornament->intervalAbove()).replace(u',', u':');
-        typeList << String("%1%2").arg(String(INTERVAL_ABOVE)).arg(intervalStr);
+        typeList << String(u"%1%2").arg(String(INTERVAL_ABOVE)).arg(intervalStr);
     }
 
     if (ornament->hasIntervalBelow() && (ornament->intervalBelow().type != engraving::IntervalType::AUTO)) {
         String intervalStr = engraving::TConv::toXml(ornament->intervalBelow()).replace(u',', u':');
-        typeList << String("%1%2").arg(String(INTERVAL_BELOW)).arg(intervalStr);
+        typeList << String(u"%1%2").arg(String(INTERVAL_BELOW)).arg(intervalStr);
     }
 
     return typeList.join(u" ");
@@ -2898,6 +2912,87 @@ libmei::data_STAFFREL Convert::directionToMEI(engraving::DirectionV direction)
     }
 }
 
+engraving::DurationType Convert::durFromMEI(const libmei::data_DURATION meiDuration, bool& warning)
+{
+    warning = false;
+    switch (meiDuration) {
+    case (libmei::DURATION_long): return engraving::DurationType::V_LONG;
+    case (libmei::DURATION_breve): return engraving::DurationType::V_BREVE;
+    case (libmei::DURATION_1): return engraving::DurationType::V_WHOLE;
+    case (libmei::DURATION_2): return engraving::DurationType::V_HALF;
+    case (libmei::DURATION_4): return engraving::DurationType::V_QUARTER;
+    case (libmei::DURATION_8): return engraving::DurationType::V_EIGHTH;
+    case (libmei::DURATION_16): return engraving::DurationType::V_16TH;
+    case (libmei::DURATION_32): return engraving::DurationType::V_32ND;
+    case (libmei::DURATION_64): return engraving::DurationType::V_64TH;
+    case (libmei::DURATION_128): return engraving::DurationType::V_128TH;
+    case (libmei::DURATION_256): return engraving::DurationType::V_256TH;
+    case (libmei::DURATION_512): return engraving::DurationType::V_512TH;
+    case (libmei::DURATION_1024): return engraving::DurationType::V_1024TH;
+    default:
+        warning = true;
+        return engraving::DurationType::V_QUARTER;
+    }
+}
+
+libmei::data_DURATION Convert::durToMEI(const engraving::DurationType duration)
+{
+    switch (duration) {
+    case (engraving::DurationType::V_LONG): return libmei::DURATION_long;
+    case (engraving::DurationType::V_BREVE): return libmei::DURATION_breve;
+    case (engraving::DurationType::V_WHOLE): return libmei::DURATION_1;
+    case (engraving::DurationType::V_HALF): return libmei::DURATION_2;
+    case (engraving::DurationType::V_QUARTER): return libmei::DURATION_4;
+    case (engraving::DurationType::V_EIGHTH): return libmei::DURATION_8;
+    case (engraving::DurationType::V_16TH): return libmei::DURATION_16;
+    case (engraving::DurationType::V_32ND): return libmei::DURATION_32;
+    case (engraving::DurationType::V_64TH): return libmei::DURATION_64;
+    case (engraving::DurationType::V_128TH): return libmei::DURATION_128;
+    case (engraving::DurationType::V_256TH): return libmei::DURATION_256;
+    case (engraving::DurationType::V_512TH): return libmei::DURATION_512;
+    case (engraving::DurationType::V_1024TH): return libmei::DURATION_1024;
+    default:
+        return libmei::DURATION_4;
+    }
+}
+
+engraving::TremoloType Convert::unitdurFromMEI(const libmei::FTrem& meiFTrem, bool& warning)
+{
+    warning = false;
+    switch (meiFTrem.GetUnitdur()) {
+    case (libmei::DURATION_8): return engraving::TremoloType::C8;
+    case (libmei::DURATION_16): return engraving::TremoloType::C16;
+    case (libmei::DURATION_32): return engraving::TremoloType::C32;
+    case (libmei::DURATION_64): return engraving::TremoloType::C64;
+    default:
+        warning = true;
+        return engraving::TremoloType::INVALID_TREMOLO;
+    }
+}
+
+libmei::data_DURATION Convert::unitdurToMEI(const engraving::TremoloTwoChord* tremolo)
+{
+    const libmei::data_DURATION dur = Convert::durToMEI(tremolo->durationType().type());
+    int unitdur = 0;
+    if (dur > libmei::DURATION_4) {
+        unitdur = dur - libmei::DURATION_4;
+    }
+    switch (tremolo->tremoloType()) {
+    case (engraving::TremoloType::C8):  unitdur += libmei::DURATION_8;
+        break;
+    case (engraving::TremoloType::C16): unitdur += libmei::DURATION_16;
+        break;
+    case (engraving::TremoloType::C32): unitdur += libmei::DURATION_32;
+        break;
+    case (engraving::TremoloType::C64): unitdur += libmei::DURATION_64;
+        break;
+    default:
+        unitdur = libmei::DURATION_NONE;
+    }
+
+    return static_cast<libmei::data_DURATION>(unitdur);
+}
+
 void Convert::slurFromMEI(engraving::SlurTie* slur, const libmei::Slur& meiSlur, bool& warning)
 {
     warning = false;
@@ -3101,6 +3196,8 @@ engraving::TremoloType Convert::stemModFromMEI(const libmei::data_STEMMODIFIER m
     case (libmei::STEMMODIFIER_2slash): return engraving::TremoloType::R16;
     case (libmei::STEMMODIFIER_3slash): return engraving::TremoloType::R32;
     case (libmei::STEMMODIFIER_4slash): return engraving::TremoloType::R64;
+    case (libmei::STEMMODIFIER_5slash): return engraving::TremoloType::R128;
+    case (libmei::STEMMODIFIER_6slash): return engraving::TremoloType::R256;
     case (libmei::STEMMODIFIER_z): return engraving::TremoloType::BUZZ_ROLL;
     default:
         return engraving::TremoloType::INVALID_TREMOLO;
@@ -3114,6 +3211,8 @@ libmei::data_STEMMODIFIER Convert::stemModToMEI(const engraving::TremoloSingleCh
     case (engraving::TremoloType::R16): return libmei::STEMMODIFIER_2slash;
     case (engraving::TremoloType::R32): return libmei::STEMMODIFIER_3slash;
     case (engraving::TremoloType::R64): return libmei::STEMMODIFIER_4slash;
+    case (engraving::TremoloType::R128): return libmei::STEMMODIFIER_5slash;
+    case (engraving::TremoloType::R256): return libmei::STEMMODIFIER_6slash;
     case (engraving::TremoloType::BUZZ_ROLL): return libmei::STEMMODIFIER_z;
     default:
         return libmei::STEMMODIFIER_NONE;
@@ -3409,7 +3508,7 @@ void Convert::textToMEI(textWithSmufl& textBlocks, const String& text)
         }
         // SMuFL
         else {
-            // Changing to smufl, add the current plain text block if something in in
+            // Changing to smufl, add the current plain text block if something is in it
             if (!isSmufl && textBlock.size() > 0) {
                 textBlocks.push_back(std::make_pair(false, textBlock));
                 textBlock.clear();

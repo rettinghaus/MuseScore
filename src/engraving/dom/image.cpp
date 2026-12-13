@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -25,6 +25,7 @@
 #include "io/file.h"
 #include "io/fileinfo.h"
 
+#include "draw/iimageprovider.h" // IWYU pragma: keep
 #include "draw/types/pixmap.h"
 #include "draw/svgrenderer.h"
 
@@ -38,7 +39,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse::io;
 using namespace muse::draw;
 using namespace mu::engraving;
@@ -56,8 +56,8 @@ static bool defaultSizeIsSpatium    = true;
 //   Image
 //---------------------------------------------------------
 
-Image::Image(EngravingItem* parent)
-    : BSymbol(ElementType::IMAGE, parent, ElementFlag::MOVABLE), muse::Contextable(BSymbol::iocContext())
+Image::Image(DummyParentOr<EngravingItem> parent)
+    : BSymbol(ElementType::IMAGE, parent, ElementFlag::MOVABLE)
 {
     m_imageType        = ImageType::NONE;
     m_size            = SizeF(0.0, 0.0);
@@ -69,7 +69,7 @@ Image::Image(EngravingItem* parent)
 }
 
 Image::Image(const Image& img)
-    : BSymbol(img), muse::Contextable(img.muse::Contextable::iocContext())
+    : BSymbol(img)
 {
     m_imageType        = img.m_imageType;
     m_buffer           = img.m_buffer;
@@ -144,11 +144,11 @@ muse::SizeF Image::imageSize() const
 
 bool Image::isImageFramed() const
 {
-    if (!explicitParent()) {
+    if (!ownershipParent()) {
         return false;
     }
 
-    return explicitParent()->isBox();
+    return ownershipParent()->isBox();
 }
 
 //---------------------------------------------------------
@@ -306,7 +306,6 @@ void Image::dragGrip(EditData& ed)
 {
     if (ed.curGrip == Grip::MIDDLE) {
         setOffset(offset() + ed.evtDelta);
-        setOffsetChanged(true);
         triggerLayout();
         return;
     }
@@ -346,7 +345,8 @@ std::vector<PointF> Image::gripsPositions(const EditData&) const
     RectF r(pageBoundingRect());
     return {
         PointF(r.x() + r.width(), r.y() + r.height() * .5),
-        PointF(r.x() + r.width() * .5, r.y() + r.height())
+        PointF(r.x() + r.width() * .5, r.y() + r.height()),
+        r.center()
     };
 }
 

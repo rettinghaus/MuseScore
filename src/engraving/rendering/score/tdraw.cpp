@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2023 MuseScore Limited
+ * Copyright (C) 2023 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,6 +26,9 @@
 #include "draw/fontmetrics.h"
 #include "draw/svgrenderer.h"
 
+#include "iengravingconfiguration.h" // IWYU pragma: keep
+#include "iengravingcontextconfiguration.h" // IWYU pragma: keep
+
 #include "rendering/paintoptions.h"
 #include "style/style.h"
 #include "style/defaultstyle.h"
@@ -42,6 +45,7 @@
 #include "dom/beam.h"
 #include "dom/bend.h"
 #include "dom/box.h"
+#include "dom/boxline.h"
 #include "dom/bracket.h"
 #include "dom/breath.h"
 
@@ -75,6 +79,8 @@
 #include "dom/instrchange.h"
 #include "dom/instrumentname.h"
 
+#include "dom/jianpudurationline.h"
+#include "dom/jianpuoctavedot.h"
 #include "dom/jump.h"
 
 #include "dom/keysig.h"
@@ -92,7 +98,6 @@
 #include "dom/mmrest.h"
 #include "dom/mmrestrange.h"
 
-#include "dom/navigate.h"
 #include "dom/note.h"
 #include "dom/notedot.h"
 #include "dom/noteline.h"
@@ -101,6 +106,7 @@
 #include "dom/ottava.h"
 
 #include "dom/page.h"
+#include "dom/pagelockindicator.h"
 #include "dom/parenthesis.h"
 #include "dom/partialtie.h"
 #include "dom/palmmute.h"
@@ -125,16 +131,19 @@
 #include "dom/stafftype.h"
 #include "dom/stafftypechange.h"
 #include "dom/staffvisibilityindicator.h"
+#include "dom/stavesharingchange.h"
+#include "dom/stavesharinglabel.h"
 #include "dom/stem.h"
 #include "dom/stemslash.h"
 #include "dom/sticking.h"
 #include "dom/stringtunings.h"
 #include "dom/symbol.h"
 #include "dom/systemdivider.h"
+#include "dom/systemlockindicator.h"
 #include "dom/systemtext.h"
-#include "dom/systemlock.h"
 #include "dom/soundflag.h"
 
+#include "dom/tabdurationsymbol.h"
 #include "dom/tapping.h"
 #include "dom/tempotext.h"
 #include "dom/text.h"
@@ -157,6 +166,7 @@
 #include "dom/whammybar.h"
 
 #include "editing/mscoreview.h"
+#include "editing/navigation.h"
 
 #include "infrastructure/rtti.h"
 
@@ -205,6 +215,8 @@ void TDraw::drawItem(const EngravingItem* item, Painter* painter, const PaintOpt
     case ElementType::FBOX:         draw(item_cast<const FBox*>(item), painter, opt);
         break;
     case ElementType::TBOX:         draw(item_cast<const TBox*>(item), painter, opt);
+        break;
+    case ElementType::BOXLINE_SEGMENT: draw(item_cast<const BoxLineSegment*>(item), painter, opt);
         break;
     case ElementType::BRACKET:      draw(item_cast<const Bracket*>(item), painter, opt);
         break;
@@ -270,6 +282,10 @@ void TDraw::drawItem(const EngravingItem* item, Painter* painter, const PaintOpt
     case ElementType::INSTRUMENT_NAME: draw(item_cast<const InstrumentName*>(item), painter, opt);
         break;
 
+    case ElementType::JIANPU_DURATION_LINE: draw(item_cast<const JianpuDurationLine*>(item), painter, opt);
+        break;
+    case ElementType::JIANPU_OCTAVE_DOT: draw(item_cast<const JianpuOctaveDot*>(item), painter, opt);
+        break;
     case ElementType::JUMP:         draw(item_cast<const Jump*>(item), painter, opt);
         break;
 
@@ -316,7 +332,8 @@ void TDraw::drawItem(const EngravingItem* item, Painter* painter, const PaintOpt
         break;
     case ElementType::OTTAVA_SEGMENT:       draw(item_cast<const OttavaSegment*>(item), painter, opt);
         break;
-
+    case ElementType::PAGE_LOCK_INDICATOR: draw(item_cast<const PageLockIndicator*>(item), painter, opt);
+        break;
     case ElementType::PARENTHESIS:          draw(item_cast<const Parenthesis*>(item), painter, opt);
         break;
     case ElementType::PARTIAL_TIE_SEGMENT:  draw(item_cast<const PartialTieSegment*>(item), painter, opt);
@@ -350,6 +367,10 @@ void TDraw::drawItem(const EngravingItem* item, Painter* painter, const PaintOpt
     case ElementType::STAFF_STATE:          draw(item_cast<const StaffState*>(item), painter, opt);
         break;
     case ElementType::STAFF_TEXT:           draw(item_cast<const StaffText*>(item), painter, opt);
+        break;
+    case ElementType::STAVE_SHARING_CHANGE: draw(item_cast<const StaveSharingChange*>(item), painter, opt);
+        break;
+    case ElementType::STAVE_SHARING_LABEL:  draw(item_cast<const StaveSharingLabel*>(item), painter, opt);
         break;
     case ElementType::STAFFTYPE_CHANGE:     draw(item_cast<const StaffTypeChange*>(item), painter, opt);
         break;
@@ -445,7 +466,7 @@ void TDraw::draw(const ActionIcon* item, Painter* painter, const PaintOptions&)
     TRACE_DRAW_ITEM;
     const ActionIcon::LayoutData* ldata = item->ldata();
     painter->setFont(item->iconFont());
-    painter->drawText(ldata->bbox(), muse::draw::AlignCenter, Char(item->icon()));
+    painter->drawText(ldata->bbox(), muse::draw::AlignCenter, muse::draw::TextDontClip, Char(item->icon()));
 }
 
 void TDraw::draw(const Ambitus* item, Painter* painter, const PaintOptions& opt)
@@ -508,7 +529,7 @@ void TDraw::draw(const Arpeggio* item, Painter* painter, const PaintOptions& opt
 
     const double y1 = ldata->bbox().top();
     const double y2 = ldata->bbox().bottom();
-    const double lineWidth = item->style().styleMM(Sid::arpeggioLineWidth);
+    const double lineWidth = item->style().styleAbsolute(Sid::arpeggioLineWidth);
 
     painter->setPen(Pen(item->curColor(opt), lineWidth, PenStyle::SolidLine, PenCapStyle::FlatCap));
     painter->save();
@@ -562,7 +583,7 @@ void TDraw::draw(const ChordBracket* item, muse::draw::Painter* painter, const P
 {
     const Arpeggio::LayoutData* ldata = item->ldata();
 
-    const double lineWidth = item->style().styleMM(Sid::chordBracketLineWidth);
+    const double lineWidth = item->style().styleAbsolute(Sid::chordBracketLineWidth);
     painter->setPen(Pen(item->curColor(opt), lineWidth, PenStyle::SolidLine, PenCapStyle::FlatCap));
 
     const double halfLineWidth = 0.5 * lineWidth;
@@ -662,14 +683,14 @@ static void drawDots(const BarLine* item, Painter* painter, double x)
 
     double y1l;
     double y2l;
-    if (item->explicitParent() == 0) {      // for use in palette (always Bravura)
+    if (item->ownershipParent() == 0) {      // for use in palette (always Bravura)
         //Bravura shifted repeatDot symbol 0.5sp upper in the font itself (1.272)
         y1l = 1.5 * spatium;
         y2l = 2.5 * spatium;
     } else {
         const StaffType* st = item->staffType();
         const int lines = st->lines();
-        const double lineDistance = st->lineDistance().toMM(spatium);
+        const double lineDistance = item->absoluteFromSpatium(st->lineDistance());
 
         y1l = (static_cast<double>((lines - 1) / 2) - 0.5) * lineDistance;
         y2l = (static_cast<double>(lines / 2) + 0.5) * lineDistance;
@@ -721,91 +742,95 @@ void TDraw::draw(const BarLine* item, Painter* painter, const PaintOptions& opt)
 
     switch (item->barLineType()) {
     case BarLineType::NORMAL: {
-        double lw = item->style().styleMM(Sid::barWidth) * item->mag();
+        double lw = item->style().styleAbsolute(Sid::barWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw, PenStyle::SolidLine, PenCapStyle::FlatCap));
         painter->drawLine(LineF(lw * .5, data->y1, lw * .5, data->y2));
     }
     break;
 
     case BarLineType::BROKEN: {
-        double lw = item->style().styleMM(Sid::barWidth) * item->mag();
-        painter->setPen(Pen(item->curColor(opt), lw, PenStyle::DashLine, PenCapStyle::FlatCap));
+        double lw = item->style().styleAbsolute(Sid::dashBarWidth) * item->mag();
+        double dl = RealIsNull(lw) ? 0.0 : item->style().styleAbsolute(Sid::dashBarDash) * item->mag() / lw;
+        double gl = RealIsNull(lw) ? 0.0 : item->style().styleAbsolute(Sid::dashBarGap) * item->mag() / lw;
+        Pen pen(item->curColor(opt), lw, PenStyle::DashLine, PenCapStyle::FlatCap);
+        pen.setDashPattern({ dl, gl });
+        painter->setPen(pen);
         painter->drawLine(LineF(lw * .5, data->y1, lw * .5, data->y2));
     }
     break;
 
     case BarLineType::DOTTED: {
-        double lw = item->style().styleMM(Sid::barWidth) * item->mag();
+        double lw = item->style().styleAbsolute(Sid::barWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw, PenStyle::DotLine, PenCapStyle::FlatCap));
         painter->drawLine(LineF(lw * .5, data->y1, lw * .5, data->y2));
     }
     break;
 
     case BarLineType::END: {
-        double lw = item->style().styleMM(Sid::barWidth) * item->mag();
+        double lw = item->style().styleAbsolute(Sid::barWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw, PenStyle::SolidLine, PenCapStyle::FlatCap));
         double x  = lw * .5;
         painter->drawLine(LineF(x, data->y1, x, data->y2));
 
-        double lw2 = item->style().styleMM(Sid::endBarWidth) * item->mag();
+        double lw2 = item->style().styleAbsolute(Sid::endBarWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw2, PenStyle::SolidLine, PenCapStyle::FlatCap));
-        x += ((lw * .5) + item->style().styleMM(Sid::endBarDistance) + (lw2 * .5)) * item->mag();
+        x += ((lw * .5) + item->style().styleAbsolute(Sid::endBarDistance) + (lw2 * .5)) * item->mag();
         painter->drawLine(LineF(x, data->y1, x, data->y2));
     }
     break;
 
     case BarLineType::DOUBLE: {
-        double lw = item->style().styleMM(Sid::doubleBarWidth) * item->mag();
+        double lw = item->style().styleAbsolute(Sid::doubleBarWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw, PenStyle::SolidLine, PenCapStyle::FlatCap));
         double x = lw * .5;
         painter->drawLine(LineF(x, data->y1, x, data->y2));
-        x += ((lw * .5) + item->style().styleMM(Sid::doubleBarDistance) + (lw * .5)) * item->mag();
+        x += ((lw * .5) + item->style().styleAbsolute(Sid::doubleBarDistance) + (lw * .5)) * item->mag();
         painter->drawLine(LineF(x, data->y1, x, data->y2));
     }
     break;
 
     case BarLineType::REVERSE_END: {
-        double lw = item->style().styleMM(Sid::endBarWidth) * item->mag();
+        double lw = item->style().styleAbsolute(Sid::endBarWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw, PenStyle::SolidLine, PenCapStyle::FlatCap));
         double x = lw * .5;
         painter->drawLine(LineF(x, data->y1, x, data->y2));
 
-        double lw2 = item->style().styleMM(Sid::barWidth) * item->mag();
+        double lw2 = item->style().styleAbsolute(Sid::barWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw2, PenStyle::SolidLine, PenCapStyle::FlatCap));
-        x += ((lw * .5) + item->style().styleMM(Sid::endBarDistance) + (lw2 * .5)) * item->mag();
+        x += ((lw * .5) + item->style().styleAbsolute(Sid::endBarDistance) + (lw2 * .5)) * item->mag();
         painter->drawLine(LineF(x, data->y1, x, data->y2));
     }
     break;
 
     case BarLineType::HEAVY: {
-        double lw = item->style().styleMM(Sid::endBarWidth) * item->mag();
+        double lw = item->style().styleAbsolute(Sid::endBarWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw, PenStyle::SolidLine, PenCapStyle::FlatCap));
         painter->drawLine(LineF(lw * .5, data->y1, lw * .5, data->y2));
     }
     break;
 
     case BarLineType::DOUBLE_HEAVY: {
-        double lw2 = item->style().styleMM(Sid::endBarWidth) * item->mag();
+        double lw2 = item->style().styleAbsolute(Sid::endBarWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw2, PenStyle::SolidLine, PenCapStyle::FlatCap));
         double x = lw2 * .5;
         painter->drawLine(LineF(x, data->y1, x, data->y2));
-        x += ((lw2 * .5) + item->style().styleMM(Sid::endBarDistance) + (lw2 * .5)) * item->mag();
+        x += ((lw2 * .5) + item->style().styleAbsolute(Sid::endBarDistance) + (lw2 * .5)) * item->mag();
         painter->drawLine(LineF(x, data->y1, x, data->y2));
     }
     break;
 
     case BarLineType::START_REPEAT: {
-        double lw2 = item->style().styleMM(Sid::endBarWidth) * item->mag();
+        double lw2 = item->style().styleAbsolute(Sid::endBarWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw2, PenStyle::SolidLine, PenCapStyle::FlatCap));
         double x = lw2 * .5;
         painter->drawLine(LineF(x, data->y1, x, data->y2));
 
-        double lw = item->style().styleMM(Sid::barWidth) * item->mag();
+        double lw = item->style().styleAbsolute(Sid::barWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw, PenStyle::SolidLine, PenCapStyle::FlatCap));
-        x += ((lw2 * .5) + item->style().styleMM(Sid::endBarDistance) + (lw * .5)) * item->mag();
+        x += ((lw2 * .5) + item->style().styleAbsolute(Sid::endBarDistance) + (lw * .5)) * item->mag();
         painter->drawLine(LineF(x, data->y1, x, data->y2));
 
-        x += ((lw * .5) + item->style().styleMM(Sid::repeatBarlineDotSeparation)) * item->mag();
+        x += ((lw * .5) + item->style().styleAbsolute(Sid::repeatBarlineDotSeparation)) * item->mag();
         drawDots(item, painter, x);
 
         if (item->style().styleB(Sid::repeatBarTips)) {
@@ -815,18 +840,18 @@ void TDraw::draw(const BarLine* item, Painter* painter, const PaintOptions& opt)
     break;
 
     case BarLineType::END_REPEAT: {
-        double lw = item->style().styleMM(Sid::barWidth) * item->mag();
+        double lw = item->style().styleAbsolute(Sid::barWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw, PenStyle::SolidLine, PenCapStyle::FlatCap));
 
         double x = 0.0;
         drawDots(item, painter, x);
 
         x += item->symBbox(SymId::repeatDot).width();
-        x += (item->style().styleMM(Sid::repeatBarlineDotSeparation) + (lw * .5)) * item->mag();
+        x += (item->style().styleAbsolute(Sid::repeatBarlineDotSeparation) + (lw * .5)) * item->mag();
         painter->drawLine(LineF(x, data->y1, x, data->y2));
 
-        double lw2 = item->style().styleMM(Sid::endBarWidth) * item->mag();
-        x += ((lw * .5) + item->style().styleMM(Sid::endBarDistance) + (lw2 * .5)) * item->mag();
+        double lw2 = item->style().styleAbsolute(Sid::endBarWidth) * item->mag();
+        x += ((lw * .5) + item->style().styleAbsolute(Sid::endBarDistance) + (lw2 * .5)) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw2, PenStyle::SolidLine, PenCapStyle::FlatCap));
         painter->drawLine(LineF(x, data->y1, x, data->y2));
 
@@ -836,18 +861,18 @@ void TDraw::draw(const BarLine* item, Painter* painter, const PaintOptions& opt)
     }
     break;
     case BarLineType::END_START_REPEAT: {
-        double lw = item->style().styleMM(Sid::barWidth) * item->mag();
+        double lw = item->style().styleAbsolute(Sid::barWidth) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw, PenStyle::SolidLine, PenCapStyle::FlatCap));
 
         double x = 0.0;
         drawDots(item, painter, x);
 
         x += item->symBbox(SymId::repeatDot).width();
-        x += (item->style().styleMM(Sid::repeatBarlineDotSeparation) + (lw * .5)) * item->mag();
+        x += (item->style().styleAbsolute(Sid::repeatBarlineDotSeparation) + (lw * .5)) * item->mag();
         painter->drawLine(LineF(x, data->y1, x, data->y2));
 
-        double lw2 = item->style().styleMM(Sid::endBarWidth) * item->mag();
-        x += ((lw * .5) + item->style().styleMM(Sid::endBarDistance) + (lw2 * .5)) * item->mag();
+        double lw2 = item->style().styleAbsolute(Sid::endBarWidth) * item->mag();
+        x += ((lw * .5) + item->style().styleAbsolute(Sid::endBarDistance) + (lw2 * .5)) * item->mag();
         painter->setPen(Pen(item->curColor(opt), lw2, PenStyle::SolidLine, PenCapStyle::FlatCap));
         painter->drawLine(LineF(x, data->y1, x, data->y2));
 
@@ -856,10 +881,10 @@ void TDraw::draw(const BarLine* item, Painter* painter, const PaintOptions& opt)
         }
 
         painter->setPen(Pen(item->curColor(opt), lw, PenStyle::SolidLine, PenCapStyle::FlatCap));
-        x  += ((lw2 * .5) + item->style().styleMM(Sid::endBarDistance) + (lw * .5)) * item->mag();
+        x  += ((lw2 * .5) + item->style().styleAbsolute(Sid::endBarDistance) + (lw * .5)) * item->mag();
         painter->drawLine(LineF(x, data->y1, x, data->y2));
 
-        x += ((lw * .5) + item->style().styleMM(Sid::repeatBarlineDotSeparation)) * item->mag();
+        x += ((lw * .5) + item->style().styleAbsolute(Sid::repeatBarlineDotSeparation)) * item->mag();
         drawDots(item, painter, x);
 
         if (item->style().styleB(Sid::repeatBarTips)) {
@@ -953,13 +978,12 @@ void TDraw::draw(const Bend* item, Painter* painter, const PaintOptions& opt)
     painter->setBrush(Brush(item->curColor(opt)));
 
     Font f = item->font(spatium);
-    painter->setFont(f);
 
     double x  = data->noteWidth + spatium * .2;
     double y  = -spatium * .8;
     double x2, y2;
 
-    double aw = item->style().styleMM(Sid::bendArrowWidth);
+    double aw = item->style().styleAbsolute(Sid::bendArrowWidth);
     PolygonF arrowUp;
     arrowUp << PointF(0, 0) << PointF(aw * .5, aw) << PointF(-aw * .5, aw);
     PolygonF arrowDown;
@@ -978,8 +1002,10 @@ void TDraw::draw(const Bend* item, Painter* painter, const PaintOptions& opt)
 
             int idx = (pitch + 12) / 25;
             const char* l = item->label[idx];
+            painter->setFont(f);
             painter->drawText(RectF(x2, y2, .0, .0),
-                              muse::draw::AlignHCenter | muse::draw::AlignBottom | muse::draw::TextDontClip,
+                              muse::draw::AlignHCenter | muse::draw::AlignBottom,
+                              muse::draw::TextDontClip,
                               String::fromAscii(l));
 
             y = y2;
@@ -1010,8 +1036,10 @@ void TDraw::draw(const Bend* item, Painter* painter, const PaintOptions& opt)
             int idx = (item->points()[pt + 1].pitch + 12) / 25;
             const char* l = item->label[idx];
             double ty = y2;       // - _spatium;
+            painter->setFont(f);
             painter->drawText(RectF(x2, ty, .0, .0),
-                              muse::draw::AlignHCenter | muse::draw::AlignBottom | muse::draw::TextDontClip,
+                              muse::draw::AlignHCenter | muse::draw::AlignBottom,
+                              muse::draw::TextDontClip,
                               String::fromAscii(l));
         } else {
             // down
@@ -1113,7 +1141,7 @@ void TDraw::draw(const Bracket* item, Painter* painter, const PaintOptions& opt)
     case BracketType::NORMAL: {
         double h = ldata->bracketHeight;
         double spatium = item->spatium();
-        double w = item->style().styleMM(Sid::bracketWidth);
+        double w = item->style().styleAbsolute(Sid::bracketWidth);
         double bd = (item->style().styleSt(Sid::musicalSymbolFont) == "Leland") ? spatium * .5 : spatium * .25;
         Pen pen(item->curColor(opt), w, PenStyle::SolidLine, PenCapStyle::FlatCap);
         painter->setPen(pen);
@@ -1125,9 +1153,10 @@ void TDraw::draw(const Bracket* item, Painter* painter, const PaintOptions& opt)
         item->drawSymbol(SymId::bracketBottom, painter, PointF(x, y2));
     }
     break;
-    case BracketType::SQUARE: {
+    case BracketType::SQUARE:
+    {
         double h = ldata->bracketHeight;
-        double lineW = item->style().styleMM(Sid::staffLineWidth);
+        double lineW = item->style().styleAbsolute(Sid::staffLineWidth);
         double bracketWidth = ldata->bracketWidth - lineW / 2;
         Pen pen(item->curColor(opt), lineW, PenStyle::SolidLine, PenCapStyle::FlatCap);
         painter->setPen(pen);
@@ -1138,11 +1167,33 @@ void TDraw::draw(const Bracket* item, Painter* painter, const PaintOptions& opt)
     break;
     case BracketType::LINE: {
         double h = ldata->bracketHeight;
-        double w = 0.67 * item->style().styleMM(Sid::bracketWidth);
+        double w = 0.67 * item->style().styleAbsolute(Sid::bracketWidth);
         Pen pen(item->curColor(opt), w, PenStyle::SolidLine, PenCapStyle::FlatCap);
         painter->setPen(pen);
-        double bd = item->style().styleMM(Sid::staffLineWidth) * 0.5;
+        double bd = item->style().styleAbsolute(Sid::staffLineWidth) * 0.5;
         painter->drawLine(LineF(0.0, -bd, 0.0, h + bd));
+    }
+    break;
+    case BracketType::GROUP:
+    {
+        if (!item->bracketItem()->showBracket() && (!item->score()->isShowInvisible() || opt.isPrinting)) {
+            return;
+        }
+
+        painter->save();
+        setMask(item, painter);
+
+        double h = ldata->bracketHeight;
+        double lineW = item->style().styleAbsolute(Sid::groupBracketLineWidth);
+        double hookLen = item->style().styleAbsolute(Sid::groupBracketHookLen);
+        Color color = item->curColor(item->visible() && item->bracketItem()->showBracket(), opt);
+        Pen pen(color, lineW, PenStyle::SolidLine, PenCapStyle::FlatCap);
+        painter->setPen(pen);
+        painter->drawLine(LineF(0.5 * lineW, 0.0, 0.5 * lineW, h));
+        painter->drawLine(LineF(0.0, 0.0, hookLen, 0.0));
+        painter->drawLine(LineF(0.0, h, hookLen, h));
+
+        painter->restore();
     }
     break;
     case BracketType::NO_BRACKET:
@@ -1165,7 +1216,7 @@ void TDraw::draw(const ChordLine* item, Painter* painter, const PaintOptions& op
         return;
     }
 
-    painter->setPen(Pen(item->curColor(opt), item->style().styleMM(Sid::chordlineThickness) * item->mag(), PenStyle::SolidLine));
+    painter->setPen(Pen(item->curColor(opt), item->style().styleAbsolute(Sid::chordlineThickness) * item->mag(), PenStyle::SolidLine));
     painter->setBrush(BrushStyle::NoBrush);
     if (!item->isWavy()) {
         painter->drawPath(ldata->path);
@@ -1217,6 +1268,19 @@ void TDraw::draw(const Dynamic* item, Painter* painter, const PaintOptions& opt)
     drawTextBase(item, painter, opt);
 }
 
+void TDraw::draw(const JianpuDurationLine* item, Painter* painter, const PaintOptions& opt)
+{
+    TRACE_DRAW_ITEM;
+
+    const JianpuDurationLine::LayoutData* ldata = item->ldata();
+    IF_ASSERT_FAILED(ldata) {
+        return;
+    }
+
+    painter->setPen(Pen(item->curColor(opt), ldata->lineWidth, PenStyle::SolidLine, PenCapStyle::FlatCap));
+    painter->drawLine(LineF(0.0, 0.0, ldata->len, 0.0));
+}
+
 void TDraw::draw(const Expression* item, Painter* painter, const PaintOptions& opt)
 {
     drawTextBase(item, painter, opt);
@@ -1226,7 +1290,7 @@ void TDraw::draw(const Fermata* item, Painter* painter, const PaintOptions& opt)
 {
     TRACE_DRAW_ITEM;
     painter->setPen(item->curColor(opt));
-    item->drawSymbol(item->symId(), painter);
+    item->drawSymbol(item->ldata()->symId, painter);
 }
 
 void TDraw::draw(const FiguredBass* item, Painter* painter, const PaintOptions& opt)
@@ -1270,16 +1334,20 @@ void TDraw::draw(const FiguredBassItem* item, Painter* painter, const PaintOptio
 
     painter->setFont(f);
     painter->setBrush(BrushStyle::NoBrush);
-    Pen pen(item->figuredBass()->curColor(opt), FiguredBass::FB_CONTLINE_THICKNESS * _spatium, PenStyle::SolidLine, PenCapStyle::RoundCap);
+    Pen pen(item->figuredBass()->curColor(opt), FiguredBass::FB_CONTLINE_THICKNESS.toAbsolute(_spatium), PenStyle::SolidLine,
+            PenCapStyle::RoundCap);
     painter->setPen(pen);
-    painter->drawText(ldata->bbox(), muse::draw::TextDontClip | muse::draw::AlignLeft | muse::draw::AlignTop, ldata->displayText);
+    painter->drawText(ldata->bbox(),
+                      muse::draw::AlignLeft | muse::draw::AlignTop,
+                      muse::draw::TextDontClip,
+                      ldata->displayText);
 
     // continuation line
     double lineEndX = 0.0;
     if (item->contLine() != FiguredBassItem::ContLine::NONE) {
         double lineStartX  = ldata->textWidth;                           // by default, line starts right after text
         if (lineStartX > 0.0) {
-            lineStartX += _spatium * FiguredBass::FB_CONTLINE_LEFT_PADDING;          // if some text, give some room after it
+            lineStartX += FiguredBass::FB_CONTLINE_LEFT_PADDING.toAbsolute(_spatium);          // if some text, give some room after it
         }
         lineEndX = item->figuredBass()->ldata()->printedLineLength;            // by default, line ends with item duration
         if (lineEndX - lineStartX < 1.0) {                         // if line length < 1 sp, ignore it
@@ -1297,7 +1365,7 @@ void TDraw::draw(const FiguredBassItem* item, Painter* painter, const PaintOptio
                 double nextContPageX = nextFB->additionalContLineX(pgPos.y());
                 // if an additional cont. line has been found, extend up to its initial X coord
                 if (nextContPageX > 0) {
-                    lineEndX = nextContPageX - pgPos.x() + _spatium * FiguredBass::FB_CONTLINE_OVERLAP;
+                    lineEndX = nextContPageX - pgPos.x() + FiguredBass::FB_CONTLINE_OVERLAP.toAbsolute(_spatium);
                 }
                 // with a little bit of overlap
                 else {
@@ -1317,6 +1385,7 @@ void TDraw::draw(const FiguredBassItem* item, Painter* painter, const PaintOptio
         int x = lineEndX > 0.0 ? lineEndX : ldata->textWidth;
         painter->drawText(RectF(x, 0, ldata->bbox().width(), ldata->bbox().height()),
                           muse::draw::AlignLeft | muse::draw::AlignTop,
+                          muse::draw::TextDontClip,
                           Char(FiguredBass::FBFonts().at(font).displayParenthesis[int(item->parenth5())].unicode()));
     }
 }
@@ -1374,6 +1443,9 @@ void TDraw::draw(const FretDiagram* item, Painter* painter, const PaintOptions& 
     // Draw dots, sym pen is used to draw them (and markers)
     Pen symPen(pen);
     symPen.setCapStyle(PenCapStyle::FlatCap);
+    // Raise the miter limit so the triangle's apex isn't bevelled (needs ~2.24)
+    symPen.setJoinStyle(PenJoinStyle::MiterJoin);
+    symPen.setMiterLimit(3.0);
     double symPenWidth = ldata->stringLineWidth * 1.2;
     symPen.setWidthF(symPenWidth);
 
@@ -1406,9 +1478,8 @@ void TDraw::draw(const FretDiagram* item, Painter* painter, const PaintOptions& 
                 painter->drawRect(RectF(x, y, dotd, dotd));
                 break;
             case FretDotType::TRIANGLE:
-                painter->drawLine(LineF(x, y + dotd, x + .5 * dotd, y));
-                painter->drawLine(LineF(x + .5 * dotd, y, x + dotd, y + dotd));
-                painter->drawLine(LineF(x + dotd, y + dotd, x, y + dotd));
+                painter->setBrush(BrushStyle::NoBrush);
+                painter->drawPolygon(PolygonF({ PointF(x, y + dotd), PointF(x + .5 * dotd, y), PointF(x + dotd, y + dotd) }));
                 break;
             case FretDotType::NORMAL:
             default:
@@ -1477,10 +1548,13 @@ void TDraw::draw(const FretDiagram* item, Painter* painter, const PaintOptions& 
         if (item->orientation() == Orientation::VERTICAL) {
             if (item->numPos() == 0) {
                 painter->drawText(RectF(-ldata->fretNumPadding, .0, .0, ldata->fretDist),
-                                  muse::draw::AlignVCenter | muse::draw::AlignRight | muse::draw::TextDontClip, text);
+                                  muse::draw::AlignVCenter | muse::draw::AlignRight,
+                                  muse::draw::TextDontClip,
+                                  text);
             } else {
                 painter->drawText(RectF(x2 + ldata->fretNumPadding, .0, .0, ldata->fretDist),
-                                  muse::draw::AlignVCenter | muse::draw::AlignLeft | muse::draw::TextDontClip,
+                                  muse::draw::AlignVCenter | muse::draw::AlignLeft,
+                                  muse::draw::TextDontClip,
                                   text);
             }
         } else if (item->orientation() == Orientation::HORIZONTAL) {
@@ -1489,10 +1563,14 @@ void TDraw::draw(const FretDiagram* item, Painter* painter, const PaintOptions& 
             painter->rotate(90);
             if (item->numPos() == 0) {
                 painter->drawText(RectF(.0, ldata->stringDist * (item->strings() - 1), .0, .0),
-                                  muse::draw::AlignLeft | muse::draw::TextDontClip, text);
+                                  muse::draw::AlignLeft,
+                                  muse::draw::TextDontClip,
+                                  text);
             } else {
                 painter->drawText(RectF(.0, .0, .0, .0),
-                                  muse::draw::AlignBottom | muse::draw::AlignLeft | muse::draw::TextDontClip, text);
+                                  muse::draw::AlignBottom | muse::draw::AlignLeft,
+                                  muse::draw::TextDontClip,
+                                  text);
             }
             painter->restore();
         }
@@ -1543,6 +1621,52 @@ static std::vector<double> distributedDashPattern(double dash, double gap, doubl
     double newGap = (lineLength - dash * (numPairs + 1)) / numPairs;
 
     return { dash, newGap };
+}
+
+void TDraw::draw(const BoxLineSegment* item, Painter* painter, const PaintOptions& opt)
+{
+    TRACE_DRAW_ITEM;
+
+    const BoxLineSegment::LayoutData* ldata = item->ldata();
+    IF_ASSERT_FAILED(ldata) {
+        return;
+    }
+
+    const BoxLine* box = item->boxLine();
+
+    const Color color = item->curColor(box->visible(), box->lineColor(), opt);
+    Pen pen(color, item->absoluteFromSpatium(box->lineWidth()),
+            PenStyle::SolidLine, PenCapStyle::FlatCap, PenJoinStyle::MiterJoin);
+
+    double dash = 0;
+    double gap = 0;
+    setDashAndGapLen(box, dash, gap, pen);
+
+    const bool isNonSolid = box->lineStyle() != LineType::SOLID;
+    if (isNonSolid) {
+        pen.setDashPattern({ dash, gap });
+    }
+
+    painter->setPen(pen);
+    painter->setBrush(BrushStyle::NoBrush);
+
+    const RectF& r = ldata->rect;
+    if (ldata->closedLeft && ldata->closedRight) {
+        // Full box
+        painter->drawRect(r);
+    } else if (ldata->closedLeft) {
+        // [  (first system)
+        const PointF pts[] = { r.topRight(), r.topLeft(), r.bottomLeft(), r.bottomRight() };
+        painter->drawPolyline(pts, 4);
+    } else if (ldata->closedRight) {
+        //  ] (last system)
+        const PointF pts[] = { r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft() };
+        painter->drawPolyline(pts, 4);
+    } else {
+        //  = (middle systems)
+        painter->drawLine(r.topLeft(), r.topRight());
+        painter->drawLine(r.bottomLeft(), r.bottomRight());
+    }
 }
 
 void TDraw::draw(const GlissandoSegment* item, Painter* painter, const PaintOptions& opt)
@@ -1700,6 +1824,10 @@ void TDraw::draw(const GuitarBendHoldSegment* item, Painter* painter, const Pain
 void TDraw::drawTextBase(const TextBase* item, Painter* painter, const PaintOptions& opt)
 {
     TRACE_DRAW_ITEM;
+
+    painter->save();
+    painter->rotate(item->textAngle());
+
     const TextBase::LayoutData* ldata = item->ldata();
     if (item->hasFrame()) {
         double baseSpatium = DefaultStyle::baseStyle().value(Sid::spatium).toReal();
@@ -1717,13 +1845,8 @@ void TDraw::drawTextBase(const TextBase* item, Painter* painter, const PaintOpti
         if (item->circle()) {
             painter->drawEllipse(ldata->frame);
         } else {
-            double frameRoundFactor = (item->sizeIsSpatiumDependent() ? (item->spatium() / baseSpatium) / 2 : 0.5f);
-
-            int r2 = item->frameRound() * frameRoundFactor;
-            if (r2 > 99) {
-                r2 = 99;
-            }
-            painter->drawRoundedRect(ldata->frame, item->frameRound() * frameRoundFactor, r2);
+            double frameRadius = item->frameRound().val() * (item->sizeIsSpatiumDependent() ? item->spatium() : baseSpatium);
+            painter->drawRoundedRect(ldata->frame, frameRadius, frameRadius);
         }
     }
     painter->setBrush(BrushStyle::NoBrush);
@@ -1731,6 +1854,8 @@ void TDraw::drawTextBase(const TextBase* item, Painter* painter, const PaintOpti
     for (const TextBlock& t : ldata->blocks) {
         draw(t, item, painter);
     }
+
+    painter->restore();
 }
 
 void TDraw::draw(const TextBlock& textBlock, const TextBase* item, Painter* painter)
@@ -1811,7 +1936,7 @@ void TDraw::drawTextLineBaseSegment(const TextLineBaseSegment* item, Painter* pa
         if (tl->beginHookType() == HookType::ARROW_FILLED) {
             Brush brush;
             brush.setStyle(BrushStyle::SolidPattern);
-            brush.setColor(item->curColor(opt));
+            brush.setColor(color);
             painter->setBrush(brush);
             painter->setNoPen();
             painter->drawPolygon(ldata->beginArrow);
@@ -1844,7 +1969,7 @@ void TDraw::drawTextLineBaseSegment(const TextLineBaseSegment* item, Painter* pa
         if (tl->endHookType() == HookType::ARROW_FILLED) {
             Brush brush;
             brush.setStyle(BrushStyle::SolidPattern);
-            brush.setColor(item->curColor(opt));
+            brush.setColor(color);
             painter->setBrush(brush);
             painter->setNoPen();
             painter->drawPolygon(ldata->endArrow);
@@ -1955,11 +2080,9 @@ void TDraw::draw(const Harmony* item, Painter* painter, const PaintOptions& opt)
         if (item->circle()) {
             painter->drawArc(ldata->frame, 0, 5760);
         } else {
-            int r2 = item->frameRound();
-            if (r2 > 99) {
-                r2 = 99;
-            }
-            painter->drawRoundedRect(ldata->frame, item->frameRound(), r2);
+            double baseSpatium = DefaultStyle::baseStyle().value(Sid::spatium).toReal();
+            double frameRadius = item->frameRound().val() * (item->sizeIsSpatiumDependent() ? item->spatium() : baseSpatium);
+            painter->drawRoundedRect(ldata->frame, frameRadius, frameRadius);
         }
     }
     painter->setBrush(BrushStyle::NoBrush);
@@ -1979,7 +2102,7 @@ void TDraw::draw(const Harmony* item, Painter* painter, const PaintOptions& opt)
 
     if (item->isPolychord()) {
         Pen pen(painter->pen());
-        pen.setWidthF(item->style().styleS(Sid::polychordDividerThickness).toMM(item->spatium()));
+        pen.setWidthF(item->absoluteFromSpatium(item->style().styleS(Sid::polychordDividerThickness)));
         pen.setColor(color);
         painter->setPen(pen);
         for (const LineF& line : ldata->polychordDividerLines()) {
@@ -2022,25 +2145,8 @@ void TDraw::draw(const Image* item, Painter* painter, const PaintOptions& opt)
             } else {
                 s = item->size() * DPMM;
             }
-            if (opt.isPrinting && !MScore::svgPrinting) {
-                // use original image size for printing, but not for svg for reasonable file size.
-                painter->scale(s.width() / item->rasterImage()->width(), s.height() / item->rasterImage()->height());
-                painter->drawPixmap(PointF(0, 0), *item->rasterImage());
-            } else {
-                Transform t = painter->worldTransform();
-                muse::Size ss = muse::Size(s.width() * t.m11(), s.height() * t.m22());
-                t.setMatrix(1.0, t.m12(), t.m13(), t.m21(), 1.0, t.m23(), t.m31(), t.m32(), t.m33());
-                painter->setWorldTransform(t);
-                if ((item->buffer().size() != ss || item->dirty()) && item->rasterImage() && !item->rasterImage()->isNull()) {
-                    item->setBuffer(item->imageProvider()->scaled(*item->rasterImage(), ss));
-                    item->setDirty(false);
-                }
-                if (item->buffer().isNull()) {
-                    emptyImage = true;
-                } else {
-                    painter->drawPixmap(PointF(0.0, 0.0), item->buffer());
-                }
-            }
+            painter->scale(s.width() / item->rasterImage()->width(), s.height() / item->rasterImage()->height());
+            painter->drawPixmap(PointF(0, 0), *item->rasterImage());
             painter->restore();
         }
     }
@@ -2083,13 +2189,26 @@ void TDraw::draw(const KeySig* item, Painter* painter, const PaintOptions& opt)
     const KeySig::LayoutData* ldata = item->ldata();
 
     painter->setPen(item->curColor(opt));
+
+    if (item->staff() && item->staff()->isJianpuStaff(item->tick())) {
+        if (ldata->jianpuLabel.isEmpty()) {
+            return;
+        }
+        const StaffType* staffType = item->staff()->staffTypeForElement(item);
+        Font f(staffType->jianpuFont());
+        f.setPointSizeF(f.pointSizeF() * item->mag());
+        painter->setFont(f);
+        painter->drawText(PointF(ldata->bbox().x(), ldata->bbox().bottom()), ldata->jianpuLabel);
+        return;
+    }
+
     double _spatium = item->spatium();
     double step = _spatium * (item->staff() ? item->staff()->staffTypeForElement(item)->lineDistance().val() * 0.5 : 0.5);
     int lines = item->staff() ? item->staff()->staffTypeForElement(item)->lines() : 5;
-    double ledgerLineWidth = item->style().styleMM(Sid::ledgerLineWidth) * item->mag();
+    double ledgerLineWidth = item->style().styleAbsolute(Sid::ledgerLineWidth) * item->mag();
     double ledgerExtraLen = item->style().styleS(Sid::ledgerLineLength).val() * _spatium;
     for (const KeySym& ks : ldata->keySymbols) {
-        double x = ks.xPos * _spatium;
+        double x = ks.xPos.toAbsolute(_spatium);
         double y = ks.line * step;
         item->drawSymbol(ks.sym, painter, PointF(x, y));
         // ledger lines
@@ -2125,7 +2244,7 @@ void TDraw::draw(const Lasso* item, Painter* painter, const PaintOptions&)
     const Lasso::LayoutData* ldata = item->ldata();
     painter->setBrush(Brush(item->configuration()->lassoColor()));
     // always 2 pixel width
-    double w = 2.0 / painter->worldTransform().m11() * item->configuration()->guiScaling();
+    double w = 2.0 / painter->worldTransform().m11() * item->contextConfiguration()->guiScaling();
     painter->setPen(Pen(item->configuration()->selectionColor(), w));
     painter->drawRect(ldata->bbox());
 }
@@ -2138,7 +2257,10 @@ void TDraw::draw(const LayoutBreak* item, Painter* painter, const PaintOptions& 
         return;
     }
 
-    Pen pen(item->selected() ? item->configuration()->selectionColor() : item->configuration()->formattingColor());
+    Color selectionColor = opt.invertColors ? item->configuration()->indicatorIconInvertedSelectionColor()
+                           : item->configuration()->selectionColor();
+    Color color = item->selected() ? selectionColor : item->configuration()->formattingColor();
+    Pen pen(color);
     painter->setPen(pen);
     painter->setFont(item->font());
     painter->drawSymbol(PointF(), item->iconCode());
@@ -2214,7 +2336,7 @@ void TDraw::draw(const MeasureRepeat* item, Painter* painter, const PaintOptions
     }
 
     if (item->style().styleB(Sid::fourMeasureRepeatShowExtenders) && item->numMeasures() == 4) {
-        double hBarThickness = item->style().styleMM(Sid::mmRestHBarThickness);
+        double hBarThickness = item->style().styleAbsolute(Sid::mmRestHBarThickness);
         Pen pen(painter->pen());
         pen.setCapStyle(PenCapStyle::FlatCap);
         pen.setWidthF(hBarThickness);
@@ -2249,7 +2371,7 @@ void TDraw::draw(const MMRest* item, Painter* painter, const PaintOptions& opt)
     if (item->isOldStyle()) {
         // draw rest symbols
         double x = (ldata->restWidth - ldata->symsWidth) * 0.5;
-        double spacing = item->style().styleMM(Sid::mmRestOldStyleSpacing);
+        double spacing = item->style().styleAbsolute(Sid::mmRestOldStyleSpacing);
         for (SymId sym : ldata->restSyms) {
             double y = (sym == SymId::restWhole ? -_spatium : 0);
             item->drawSymbol(sym, painter, PointF(x, y));
@@ -2261,7 +2383,7 @@ void TDraw::draw(const MMRest* item, Painter* painter, const PaintOptions& opt)
         pen.setCapStyle(PenCapStyle::FlatCap);
 
         // draw horizontal line
-        double hBarThickness = item->style().styleMM(Sid::mmRestHBarThickness) * mag;
+        double hBarThickness = item->style().styleAbsolute(Sid::mmRestHBarThickness) * mag;
         if (hBarThickness) { // don't draw at all if 0, QPainter interprets 0 pen width differently
             pen.setWidthF(hBarThickness);
             painter->setPen(pen);
@@ -2280,11 +2402,11 @@ void TDraw::draw(const MMRest* item, Painter* painter, const PaintOptions& opt)
         }
 
         // draw vertical lines
-        double vStrokeThickness = item->style().styleMM(Sid::mmRestHBarVStrokeThickness) * mag;
+        double vStrokeThickness = item->style().styleAbsolute(Sid::mmRestHBarVStrokeThickness) * mag;
         if (vStrokeThickness) { // don't draw at all if 0, QPainter interprets 0 pen width differently
             pen.setWidthF(vStrokeThickness);
             painter->setPen(pen);
-            double halfVStrokeHeight = item->style().styleMM(Sid::mmRestHBarVStrokeHeight) * .5 * mag;
+            double halfVStrokeHeight = item->style().styleAbsolute(Sid::mmRestHBarVStrokeHeight) * .5 * mag;
             painter->drawLine(LineF(0.0, -halfVStrokeHeight, 0.0, halfVStrokeHeight));
             painter->drawLine(LineF(ldata->restWidth, -halfVStrokeHeight, ldata->restWidth, halfVStrokeHeight));
         }
@@ -2295,6 +2417,33 @@ void TDraw::draw(const MMRestRange* item, Painter* painter, const PaintOptions& 
 {
     TRACE_DRAW_ITEM;
     drawTextBase(item, painter, opt);
+}
+
+//---------------------------------------------------------
+//   drawJianpuAccidental
+//    Draws a Jianpu accidental mark smaller and above-left of the digit,
+//    without shifting the digit itself (which stays aligned with beams/dots).
+//---------------------------------------------------------
+
+static void drawJianpuAccidental(Painter* painter, const Font& digitFont, const FontMetrics& digitFm, const String& accidental,
+                                 double digitStartX, double baselineY)
+{
+    if (accidental.isEmpty()) {
+        return;
+    }
+
+    static constexpr double JIANPU_ACCIDENTAL_MAG = 0.7;
+    Font accFont(digitFont);
+    accFont.setPointSizeF(digitFont.pointSizeF() * JIANPU_ACCIDENTAL_MAG);
+    painter->setFont(accFont);
+
+    FontMetrics accFm(accFont);
+    const double gap = accFont.pointSizeF() * 0.1;
+    const double accX = digitStartX - accFm.width(accidental) - gap;
+    const double accY = baselineY - digitFm.ascent() * 0.5;
+    painter->drawText(PointF(accX, accY), accidental);
+
+    painter->setFont(digitFont);
 }
 
 void TDraw::draw(const Note* item, Painter* painter, const PaintOptions& opt)
@@ -2311,7 +2460,7 @@ void TDraw::draw(const Note* item, Painter* painter, const PaintOptions& opt)
 
     const bool isTabStaff = staffType && staffType->isTabStaff();
     const bool negativeFret = isTabStaff && item->negativeFretUsed();
-    const bool useCriticalColor = negativeFret && !item->deadNote() && opt.isPrinting;
+    const bool useCriticalColor = negativeFret && !item->deadNote() && !opt.isPrinting;
 
     painter->setPen(useCriticalColor ? config->criticalColor() : item->curColor(opt));
 
@@ -2323,7 +2472,7 @@ void TDraw::draw(const Note* item, Painter* painter, const PaintOptions& opt)
         const Staff* st = item->staff();
         const StaffType* tab = st->staffTypeForElement(item);
 
-        if (negativeFret || (item->fretConflict() && !opt.isPrinting && item->score()->showUnprintable())) { // fret conflict
+        if (!opt.isPrinting && item->score()->showUnprintable() && (negativeFret || item->fretConflict())) { // fret conflict
             painter->save();
             painter->setPen(config->criticalColor());
             painter->setBrush(config->criticalBackgroundColor());
@@ -2337,10 +2486,22 @@ void TDraw::draw(const Note* item, Painter* painter, const PaintOptions& opt)
 
         const double startPosX = ldata->bbox().x();
         const double yOffset = tab->fretFontYOffset();
-        painter->drawText(PointF(startPosX, yOffset * item->magS()), item->fretString());
+        painter->drawText(PointF(startPosX, yOffset * item->magS()), ldata->fretString.value());
     }
-    // NOT tablature
-    else {
+    // Jianpu
+    else if (staffType && item->onJianpuStaff()) {
+        Font f(staffType->jianpuFont());
+        f.setPointSizeF(f.pointSizeF() * item->magS());
+        painter->setFont(f);
+
+        FontMetrics fm(f);
+        const double fw = fm.width(ldata->jianpuDigit.value());
+        const double bw = ldata->bbox().width();
+        const double startPosX = ldata->bbox().x() + (bw - fw) * .5;
+        const double startPosY = ldata->bbox().bottom();
+        drawJianpuAccidental(painter, f, fm, ldata->jianpuAccidental.value(), startPosX, startPosY);
+        painter->drawText(PointF(startPosX, startPosY), ldata->jianpuDigit.value());
+    } else {
         // skip drawing, if second note of a cross-measure value
         if (item->chord() && item->chord()->crossMeasure() == CrossMeasure::SECOND) {
             return;
@@ -2349,7 +2510,7 @@ void TDraw::draw(const Note* item, Painter* painter, const PaintOptions& opt)
         // by coloring the notehead
         if (item->chord() && item->chord()->segment() && item->staff() && !opt.isPrinting
             && MScore::warnPitchRange && !item->staff()->isDrumStaff(item->chord()->tick())) {
-            const Instrument* in = item->part()->instrument(item->chord()->tick());
+            const Instrument* in = item->originPart()->instrument(item->chord()->tick());
             int i = item->ppitch();
             if (i < in->minPitchP() || i > in->maxPitchP()) {
                 painter->setPen(item->selected() ? config->criticalSelectedColor() : config->criticalColor());
@@ -2360,7 +2521,7 @@ void TDraw::draw(const Note* item, Painter* painter, const PaintOptions& opt)
         // Warn if notes are unplayable based on previous harp diagram setting
         if (item->chord() && item->chord()->segment() && item->staff() && !opt.isPrinting
             && !item->staff()->isDrumStaff(item->chord()->tick())) {
-            HarpPedalDiagram* prevDiagram = item->part()->currentHarpDiagram(item->chord()->segment()->tick());
+            HarpPedalDiagram* prevDiagram = item->originPart()->currentHarpDiagram(item->chord()->segment()->tick());
             if (prevDiagram && !prevDiagram->isTpcPlayable(item->tpc())) {
                 painter->setPen(item->selected() ? config->criticalSelectedColor() : config->criticalColor());
             }
@@ -2407,17 +2568,66 @@ void TDraw::draw(const NoteLineSegment* item, Painter* painter, const PaintOptio
     drawTextLineBaseSegment(item, painter, opt);
 }
 
+void TDraw::draw(const JianpuOctaveDot* item, Painter* painter, const PaintOptions& opt)
+{
+    TRACE_DRAW_ITEM;
+
+    const JianpuOctaveDot::LayoutData* ldata = item->ldata();
+    IF_ASSERT_FAILED(ldata) {
+        return;
+    }
+
+    double rad = ldata->radius;
+    double x = ldata->len * 0.5; // draw dot in the middle
+
+    painter->setPen(Pen(item->curColor(opt)));
+    painter->setBrush(Brush(item->curColor(opt)));
+    painter->drawEllipse(PointF(x, 0), rad, rad);
+}
+
 void TDraw::draw(const OttavaSegment* item, Painter* painter, const PaintOptions& opt)
 {
     TRACE_DRAW_ITEM;
     drawTextLineBaseSegment(item, painter, opt);
 }
 
+void TDraw::draw(const PageLockIndicator* item, Painter* painter, const PaintOptions& opt)
+{
+    TRACE_DRAW_ITEM;
+
+    if (opt.isPrinting || !item->score()->showUnprintable()) {
+        return;
+    }
+
+    Color selectionColor = opt.invertColors ? item->configuration()->indicatorIconInvertedSelectionColor()
+                           : item->configuration()->selectionColor();
+    Color color = item->selected() ? selectionColor : item->configuration()->formattingColor();
+    Pen pen(color);
+    painter->setPen(pen);
+    painter->setFont(item->font());
+    painter->drawSymbol(PointF(), item->iconCode());
+
+    if (item->selected()) {
+        Color lockedAreaColor = selectionColor;
+        lockedAreaColor.setAlpha(opt.invertColors ? 90 : 38);
+        Brush brush(lockedAreaColor);
+        painter->setBrush(brush);
+        painter->setNoPen();
+        double radius = 0.5 * item->spatium();
+
+        PainterPath path;
+        path.setFillRule(PainterPath::FillRule::OddEvenFill);
+        path.addRoundedRect(item->ldata()->rangeRect, radius, radius);
+        path.addRect(item->ldata()->innerRangeRect);
+        painter->drawPath(path);
+    }
+}
+
 void TDraw::draw(const Parenthesis* item, muse::draw::Painter* painter, const PaintOptions& opt)
 {
     TRACE_DRAW_ITEM;
 
-    EngravingItem* parent = item->parentItem();
+    EngravingObject* parent = item->ownershipParent();
     TimeSig* parentTs = parent && parent->isTimeSig() ? toTimeSig(parent) : nullptr;
 
     if (parentTs && !parentTs->showOnThisStaff()) {
@@ -2427,17 +2637,17 @@ void TDraw::draw(const Parenthesis* item, muse::draw::Painter* painter, const Pa
     Color penColor = item->curColor(opt);
 
     Pen pen(penColor);
-    double mag = item->staff() ? item->staff()->staffMag(item->tick()) : 1.0;
 
     if (item->ldata()->symId != SymId::noSym) {
-        item->drawSymbol(item->ldata()->symId, painter);
+        painter->setPen(pen);
+        item->drawSymbol(item->ldata()->symId, painter, PointF(), item->ldata()->symScale);
         return;
     }
 
     painter->setBrush(Brush(pen.color()));
     pen.setCapStyle(PenCapStyle::RoundCap);
     pen.setJoinStyle(PenJoinStyle::RoundJoin);
-    pen.setWidthF(item->ldata()->endPointThickness * item->spatium() * mag);
+    pen.setWidthF(item->ldata()->endPointThickness * item->spatium() * item->ldata()->intrinsicMag());
 
     painter->setPen(pen);
     painter->drawPath(item->ldata()->path());
@@ -2507,6 +2717,21 @@ void TDraw::draw(const Rest* item, Painter* painter, const PaintOptions& opt)
 
     painter->setPen(item->curColor(opt));
 
+    bool jianpu = item->staff() && item->staff()->isJianpuStaff(item->tick());
+    if (jianpu) {
+        const Staff* staff = item->staff();
+        const StaffType* staffType = staff->staffTypeForElement(item);
+        const double height = staffType->jianpuBoxH() * item->magS();
+
+        Font f(staffType->jianpuFont());
+        f.setPointSizeF(f.pointSizeF() * item->magS());
+        painter->setFont(f);
+        painter->setPen(item->curColor(opt));
+        double startPosX = ldata->bbox().x();
+        painter->drawText(PointF(startPosX, height * .5), String(u"0"));
+        return;
+    }
+
     if (DeadSlapped* ds = item->deadSlapped()) {
         draw(ds, painter, opt);
     } else {
@@ -2535,17 +2760,18 @@ void TDraw::draw(const ShadowNote* item, Painter* painter, const PaintOptions&)
 
     PointF ap(item->pagePos());
     painter->translate(ap);
-    double lw = item->style().styleMM(Sid::stemWidth) * item->mag();
+    double lw = item->style().styleAbsolute(Sid::stemWidth) * item->mag();
     Pen pen(item->color(), lw, PenStyle::SolidLine, PenCapStyle::FlatCap);
     painter->setPen(pen);
 
+    bool jianpu = item->staff() && item->staff()->isJianpuStaff(item->tick());
     bool up = item->computeUp();
 
-    // Draw the accidental
+    // Draw the accidental (Jianpu shows its accidental as part of the digit label instead)
     SymId acc = Accidental::subtype2symbol(item->accidentalType());
-    if (acc != SymId::noSym) {
+    if (!jianpu && acc != SymId::noSym) {
         PointF posAcc;
-        posAcc.rx() -= item->symWidth(acc) + item->style().styleMM(Sid::accidentalNoteDistance) * item->mag();
+        posAcc.rx() -= item->symWidth(acc) + item->style().styleAbsolute(Sid::accidentalNoteDistance) * item->mag();
         item->drawSymbol(acc, painter, posAcc);
     }
 
@@ -2559,8 +2785,8 @@ void TDraw::draw(const ShadowNote* item, Painter* painter, const PaintOptions&)
 
     PointF posDot;
     if (item->duration().dots() > 0) {
-        double d  = item->style().styleMM(Sid::dotNoteDistance) * item->mag();
-        double dd = item->style().styleMM(Sid::dotDotDistance) * item->mag();
+        double d  = item->style().styleAbsolute(Sid::dotNoteDistance) * item->mag();
+        double dd = item->style().styleAbsolute(Sid::dotDotDistance) * item->mag();
         posDot.rx() += (noteheadWidth + d);
 
         if (item->isRest()) {
@@ -2603,7 +2829,7 @@ void TDraw::draw(const ShadowNote* item, Painter* painter, const PaintOptions&)
         double yOffset = item->staffOffsetY();
         double step = sp2 * item->staffType()->lineDistance().val();
 
-        lw = item->style().styleMM(Sid::ledgerLineWidth) * item->mag();
+        lw = item->style().styleAbsolute(Sid::ledgerLineWidth) * item->mag();
         pen.setWidthF(lw);
         painter->setPen(pen);
 
@@ -2615,8 +2841,103 @@ void TDraw::draw(const ShadowNote* item, Painter* painter, const PaintOptions&)
         int l = item->staffType()->lines() * 2 + yOffset / step; // first ledger line below staff
         for (int i = l; i <= item->lineIndex(); i += 2) {
             double y = step * (i - item->lineIndex());
-            painter->drawLine(LineF(x1, y, x2, y));
+            if (jianpu && i < 9) {
+                // jianpu ledger line width is double in the 5-line staff
+                painter->drawLine(LineF(x1 - 2 * extraLen, y, x2 + 2 * extraLen, y));
+            } else {
+                // Normal ledger lines below staff
+                painter->drawLine(LineF(x1, y, x2, y));
+            }
         }
+    }
+
+    // Draw jianpu digit
+    if (jianpu) {
+        const Staff* staff = item->staff();
+        const StaffType* staffType = staff->staffTypeForElement(item);
+        Font f(staffType->jianpuFont());
+        f.setPointSizeF(f.pointSizeF() * item->magS());
+        painter->setFont(f);
+
+        FontMetrics fm(f);
+        const double jianpuWidth = fm.width(item->jianpuDigit());
+        const double jianpuHeight = staffType->jianpuBoxH() * item->magS();
+
+        auto bbox = item->ldata()->bbox();
+        double jianpuX = (noteheadWidth - jianpuWidth) * .5;
+        double jianpuY = bbox.y();
+        const bool beamAbove = item->style().styleV(Sid::jianpuDiminutionBeamPlacement).value<PlacementV>() == PlacementV::ABOVE;
+        const double beamDistance = item->style().styleAbsolute(Sid::jianpuDiminutionBeamDistance) * item->magS();
+        const double beamThickness = item->style().styleAbsolute(Sid::jianpuDiminutionBeamThickness) * item->magS();
+        const double dotDistance = item->style().styleAbsolute(Sid::jianpuOctaveDotDistance) * item->magS();
+        const double dotRadius = item->style().styleAbsolute(Sid::jianpuOctaveDotRadius) * item->magS();
+
+        if (item->lineIndex() >= 0) {
+            jianpuY = bbox.height() + bbox.y();
+            jianpuY -= jianpuHeight;
+            jianpuY -= dotDistance * abs(item->jianpuOctaveDots());
+            jianpuY -= beamDistance * item->jianpuDiminutionLines();
+        }
+
+        // Save painter state before drawing beams and dots, as they may change pen width
+        painter->save();
+        pen.setWidthF(1.0);
+        painter->setPen(pen);
+        painter->setBrush(Brush(pen.color()));
+
+        auto drawOctaveDots = [&jianpuY, &noteheadWidth, &dotDistance, &dotRadius, &item, &painter]() {
+            for (int i = 0; i < abs(item->jianpuOctaveDots()); i++) {
+                jianpuY += dotDistance;
+                painter->drawEllipse(PointF(noteheadWidth * .5, jianpuY), dotRadius, dotRadius);
+            }
+        };
+
+        auto drawBeam = [&jianpuY, &noteheadWidth, &beamDistance, &beamThickness, &item, &pen, &painter]() {
+            painter->save();
+            pen.setWidthF(beamThickness);
+            painter->setPen(pen);
+            for (int i = 0; i < item->jianpuDiminutionLines(); i++) {
+                jianpuY += beamDistance;
+                painter->drawLine(LineF(0.0, jianpuY, noteheadWidth, jianpuY));
+            }
+            painter->restore();
+        };
+
+        // Draw beams above the jianpu digit
+        bool hasBeamAbove = false;
+        double toNoteDistance = 0;
+        if (beamAbove && item->jianpuDiminutionLines()) {
+            hasBeamAbove = true;
+            jianpuY -= beamDistance; // Pre offset for 1st beam
+            toNoteDistance = beamDistance;
+            drawBeam();
+        }
+
+        // Draw octave dots above the jianpu digit
+        if (item->jianpuOctaveDots() < 0) {
+            jianpuY -= hasBeamAbove ? 0.0 : dotDistance; // Pre offset for 1st dot if no beam
+            toNoteDistance = dotDistance;
+            drawOctaveDots();
+        }
+
+        // Draw jianpu digit
+        jianpuY += toNoteDistance; // Spacing for beams or dots to the notehead
+        jianpuY += jianpuHeight; // Spacing from jianpu digit
+        drawJianpuAccidental(painter, f, fm, item->jianpuAccidental(), jianpuX, jianpuY);
+        painter->drawText(jianpuX, jianpuY, item->jianpuDigit());
+
+        // Draw beams below the jianpu digit
+        if (!beamAbove && item->jianpuDiminutionLines()) {
+            drawBeam();
+        }
+
+        // Draw octave dots below the jianpu digit
+        if (item->jianpuOctaveDots() > 0) {
+            drawOctaveDots();
+        }
+
+        // Restore painter state after drawing beams and dots
+        painter->restore();
     }
 
     item->drawArticulations(painter);
@@ -2726,6 +3047,13 @@ void TDraw::draw(const StaffText* item, Painter* painter, const PaintOptions& op
     if (item->hasSoundFlag()) {
         draw(item->soundFlag(), painter, opt);
     }
+}
+
+void TDraw::draw(const StaveSharingLabel* item, muse::draw::Painter* painter, const PaintOptions& opt)
+{
+    TRACE_DRAW_ITEM;
+
+    drawTextBase(item, painter, opt);
 }
 
 void TDraw::draw(const StaffTypeChange* item, Painter* painter, const PaintOptions& opt)
@@ -2938,7 +3266,10 @@ void TDraw::draw(const IndicatorIcon* item, muse::draw::Painter* painter, const 
         return;
     }
 
-    Pen pen(item->selected() ? item->configuration()->selectionColor() : item->configuration()->formattingColor());
+    Color selectionColor = opt.invertColors ? item->configuration()->indicatorIconInvertedSelectionColor()
+                           : item->configuration()->selectionColor();
+    Color color = item->selected() ? selectionColor : item->configuration()->formattingColor();
+    Pen pen(color);
     painter->setPen(pen);
     painter->setFont(item->font());
     painter->drawSymbol(PointF(), item->iconCode());
@@ -2946,8 +3277,8 @@ void TDraw::draw(const IndicatorIcon* item, muse::draw::Painter* painter, const 
     if (item->isSystemLockIndicator() && item->selected()) {
         const SystemLockIndicator* sli = toSystemLockIndicator(item);
 
-        Color lockedAreaColor = sli->configuration()->selectionColor();
-        lockedAreaColor.setAlpha(38);
+        Color lockedAreaColor = selectionColor;
+        lockedAreaColor.setAlpha(opt.invertColors ? 90 : 38);
         Brush brush(lockedAreaColor);
         painter->setBrush(brush);
         painter->setNoPen();
@@ -2971,7 +3302,7 @@ void TDraw::draw(const SoundFlag* item, Painter* painter, const PaintOptions& op
 
     painter->setFont(item->iconFont());
     painter->setPen(!item->selected() ? item->curColor(true, opt) : Color::WHITE);
-    painter->drawText(item->ldata()->bbox(), muse::draw::AlignCenter, Char(item->iconCode()));
+    painter->drawText(item->ldata()->bbox(), muse::draw::AlignCenter, muse::draw::TextDontClip, Char(item->iconCode()));
 }
 
 void TDraw::draw(const TabDurationSymbol* item, Painter* painter, const PaintOptions& opt)
@@ -2985,8 +3316,8 @@ void TDraw::draw(const TabDurationSymbol* item, Painter* painter, const PaintOpt
     const TabDurationSymbol::LayoutData* ldata = item->ldata();
 
     if (item->isRepeat() && (item->tab()->symRepeat() == TablatureSymbolRepeat::SYSTEM)) {
-        Chord* chord = toChord(item->explicitParent());
-        ChordRest* prevCR = prevChordRest(chord);
+        Chord* chord = toChord(item->ownershipParent());
+        ChordRest* prevCR = Navigation::prevChordRest(chord);
         if (prevCR && (chord->measure()->system() == prevCR->measure()->system())) {
             return;
         }
@@ -3007,7 +3338,7 @@ void TDraw::draw(const TabDurationSymbol* item, Painter* painter, const PaintOpt
         const TablatureDurationFont& font = item->tab()->tabDurationFont();
         double _spatium = item->spatium();
         pen.setCapStyle(PenCapStyle::FlatCap);
-        pen.setWidthF(font.gridStemWidth * _spatium);
+        pen.setWidthF(font.gridStemWidth.toAbsolute(_spatium));
         painter->setPen(pen);
         // take stem height from bbox, but de-magnify it, as drawing is already magnified
         double h = ldata->bbox().y() / mag;
@@ -3015,11 +3346,11 @@ void TDraw::draw(const TabDurationSymbol* item, Painter* painter, const PaintOpt
         // if beam grid is medial/final, draw beam lines too: lines go from mid of
         // previous stem (delta x stored in _beamLength) to mid of this' stem (0.0)
         if (ldata->beamGrid == TabBeamGrid::MEDIALFINAL) {
-            pen.setWidthF(font.gridBeamWidth * _spatium);
+            pen.setWidthF(font.gridBeamWidth.toAbsolute(_spatium));
             painter->setPen(pen);
             // lower height available to beams by half a beam width,
             // so that top beam upper border aligns with stem top
-            h += (font.gridBeamWidth * _spatium) * 0.5;
+            h += (font.gridBeamWidth.toAbsolute(_spatium)) * 0.5;
             // draw beams equally spaced within the stem height (this is
             // different from modern engraving, but common in historic prints)
             double step  = -h / ldata->beamLevel;
@@ -3073,6 +3404,10 @@ void TDraw::draw(const TieSegment* item, Painter* painter, const PaintOptions& o
         return;
     }
 
+    painter->save();
+
+    setMask(item, painter);
+
     Color penColor = item->curColor(item->getProperty(Pid::VISIBLE).toBool(), item->getProperty(Pid::COLOR).value<Color>(), opt);
     if (!opt.isPrinting && item->ldata()->allJumpPointsInactive) {
         penColor.setAlpha(std::min(penColor.alpha(), 85));
@@ -3113,6 +3448,8 @@ void TDraw::draw(const TieSegment* item, Painter* painter, const PaintOptions& o
     }
     painter->setPen(pen);
     painter->drawPath(item->ldata()->path());
+
+    painter->restore();
 }
 
 void TDraw::draw(const TimeSig* item, Painter* painter, const PaintOptions& opt)
@@ -3176,13 +3513,15 @@ void TDraw::draw(const TremoloSingleChord* item, Painter* painter, const PaintOp
 {
     TRACE_DRAW_ITEM;
 
+    const TremoloSingleChord::LayoutData* ldata = item->ldata();
+
     if (item->isBuzzRoll()) {
         painter->setPen(item->curColor(opt));
         item->drawSymbol(SymId::buzzRoll, painter);
     } else {
         painter->setBrush(Brush(item->curColor(opt)));
         painter->setNoPen();
-        painter->drawPath(item->path());
+        painter->drawPath(ldata->path());
     }
 }
 

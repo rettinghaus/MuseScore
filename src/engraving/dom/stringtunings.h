@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2022 MuseScore Limited
+ * Copyright (C) 2022 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -33,7 +33,7 @@ class StringTunings final : public StaffTextBase
     DECLARE_CLASSOF(ElementType::STRING_TUNINGS)
 
 public:
-    explicit StringTunings(Segment* parent, TextStyleType textStyleType = TextStyleType::STRING_TUNINGS);
+    explicit StringTunings(DummyParentOr<Segment> parent, TextStyleType textStyleType = TextStyleType::STRING_TUNINGS);
     StringTunings(const StringTunings& s);
 
     StringTunings* clone() const override;

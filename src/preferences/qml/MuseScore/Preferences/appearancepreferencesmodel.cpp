@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -46,9 +46,17 @@ void AppearancePreferencesModel::init()
         emit isFollowSystemThemeChanged();
     });
 
+    m_lastHighContrast = highContrastEnabled();
+
     uiConfiguration()->currentThemeChanged().onNotify(this, [this]() {
         emit themesChanged();
         emit foregroundColorChanged();
+
+        bool hc = highContrastEnabled();
+        if (hc != m_lastHighContrast) {
+            m_lastHighContrast = hc;
+            emit highContrastEnabledChanged();
+        }
     });
 
     uiConfiguration()->fontChanged().onNotify(this, [this]() {
@@ -56,26 +64,28 @@ void AppearancePreferencesModel::init()
         emit bodyTextSizeChanged();
     });
 
-    notationConfiguration()->scoreInversionChanged().onNotify(this, [this]() {
+    notationViewConfiguration()->scoreInversionChanged().onNotify(this, [this]() {
         emit invertScoreColorChanged();
-        emit foregroundColorChanged();
     });
 
-    notationConfiguration()->isOnlyInvertInDarkThemeChanged().onNotify(this, [this]() {
+    notationViewConfiguration()->isOnlyInvertInDarkThemeChanged().onNotify(this, [this]() {
         emit isOnlyInvertInDarkThemeChanged();
-        emit foregroundColorChanged();
     });
 
-    notationConfiguration()->backgroundChanged().onNotify(this, [this]() {
+    notationViewConfiguration()->backgroundChanged().onNotify(this, [this]() {
         emit backgroundColorChanged();
         emit backgroundUseColorChanged();
         emit backgroundWallpaperPathChanged();
     });
 
-    notationConfiguration()->foregroundChanged().onNotify(this, [this]() {
+    notationViewConfiguration()->foregroundChanged().onNotify(this, [this]() {
         emit foregroundColorChanged();
         emit foregroundUseColorChanged();
         emit foregroundWallpaperPathChanged();
+    });
+
+    notationViewConfiguration()->notationColorChanged().onNotify(this, [this]() {
+        emit engravingColorChanged();
     });
 }
 
@@ -101,6 +111,22 @@ void AppearancePreferencesModel::setFollowSystemTheme(bool enabled)
 bool AppearancePreferencesModel::highContrastEnabled() const
 {
     return uiConfiguration()->isHighContrast();
+}
+
+QStringList AppearancePreferencesModel::generalThemeCodes() const
+{
+    return {
+        QString::fromStdString(LIGHT_THEME_CODE),
+        QString::fromStdString(DARK_THEME_CODE)
+    };
+}
+
+QStringList AppearancePreferencesModel::highContrastThemeCodes() const
+{
+    return {
+        QString::fromStdString(HIGH_CONTRAST_WHITE_THEME_CODE),
+        QString::fromStdString(HIGH_CONTRAST_BLACK_THEME_CODE)
+    };
 }
 
 QVariantList AppearancePreferencesModel::generalThemes() const
@@ -138,8 +164,9 @@ void AppearancePreferencesModel::resetAppearancePreferencesToDefault()
 {
     uiConfiguration()->resetThemes();
     uiConfiguration()->resetFonts();
-    notationConfiguration()->resetBackground();
-    notationConfiguration()->resetForeground();
+    notationViewConfiguration()->resetBackground();
+    notationViewConfiguration()->resetForeground();
+    notationViewConfiguration()->resetNotationColor();
 }
 
 void AppearancePreferencesModel::setNewColor(const QColor& newColor, ColorType colorType)
@@ -175,7 +202,7 @@ QStringList AppearancePreferencesModel::wallpaperPathFilter() const
 
 QString AppearancePreferencesModel::wallpapersDir() const
 {
-    return notationConfiguration()->wallpapersDefaultDirPath().toQString();
+    return notationViewConfiguration()->wallpapersDefaultDirPath().toQString();
 }
 
 void AppearancePreferencesModel::setHighContrastEnabled(bool enabled)
@@ -229,47 +256,47 @@ int AppearancePreferencesModel::bodyTextSize() const
 
 bool AppearancePreferencesModel::backgroundUseColor() const
 {
-    return notationConfiguration()->backgroundUseColor();
+    return notationViewConfiguration()->backgroundUseColor();
 }
 
 QColor AppearancePreferencesModel::backgroundColor() const
 {
-    return notationConfiguration()->backgroundColor();
+    return notationViewConfiguration()->backgroundColor().toQColor();
 }
 
 QString AppearancePreferencesModel::backgroundWallpaperPath() const
 {
-    return notationConfiguration()->backgroundWallpaperPath().toQString();
+    return notationViewConfiguration()->backgroundWallpaperPath().toQString();
 }
 
 bool AppearancePreferencesModel::foregroundUseColor() const
 {
-    return notationConfiguration()->foregroundUseColor();
+    return notationViewConfiguration()->foregroundUseColor();
 }
 
 QColor AppearancePreferencesModel::foregroundColor() const
 {
-    return notationConfiguration()->foregroundColor();
+    return notationViewConfiguration()->foregroundColor().toQColor();
 }
 
 QString AppearancePreferencesModel::foregroundWallpaperPath() const
 {
-    return notationConfiguration()->foregroundWallpaperPath().toQString();
+    return notationViewConfiguration()->foregroundWallpaperPath().toQString();
 }
 
 bool AppearancePreferencesModel::scoreInversionEnabled() const
 {
-    return notationConfiguration()->scoreInversionEnabled();
+    return notationViewConfiguration()->scoreInversionEnabled();
 }
 
 bool AppearancePreferencesModel::isOnlyInvertInDarkTheme() const
 {
-    return notationConfiguration()->isOnlyInvertInDarkTheme();
+    return notationViewConfiguration()->isOnlyInvertInDarkTheme();
 }
 
-bool AppearancePreferencesModel::isCurrentThemeDark() const
+QColor AppearancePreferencesModel::engravingColor() const
 {
-    return uiConfiguration()->isDarkMode();
+    return notationViewConfiguration()->notationColor().toQColor();
 }
 
 void AppearancePreferencesModel::setCurrentThemeCode(const QString& themeCode)
@@ -323,7 +350,7 @@ void AppearancePreferencesModel::setBackgroundUseColor(bool value)
         return;
     }
 
-    notationConfiguration()->setBackgroundUseColor(value);
+    notationViewConfiguration()->setBackgroundUseColor(value);
 }
 
 void AppearancePreferencesModel::setBackgroundColor(const QColor& color)
@@ -332,7 +359,7 @@ void AppearancePreferencesModel::setBackgroundColor(const QColor& color)
         return;
     }
 
-    notationConfiguration()->setBackgroundColor(color);
+    notationViewConfiguration()->setBackgroundColor(color);
 }
 
 void AppearancePreferencesModel::setBackgroundWallpaperPath(const QString& path)
@@ -341,7 +368,7 @@ void AppearancePreferencesModel::setBackgroundWallpaperPath(const QString& path)
         return;
     }
 
-    notationConfiguration()->setBackgroundWallpaperPath(path);
+    notationViewConfiguration()->setBackgroundWallpaperPath(path);
 }
 
 void AppearancePreferencesModel::setForegroundUseColor(bool value)
@@ -350,7 +377,7 @@ void AppearancePreferencesModel::setForegroundUseColor(bool value)
         return;
     }
 
-    notationConfiguration()->setForegroundUseColor(value);
+    notationViewConfiguration()->setForegroundUseColor(value);
 }
 
 void AppearancePreferencesModel::setForegroundColor(const QColor& color)
@@ -359,7 +386,7 @@ void AppearancePreferencesModel::setForegroundColor(const QColor& color)
         return;
     }
 
-    notationConfiguration()->setForegroundColor(color);
+    notationViewConfiguration()->setForegroundColor(color);
 }
 
 void AppearancePreferencesModel::setForegroundWallpaperPath(const QString& path)
@@ -368,7 +395,7 @@ void AppearancePreferencesModel::setForegroundWallpaperPath(const QString& path)
         return;
     }
 
-    notationConfiguration()->setForegroundWallpaperPath(path);
+    notationViewConfiguration()->setForegroundWallpaperPath(path);
 }
 
 void AppearancePreferencesModel::setScoreInversionEnabled(bool value)
@@ -377,7 +404,7 @@ void AppearancePreferencesModel::setScoreInversionEnabled(bool value)
         return;
     }
 
-    notationConfiguration()->setScoreInversionEnabled(value);
+    notationViewConfiguration()->setScoreInversionEnabled(value);
 }
 
 void AppearancePreferencesModel::setOnlyInvertInDarkTheme(bool value)
@@ -386,5 +413,14 @@ void AppearancePreferencesModel::setOnlyInvertInDarkTheme(bool value)
         return;
     }
 
-    notationConfiguration()->setOnlyInvertInDarkTheme(value);
+    notationViewConfiguration()->setOnlyInvertInDarkTheme(value);
+}
+
+void AppearancePreferencesModel::setEngravingColor(const QColor& color)
+{
+    if (color == engravingColor()) {
+        return;
+    }
+
+    notationViewConfiguration()->setNotationColor(color);
 }

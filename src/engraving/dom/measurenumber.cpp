@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -25,8 +25,6 @@
 #include "measure.h"
 #include "score.h"
 
-using namespace mu;
-
 namespace mu::engraving {
 //---------------------------------------------------------
 //   measureNumberStyle
@@ -42,7 +40,7 @@ static const ElementStyle measureNumberStyle {
 //   MeasureNumber
 //---------------------------------------------------------
 
-MeasureNumber::MeasureNumber(Measure* parent, TextStyleType tid)
+MeasureNumber::MeasureNumber(DummyParentOr<Measure> parent, TextStyleType tid)
     : MeasureNumberBase(ElementType::MEASURE_NUMBER, parent, tid)
 {
     initElementStyle(&measureNumberStyle);

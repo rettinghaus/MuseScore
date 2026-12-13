@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,7 +27,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 namespace mu::engraving {
@@ -46,6 +45,7 @@ static bool styleIsSelectable(TextStyleType style)
     case TextStyleType::FOOTER:
     case TextStyleType::COPYRIGHT:
     case TextStyleType::PAGE_NUMBER:
+    case TextStyleType::GROUP_BRACKET:
         return false;
     default: break;
     }
@@ -56,19 +56,19 @@ static bool styleIsSelectable(TextStyleType style)
 //   Text
 //---------------------------------------------------------
 
-Text::Text(EngravingItem* parent, TextStyleType tid)
+Text::Text(DummyParentOr<EngravingItem> parent, TextStyleType tid)
     : TextBase(ElementType::TEXT, parent, tid, styleIsSelectable(tid) ? ElementFlag::NOTHING : ElementFlag::NOT_SELECTABLE)
 {
     initElementStyle(&defaultStyle);
 }
 
-EngravingObject* Text::propertyDelegate(Pid id) const
+PropertyDelegate Text::resolvePropertyDelegate(Pid id) const
 {
     if (id == Pid::TEXT_STYLE && parent() && parent()->isTextLineBaseSegment()) {
-        return parent();
+        return PropertyDelegate(parent());
     }
 
-    return nullptr;
+    return PropertyDelegate();
 }
 
 //---------------------------------------------------------
@@ -77,8 +77,8 @@ EngravingObject* Text::propertyDelegate(Pid id) const
 
 engraving::PropertyValue Text::propertyDefault(Pid id) const
 {
-    if (EngravingObject* item = propertyDelegate(id)) {
-        return item->propertyDefault(id);
+    if (const PropertyDelegate d = resolvePropertyDelegate(id); d.hasDelegate) {
+        return d.delegate ? d.delegate->propertyDefault(id) : PropertyValue();
     }
 
     switch (id) {
@@ -94,7 +94,7 @@ PropertyValue Text::getProperty(Pid id) const
     switch (id) {
     case Pid::VOICE_ASSIGNMENT:
         if (hasVoiceAssignmentProperties()) {
-            return parentItem()->getProperty(id);
+            return ownershipParent()->getProperty(id);
         }
     // fallthrough
     default:
@@ -111,7 +111,7 @@ String Text::readXmlText(XmlReader& xml, Score* score)
 
 bool Text::hasVoiceAssignmentProperties() const
 {
-    const EngravingItem* parent = parentItem();
+    const EngravingItem* parent = ownershipParentItem();
     if (parent && parent->isTextLineBaseSegment()) {
         return parent->hasVoiceAssignmentProperties();
     }
@@ -125,7 +125,7 @@ bool mu::engraving::Text::collectForDrawing() const
 
 bool Text::positionRelativeToNoteheadRest() const
 {
-    if (parent()->isBox() || parent()->isTuplet() || parent()->isSpannerSegment()) {
+    if (parent()->isBox() || parent()->isTuplet() || parent()->isSpannerSegment() || parent()->isBracket()) {
         return false;
     }
 

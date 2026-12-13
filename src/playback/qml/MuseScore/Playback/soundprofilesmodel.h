@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2022 MuseScore Limited
+ * Copyright (C) 2022 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -25,9 +25,10 @@
 #include <QAbstractListModel>
 #include <qqmlintegration.h>
 
+#include "async/asyncable.h"
 #include "modularity/ioc.h"
-#include "context/iglobalcontext.h"
-#include "iinteractive.h"
+#include "project/iprojectsession.h"
+#include "interactive/iinteractive.h"
 
 #include "isoundprofilesrepository.h"
 #include "iplaybackconfiguration.h"
@@ -35,7 +36,7 @@
 #include "playbacktypes.h"
 
 namespace mu::playback {
-class SoundProfilesModel : public QAbstractListModel, public muse::Contextable
+class SoundProfilesModel : public QAbstractListModel, public muse::Contextable, public muse::async::Asyncable
 {
     Q_OBJECT
 
@@ -49,7 +50,7 @@ class SoundProfilesModel : public QAbstractListModel, public muse::Contextable
 
     muse::GlobalInject<IPlaybackConfiguration> config;
     muse::ContextInject<ISoundProfilesRepository> profilesRepo = { this };
-    muse::ContextInject<context::IGlobalContext> context = { this };
+    muse::ContextInject<project::IProjectSession> context = { this };
     muse::ContextInject<IPlaybackController> controller = { this };
     muse::ContextInject<muse::IInteractive> interactive = { this };
 
@@ -84,7 +85,8 @@ private:
 
     mu::notation::INotationPlaybackPtr notationPlayback() const;
 
-    bool askAboutChangingSounds();
+    muse::async::Promise<bool> askAboutChangingSounds();
+    void applyActiveProfile(const QString& newActiveProfile);
 
     std::vector<SoundProfile> m_profiles;
 

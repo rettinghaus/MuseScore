@@ -1,13 +1,8 @@
 {
-    "mnx": {
-        "version": 1,
-        "support": {
-            "useBeams": true
-        }
-    },
     "global": {
         "measures": [
             {
+                "id": "m1",
                 "key": {
                     "fifths": 0
                 },
@@ -16,197 +11,20 @@
                     "unit": 4
                 }
             },
-            {}
+            {
+                "id": "m2"
+            }
         ]
     },
-    "parts": [
-        {
-            "measures": [
-                {
-                    "sequences": [
-                        {
-                            "content": [
-                                {
-                                    "duration": {
-                                        "base": "quarter"
-                                    },
-                                    "id": "ev5",
-                                    "notes": [
-                                        {
-                                            "pitch": {
-                                                "step": "C",
-                                                "octave": 7
-                                            },
-                                            "id": "ev5n1"
-                                        }
-                                    ]
-                                },
-                                {
-                                    "duration": {
-                                        "base": "quarter"
-                                    },
-                                    "id": "ev6",
-                                    "notes": [
-                                        {
-                                            "pitch": {
-                                                "step": "D",
-                                                "octave": 7
-                                            },
-                                            "id": "ev6n1"
-                                        }
-                                    ]
-                                },
-                                {
-                                    "duration": {
-                                        "base": "quarter"
-                                    },
-                                    "id": "ev7",
-                                    "notes": [
-                                        {
-                                            "pitch": {
-                                                "step": "E",
-                                                "octave": 6
-                                            },
-                                            "id": "ev7n1"
-                                        }
-                                    ]
-                                },
-                                {
-                                    "duration": {
-                                        "base": "quarter"
-                                    },
-                                    "id": "ev8",
-                                    "notes": [
-                                        {
-                                            "pitch": {
-                                                "step": "D",
-                                                "octave": 6
-                                            },
-                                            "id": "ev8n1"
-                                        }
-                                    ]
-                                }
-                            ],
-                            "voice": "s1layer1"
-                        }
-                    ],
-                    "clefs": [
-                        {
-                            "clef": {
-                                "sign": "G",
-                                "staffPosition": -2,
-                                "glyph": "gClef"
-                            }
-                        }
-                    ],
-                    "ottavas": [
-                        {
-                            "position": {
-                                "fraction": [
-                                    0,
-                                    1
-                                ]
-                            },
-                            "end": {
-                                "measure": 2,
-                                "position": {
-                                    "fraction": [
-                                        1,
-                                        4
-                                    ],
-                                    "graceIndex": 0
-                                }
-                            },
-                            "value": 2
-                        },
-                        {
-                            "position": {
-                                "fraction": [
-                                    1,
-                                    2
-                                ]
-                            },
-                            "end": {
-                                "measure": 2,
-                                "position": {
-                                    "fraction": [
-                                        1,
-                                        4
-                                    ],
-                                    "graceIndex": 0
-                                }
-                            },
-                            "value": -1
-                        }
-                    ]
-                },
-                {
-                    "sequences": [
-                        {
-                            "content": [
-                                {
-                                    "duration": {
-                                        "base": "quarter"
-                                    },
-                                    "id": "ev13",
-                                    "notes": [
-                                        {
-                                            "pitch": {
-                                                "step": "C",
-                                                "octave": 6
-                                            },
-                                            "id": "ev13n1"
-                                        }
-                                    ]
-                                },
-                                {
-                                    "duration": {
-                                        "base": "quarter"
-                                    },
-                                    "id": "ev14",
-                                    "notes": [
-                                        {
-                                            "pitch": {
-                                                "step": "D",
-                                                "octave": 6
-                                            },
-                                            "id": "ev14n1"
-                                        }
-                                    ]
-                                },
-                                {
-                                    "duration": {
-                                        "base": "half"
-                                    },
-                                    "id": "ev15",
-                                    "notes": [
-                                        {
-                                            "pitch": {
-                                                "step": "C",
-                                                "octave": 5
-                                            },
-                                            "id": "ev15n1"
-                                        }
-                                    ]
-                                }
-                            ],
-                            "voice": "s1layer1"
-                        }
-                    ]
-                }
-            ],
-            "id": "P1"
-        }
-    ],
     "layouts": [
         {
             "content": [
                 {
                     "sources": [
                         {
+                            "labelref": "name",
                             "part": "P1",
-                            "staff": 1,
-                            "labelref": "name"
+                            "staff": 1
                         }
                     ],
                     "type": "staff"
@@ -219,9 +37,9 @@
                 {
                     "sources": [
                         {
+                            "labelref": "name",
                             "part": "P1",
-                            "staff": 1,
-                            "labelref": "name"
+                            "staff": 1
                         }
                     ],
                     "type": "staff"
@@ -234,9 +52,9 @@
                 {
                     "sources": [
                         {
+                            "labelref": "shortName",
                             "part": "P1",
-                            "staff": 1,
-                            "labelref": "shortName"
+                            "staff": 1
                         }
                     ],
                     "type": "staff"
@@ -245,20 +63,229 @@
             "id": "S0-Sys2"
         }
     ],
+    "mnx": {
+        "_x": {
+            "mnxdom": {
+                "client": {
+                    "commit": "cb7c616c47a7",
+                    "name": "denigma",
+                    "version": "4.0.0"
+                },
+                "createdAt": "2026-07-31T22:16:14Z",
+                "mnxSchema": "https://w3c-cg.github.io/mnx/docs/mnx-schema.json/version/27",
+                "mnxdom": {
+                    "commit": "45bf462",
+                    "version": "3.1.0"
+                },
+                "provenanceSchemaVersion": 1,
+                "source": {
+                    "filename": "ottavas.enigmaxml",
+                    "format": "enigmaxml"
+                }
+            }
+        },
+        "support": {
+            "useBeams": true
+        },
+        "version": 27
+    },
+    "parts": [
+        {
+            "id": "P1",
+            "measures": [
+                {
+                    "clefs": [
+                        {
+                            "clef": {
+                                "glyph": "gClef",
+                                "sign": "G",
+                                "staffPosition": -2
+                            }
+                        }
+                    ],
+                    "id": "P1.m1",
+                    "ottavas": [
+                        {
+                            "end": {
+                                "measure": "m2",
+                                "position": {
+                                    "fraction": [
+                                        1,
+                                        4
+                                    ],
+                                    "graceIndex": 0
+                                }
+                            },
+                            "position": {
+                                "fraction": [
+                                    0,
+                                    1
+                                ]
+                            },
+                            "value": 2
+                        },
+                        {
+                            "end": {
+                                "measure": "m2",
+                                "position": {
+                                    "fraction": [
+                                        1,
+                                        4
+                                    ],
+                                    "graceIndex": 0
+                                }
+                            },
+                            "position": {
+                                "fraction": [
+                                    1,
+                                    2
+                                ]
+                            },
+                            "value": -1
+                        }
+                    ],
+                    "sequences": [
+                        {
+                            "content": [
+                                {
+                                    "duration": {
+                                        "base": "quarter"
+                                    },
+                                    "id": "ev5",
+                                    "notes": [
+                                        {
+                                            "id": "ev5n1",
+                                            "pitch": {
+                                                "octave": 7,
+                                                "step": "C"
+                                            }
+                                        }
+                                    ]
+                                },
+                                {
+                                    "duration": {
+                                        "base": "quarter"
+                                    },
+                                    "id": "ev6",
+                                    "notes": [
+                                        {
+                                            "id": "ev6n1",
+                                            "pitch": {
+                                                "octave": 7,
+                                                "step": "D"
+                                            }
+                                        }
+                                    ]
+                                },
+                                {
+                                    "duration": {
+                                        "base": "quarter"
+                                    },
+                                    "id": "ev7",
+                                    "notes": [
+                                        {
+                                            "id": "ev7n1",
+                                            "pitch": {
+                                                "octave": 6,
+                                                "step": "E"
+                                            }
+                                        }
+                                    ]
+                                },
+                                {
+                                    "duration": {
+                                        "base": "quarter"
+                                    },
+                                    "id": "ev8",
+                                    "notes": [
+                                        {
+                                            "id": "ev8n1",
+                                            "pitch": {
+                                                "octave": 6,
+                                                "step": "D"
+                                            }
+                                        }
+                                    ]
+                                }
+                            ],
+                            "staff": 1,
+                            "voice": "s1layer1"
+                        }
+                    ]
+                },
+                {
+                    "id": "P1.m2",
+                    "sequences": [
+                        {
+                            "content": [
+                                {
+                                    "duration": {
+                                        "base": "quarter"
+                                    },
+                                    "id": "ev13",
+                                    "notes": [
+                                        {
+                                            "id": "ev13n1",
+                                            "pitch": {
+                                                "octave": 6,
+                                                "step": "C"
+                                            }
+                                        }
+                                    ]
+                                },
+                                {
+                                    "duration": {
+                                        "base": "quarter"
+                                    },
+                                    "id": "ev14",
+                                    "notes": [
+                                        {
+                                            "id": "ev14n1",
+                                            "pitch": {
+                                                "octave": 6,
+                                                "step": "D"
+                                            }
+                                        }
+                                    ]
+                                },
+                                {
+                                    "duration": {
+                                        "base": "half"
+                                    },
+                                    "id": "ev15",
+                                    "notes": [
+                                        {
+                                            "id": "ev15n1",
+                                            "pitch": {
+                                                "octave": 5,
+                                                "step": "C"
+                                            }
+                                        }
+                                    ]
+                                }
+                            ],
+                            "staff": 1,
+                            "voice": "s1layer1"
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
     "scores": [
         {
-            "name": "Score",
             "layout": "S0-ScrVw",
+            "name": "Score",
             "pages": [
                 {
                     "systems": [
                         {
-                            "measure": 1,
-                            "layout": "S0-Sys1"
+                            "layout": "S0-Sys1",
+                            "measure": "m1"
                         },
                         {
-                            "measure": 2,
-                            "layout": "S0-Sys2"
+                            "layout": "S0-Sys2",
+                            "measure": "m2"
                         }
                     ]
                 }

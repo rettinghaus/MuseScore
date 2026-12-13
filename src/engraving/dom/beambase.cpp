@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -23,7 +23,7 @@
 
 using namespace mu::engraving;
 
-BeamBase::BeamBase(const ElementType& type, EngravingItem* parent, ElementFlags flags)
+BeamBase::BeamBase(const ElementType& type, EngravingObject* parent, ElementFlags flags)
     : EngravingItem(type, parent, flags)
 {
 }
@@ -31,6 +31,7 @@ BeamBase::BeamBase(const ElementType& type, EngravingItem* parent, ElementFlags 
 BeamBase::BeamBase(const BeamBase& b)
     : EngravingItem(b)
 {
+    m_beamSegments.reserve(b.m_beamSegments.size());
     for (const BeamSegment* bs : b.m_beamSegments) {
         m_beamSegments.push_back(new BeamSegment(*bs));
     }

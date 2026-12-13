@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -45,6 +45,7 @@ Rectangle {
     property NavigationSection navigationSection: null
 
     property alias navigation: instrumentsView.navigation
+    property alias highlightsNewInstruments: instrumentsOnScoreView.highlightsNewInstruments
 
     signal submitRequested()
 
@@ -83,9 +84,7 @@ Rectangle {
         id: prv
 
         function addSelectedInstrumentsToScore() {
-            root.instrumentsOnScoreModel.addInstruments(instrumentsModel.selectedInstrumentIdList())
-
-            Qt.callLater(instrumentsOnScoreView.scrollViewToEnd)
+            instrumentsOnScoreView.addInstruments(instrumentsModel.selectedInstrumentIdList())
         }
     }
 
@@ -124,7 +123,6 @@ Rectangle {
                 instrumentsModel.currentGroupIndex = newIndex
 
                 if (instrumentsView.searching) {
-                    instrumentsModel.saveCurrentGroup()
                     instrumentsView.clearSearch()
                 }
 
@@ -241,7 +239,7 @@ Rectangle {
                 toolTipTitle: qsTrc("instruments", "Move selected instruments up")
 
                 onClicked: {
-                    root.instrumentsOnScoreModel.moveSelectionUp()
+                    root.instrumentsOnScoreModel.moveSelectedBlocksUp()
                 }
             }
 
@@ -256,7 +254,7 @@ Rectangle {
                 toolTipTitle: qsTrc("instruments", "Move selected instruments down")
 
                 onClicked: {
-                    root.instrumentsOnScoreModel.moveSelectionDown()
+                    root.instrumentsOnScoreModel.moveSelectedBlocksDown()
                 }
             }
         }

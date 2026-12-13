@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -39,6 +39,7 @@ namespace mu::engraving {
 class Articulation;
 class Beam;
 class Chord;
+class ChordLine;
 class ChordRest;
 class Clef;
 class EngravingItem;
@@ -51,6 +52,7 @@ class Rest;
 class Score;
 class Staff;
 class TremoloSingleChord;
+class TremoloTwoChord;
 class Trill;
 class Tuplet;
 class VBox;
@@ -106,10 +108,12 @@ private:
      */
     bool writeArtics(const engraving::Chord* chord);
     bool writeArtic(const engraving::Articulation* articulation);
+    bool writeArtic(const engraving::ChordLine* chordline);
     bool writeBeamAndTuplet(const engraving::ChordRest* chordRest, bool& closingBeam, bool& closingTuplet, bool& closingBeamInTuplet);
     bool writeBeamAndTupletEnd(bool closingBeam, bool closingTuplet, bool closingBeamInTuplet);
     bool writeBeam(const engraving::Beam* beam, const engraving::ChordRest* chordRest, bool& closing);
     bool writeBTrem(const engraving::TremoloSingleChord* tremolo);
+    bool writeFTrem(const engraving::TremoloTwoChord* tremolo);
     bool writeClef(const engraving::Clef* clef);
     bool writeChord(const engraving::Chord* chord, const engraving::Staff* staff);
     bool writeGraceGrp(const engraving::Chord* chord, const engraving::Staff* staff, bool isAfter = false);

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -32,8 +32,9 @@ class Ornament final : public Articulation
     DECLARE_CLASSOF(ElementType::ORNAMENT)
 
 public:
-    Ornament(ChordRest* parent);
+    Ornament(DummyParentOr<ChordRest> parent);
     Ornament* clone() const override { return new Ornament(*this); }
+    void setOwnershipParent(DummyParentOr<ChordRest> parent) { EngravingItem::setOwnershipParent(parent); }
     Ornament(const Ornament& o);
     ~Ornament();
 

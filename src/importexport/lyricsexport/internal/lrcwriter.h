@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,6 +21,10 @@
  */
 
 #pragma once
+
+#include "modularity/ioc.h"
+
+#include "engraving/types/types.h"
 
 #include "project/inotationwriter.h"
 
@@ -45,9 +49,9 @@ public:
     // Interface implementation
     std::vector<UnitType> supportedUnitTypes() const override;
     bool supportsUnitType(UnitType) const override;
-    muse::Ret write(notation::INotationPtr, muse::io::IODevice&, const Options&) override;
+    muse::Ret writeSync(notation::INotationPtr, muse::io::IODevice&, const Options&) override;
     void writeMetadata(muse::io::IODevice* device, const engraving::Score* score) const;
-    muse::Ret writeList(const notation::INotationPtrList&, muse::io::IODevice&, const Options&) override;
+    muse::Ret writeListSync(const notation::INotationPtrList&, muse::io::IODevice&, const Options&) override;
 
     bool writeScore(mu::engraving::Score* score, const muse::io::path_t& path, bool enhancedLrc);
 

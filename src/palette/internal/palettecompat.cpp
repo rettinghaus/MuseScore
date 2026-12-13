@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -28,7 +28,12 @@
 #include "engraving/rw/compat/compatutils.h"
 
 #include "engraving/dom/actionicon.h"
+#include "engraving/dom/arpeggio.h"
 #include "engraving/dom/articulation.h"
+#include "engraving/dom/boxline.h"
+#include "engraving/dom/bracket.h"
+#include "engraving/dom/bracketitem.h"
+#include "engraving/dom/chordbracket.h"
 #include "engraving/dom/chordrest.h"
 #include "engraving/dom/engravingitem.h"
 #include "engraving/dom/expression.h"
@@ -36,7 +41,11 @@
 #include "engraving/dom/fret.h"
 #include "engraving/dom/hammeronpulloff.h"
 #include "engraving/dom/harmony.h"
+#include "engraving/dom/hairpin.h"
+#include "engraving/dom/instrchange.h"
 #include "engraving/dom/ornament.h"
+#include "engraving/dom/measure.h"
+#include "engraving/dom/part.h"
 #include "engraving/dom/pedal.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/stafftext.h"
@@ -44,8 +53,11 @@
 #include "engraving/dom/capo.h"
 #include "engraving/dom/marker.h"
 #include "engraving/dom/tapping.h"
+#include "engraving/dom/whammybar.h"
+#include "engraving/editing/editstaffbrackets.h"
 #include "engraving/types/symid.h"
 #include "engraving/types/typesconv.h"
+#include "engraving/dom/layoutbreak.h"
 
 #include "palette.h"
 #include "palettecell.h"
@@ -60,6 +72,9 @@ static const std::unordered_set<ActionIconType> BENDS_ACTION_TYPES = {
     ActionIconType::PRE_BEND,
     ActionIconType::GRACE_NOTE_BEND,
     ActionIconType::SLIGHT_BEND,
+};
+
+static const std::unordered_set<ActionIconType> DIVES_ACTION_TYPES = {
     ActionIconType::DIVE,
     ActionIconType::PRE_DIVE,
     ActionIconType::DIP,
@@ -116,7 +131,7 @@ void PaletteCompat::migrateOldPaletteCellIfNeeded(PaletteCell* cell, Score* pale
         }
 
         Articulation* oldOrnament = toArticulation(item);
-        Ornament* newOrnament = Factory::createOrnament((ChordRest*)(paletteScore->dummy()->chord()));
+        Ornament* newOrnament = Factory::createOrnament(paletteScore->dummy());
         newOrnament->setSymId(oldOrnament->symId());
         cell->element.reset(newOrnament);
         return;
@@ -124,7 +139,7 @@ void PaletteCompat::migrateOldPaletteCellIfNeeded(PaletteCell* cell, Score* pale
 
     if (item->isStaffText() && toStaffText(item)->textStyleType() == TextStyleType::EXPRESSION) {
         StaffText* oldExpression = toStaffText(item);
-        Expression* newExpression = Factory::createExpression(paletteScore->dummy()->segment());
+        Expression* newExpression = Factory::createExpression(paletteScore->dummy());
         if (oldExpression->xmlText() == "Expression") {
             newExpression->setXmlText("expression");
         } else {
@@ -150,7 +165,7 @@ void PaletteCompat::migrateOldPaletteCellIfNeeded(PaletteCell* cell, Score* pale
         return;
     }
 
-    if (item->isMarker()) {
+    if (item->isMarker() && paletteScore->mscVersion() < 470) {
         Marker* marker = toMarker(item);
 
         if (marker->markerType() == MarkerType::TOCODASYM) {
@@ -177,7 +192,7 @@ void PaletteCompat::migrateOldPaletteCellIfNeeded(PaletteCell* cell, Score* pale
             return;
         }
 
-        FretDiagram* newFretDiagram = Factory::createFretDiagram(paletteScore->dummy()->segment());
+        FretDiagram* newFretDiagram = Factory::createFretDiagram(paletteScore->dummy());
 
         if (harmonyName.empty()) {
             newFretDiagram->clear();
@@ -193,12 +208,25 @@ void PaletteCompat::migrateOldPaletteCellIfNeeded(PaletteCell* cell, Score* pale
     if (item->isActionIcon() && muse::contains(BOXES_ACTION_TYPES, toActionIcon(item)->actionType())) {
         cell->mag = COMPAT_FRAME_MAG;
     }
+
+    if (item->isInstrumentChange()) {
+        InstrumentChange* newInstrumentChange = Factory::createInstrumentChange(paletteScore->dummy());
+        newInstrumentChange->setXmlText(QT_TRANSLATE_NOOP("palette", "Change instr."));
+
+        cell->element.reset(newInstrumentChange);
+        return;
+    }
 }
 
 void PaletteCompat::addNewItemsIfNeeded(Palette& palette, Score* paletteScore)
 {
     if (palette.type() == Palette::Type::Guitar) {
         addNewGuitarItems(palette, paletteScore);
+        return;
+    }
+
+    if (palette.type() == Palette::Type::Bracket) {
+        addNewBracketItems(palette, paletteScore);
         return;
     }
 
@@ -218,7 +246,12 @@ void PaletteCompat::addNewItemsIfNeeded(Palette& palette, Score* paletteScore)
     }
 
     if (palette.type() == Palette::Type::Layout) {
-        addNewLayoutItems(palette);
+        addNewLayoutItems(palette, paletteScore);
+        return;
+    }
+
+    if (palette.type() == Palette::Type::Keyboard) {
+        addNewKeyboardItems(palette, paletteScore);
         return;
     }
 }
@@ -226,7 +259,9 @@ void PaletteCompat::addNewItemsIfNeeded(Palette& palette, Score* paletteScore)
 void PaletteCompat::removeOldItemsIfNeeded(Palette& palette)
 {
     if (palette.type() == Palette::Type::Articulation
-        || palette.type() == Palette::Type::Guitar) {
+        || palette.type() == Palette::Type::Guitar
+        || palette.type() == Palette::Type::Arpeggio
+        || palette.type() == Palette::Type::Line) {
         removeOldItems(palette);
     }
 }
@@ -239,6 +274,8 @@ void PaletteCompat::addNewGuitarItems(Palette& guitarPalette, Score* paletteScor
     bool containsFFrame = false;
     bool containsTapping = false;
     bool containsHammerOnPullOff = false;
+    bool containsGuitarDives = false;
+    bool containsWhammyBar = false;
 
     for (const PaletteCellPtr& cell : guitarPalette.cells()) {
         const ElementPtr element = cell->element;
@@ -255,6 +292,9 @@ void PaletteCompat::addNewGuitarItems(Palette& guitarPalette, Score* paletteScor
             if (muse::contains(BENDS_ACTION_TYPES, icon->actionType())) {
                 containsGuitarBends = true;
             }
+            if (muse::contains(DIVES_ACTION_TYPES, icon->actionType())) {
+                containsGuitarDives = true;
+            }
             if (icon->actionType() == ActionIconType::FFRAME) {
                 containsFFrame = true;
             }
@@ -262,44 +302,41 @@ void PaletteCompat::addNewGuitarItems(Palette& guitarPalette, Score* paletteScor
             containsTapping = true;
         } else if (element->isHammerOnPullOff()) {
             containsHammerOnPullOff = true;
+        } else if (element->isWhammyBar()) {
+            containsWhammyBar = true;
         }
     }
 
-    if (!containsCapo) {
-        auto capo = Factory::makeCapo(paletteScore->dummy()->segment());
-        capo->setXmlText(String::fromAscii(QT_TRANSLATE_NOOP("palette", "Capo")));
-        int defaultPosition = std::min(7, guitarPalette.cellsCount());
-        guitarPalette.insertElement(defaultPosition, capo, QT_TRANSLATE_NOOP("palette", "Capo"))->setElementTranslated(true);
+    if (!containsWhammyBar) {
+        auto whammyBar = Factory::makeWhammyBar(paletteScore->dummy());
+        int defaultPosition = std::min(3, guitarPalette.cellsCount());
+        guitarPalette.insertElement(defaultPosition, whammyBar, QT_TRANSLATE_NOOP("palette", "Whammy bar"),
+                                    0.8)->setElementTranslated(true);
     }
 
-    if (!containsStringTunings) {
-        auto stringTunings = Factory::makeStringTunings(paletteScore->dummy()->segment());
-        stringTunings->setXmlText(u"<sym>guitarString6</sym> - D");
-        stringTunings->initTextStyleType(TextStyleType::STAFF);
-        int defaultPosition = std::min(8, guitarPalette.cellsCount());
-        guitarPalette.insertElement(defaultPosition, stringTunings, QT_TRANSLATE_NOOP("palette", "String tunings"))->setElementTranslated(
-            true);
+    if (!containsGuitarDives) {
+        int defaultPosition = std::min(6, guitarPalette.cellsCount());
+        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::SCOOP, 1.5);
+        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::DIP, 1.4);
+        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::PRE_DIVE, 1.5);
+        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::DIVE, 1.5);
     }
 
     if (!containsGuitarBends) {
-        int defaultPosition = std::min(9, guitarPalette.cellsCount());
-        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::STANDARD_BEND, "standard-bend", 1.25);
-        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::PRE_BEND, "pre-bend", 1.25);
-        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::GRACE_NOTE_BEND, "grace-note-bend", 1.25);
-        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::SLIGHT_BEND, "slight-bend", 1.25);
-        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::DIVE, "dive", 1.25);
-        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::PRE_DIVE, "pre-dive", 1.25);
-        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::DIP, "dip", 1.25);
-        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::SCOOP, "scoop", 1.25);
+        int defaultPosition = std::min(10, guitarPalette.cellsCount());
+        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::SLIGHT_BEND, 1.5);
+        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::GRACE_NOTE_BEND, 1.4);
+        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::PRE_BEND, 1.5);
+        guitarPalette.insertActionIcon(defaultPosition, ActionIconType::STANDARD_BEND, 1.5);
     }
 
     if (!containsTapping) {
         int defaultPosition = std::min(30, guitarPalette.cellsCount());
-        auto lhTapping = Factory::makeTapping(paletteScore->dummy()->chord());
+        auto lhTapping = Factory::makeTapping(paletteScore->dummy());
         lhTapping->setHand(TappingHand::LEFT);
         guitarPalette.insertElement(defaultPosition, lhTapping, QT_TRANSLATE_NOOP("palette", "Left-hand tapping"), 1.0);
 
-        auto rhTapping = Factory::makeTapping(paletteScore->dummy()->chord());
+        auto rhTapping = Factory::makeTapping(paletteScore->dummy());
         rhTapping->setHand(TappingHand::RIGHT);
         guitarPalette.insertElement(defaultPosition + 1, rhTapping, QT_TRANSLATE_NOOP("palette", "Right-hand tapping"), 1.0);
     }
@@ -310,9 +347,66 @@ void PaletteCompat::addNewGuitarItems(Palette& guitarPalette, Score* paletteScor
         guitarPalette.insertElement(defaultPosition, hopo, QT_TRANSLATE_NOOP("palette", "Hammer-on / pull-off"), 0.8);
     }
 
-    if (!containsFFrame) {
-        guitarPalette.appendActionIcon(ActionIconType::FFRAME, "insert-fretframe", COMPAT_FRAME_MAG);
+    if (!containsCapo) {
+        auto capo = Factory::makeCapo(paletteScore->dummy());
+        capo->setXmlText(String::fromAscii(QT_TRANSLATE_NOOP("palette", "Capo")));
+        int defaultPosition = std::min(40, guitarPalette.cellsCount());
+        guitarPalette.insertElement(defaultPosition, capo, QT_TRANSLATE_NOOP("palette", "Capo"), 0.9)->setElementTranslated(true);
     }
+
+    if (!containsStringTunings) {
+        auto stringTunings = Factory::makeStringTunings(paletteScore->dummy());
+        stringTunings->setXmlText(u"<sym>guitarString6</sym> - D");
+        stringTunings->initTextStyleType(TextStyleType::STRING_TUNINGS);
+        int defaultPosition = std::min(41, guitarPalette.cellsCount());
+        guitarPalette.insertElement(defaultPosition, stringTunings, QT_TRANSLATE_NOOP("palette", "String tunings"),
+                                    0.9)->setElementTranslated(true);
+    }
+
+    if (!containsFFrame) {
+        guitarPalette.appendActionIcon(ActionIconType::FFRAME, COMPAT_FRAME_MAG);
+    }
+}
+
+void PaletteCompat::addNewBracketItems(Palette& bracketsPalette, Score* paletteScore)
+{
+    bool containsGroupBracket = false;
+    staff_idx_t bracketStaffIdx = muse::nidx;
+
+    for (const PaletteCellPtr& cell : bracketsPalette.cells()) {
+        const ElementPtr element = cell->element;
+        if (!element || !element->isBracket()) {
+            continue;
+        }
+
+        BracketItem* bracketItem = toBracket(element.get())->bracketItem();
+        if (bracketStaffIdx == muse::nidx) {
+            bracketStaffIdx = bracketItem->startStaffIdx();
+        }
+
+        if (bracketItem->bracketType() == BracketType::GROUP) {
+            containsGroupBracket = true;
+        }
+    }
+
+    if (containsGroupBracket) {
+        return;
+    }
+
+    if (bracketStaffIdx == muse::nidx) {
+        Part* bracketItemOwnerPart = new Part(paletteScore);
+        Staff* bracketItemOwner = Factory::createStaff(bracketItemOwnerPart);
+        paletteScore->appendStaff(bracketItemOwner);
+        bracketStaffIdx = bracketItemOwner->idx();
+    }
+
+    size_t groupBracketIdx = paletteScore->brackets(bracketStaffIdx).size();
+    EditStaffBrackets::setBracketType(paletteScore, bracketStaffIdx, groupBracketIdx, BracketType::GROUP);
+    BracketItem* groupBracketItem = paletteScore->brackets(bracketStaffIdx)[groupBracketIdx];
+
+    auto groupBracket = Factory::makeBracket(paletteScore->dummy());
+    groupBracket->setBracketItem(groupBracketItem);
+    bracketsPalette.appendElement(groupBracket, QT_TRANSLATE_NOOP("palette", "Group bracket"));
 }
 
 void PaletteCompat::addNewLineItems(Palette& linesPalette, Score* paletteScore)
@@ -320,6 +414,8 @@ void PaletteCompat::addNewLineItems(Palette& linesPalette, Score* paletteScore)
     bool containsNoteAnchoredLine = false;
     bool containsLeftArrowHead = false;
     bool containsRightArrowHead = false;
+    bool containsChordBrackets = false;
+    bool containsBoxLine = false;
     for (const PaletteCellPtr& cell : linesPalette.cells()) {
         const ElementPtr element = cell->element;
         if (!element) {
@@ -336,6 +432,14 @@ void PaletteCompat::addNewLineItems(Palette& linesPalette, Score* paletteScore)
 
         if (element->isTextLineBase() && toTextLineBase(element.get())->beginHookType() == HookType::ARROW) {
             containsLeftArrowHead = true;
+        }
+
+        if (element->isChordBracket()) {
+            containsChordBrackets = true;
+        }
+
+        if (element->isBoxLine()) {
+            containsBoxLine = true;
         }
     }
 
@@ -357,7 +461,17 @@ void PaletteCompat::addNewLineItems(Palette& linesPalette, Score* paletteScore)
 
     if (!containsNoteAnchoredLine) {
         int defaultPosition = std::min(22, linesPalette.cellsCount());
-        linesPalette.insertActionIcon(defaultPosition, ActionIconType::NOTE_ANCHORED_LINE, "add-noteline", 2);
+        linesPalette.insertActionIcon(defaultPosition, ActionIconType::NOTE_ANCHORED_LINE, 2);
+    }
+
+    if (!containsChordBrackets) {
+        int defaultPosition = std::min(27, linesPalette.cellsCount());
+        addChordBrackets(linesPalette, paletteScore, defaultPosition);
+    }
+
+    if (!containsBoxLine) {
+        auto boxLine = Factory::makeBoxLine(paletteScore->dummy());
+        linesPalette.appendElement(boxLine, QT_TRANSLATE_NOOP("palette", "Box (staff-attached)"));
     }
 }
 
@@ -378,7 +492,7 @@ void PaletteCompat::addNewFretboardDiagramItems(Palette& fretboardDiagramPalette
     }
 
     if (!containsBlankItem) {
-        auto fret = Factory::makeFretDiagram(paletteScore->dummy()->segment());
+        auto fret = Factory::makeFretDiagram(paletteScore->dummy());
         fret->clear();
         fretboardDiagramPalette.insertElement(0, fret, muse::TranslatableString("palette", "Blank"));
     }
@@ -399,16 +513,20 @@ void PaletteCompat::addNewRepeatItems(Palette& repeatPalette, engraving::Score* 
     }
 
     if (!containsToCodaSym) {
-        auto marker = Factory::makeMarker(paletteScore->dummy()->measure());
+        auto marker = Factory::makeMarker(paletteScore->dummy());
         marker->setMarkerType(MarkerType::TOCODASYM);
         marker->styleChanged();
         repeatPalette.insertElement(5, marker, TConv::userName(MarkerType::TOCODASYM));
     }
 }
 
-void PaletteCompat::addNewLayoutItems(Palette& layoutPalette)
+void PaletteCompat::addNewLayoutItems(Palette& layoutPalette, engraving::Score* paletteScore)
 {
     bool containsFFrame = false;
+    bool containsLock = false;
+    bool containsNoBreak = false;
+    bool containsStaveSharingChange = false;
+    bool containsResetStaveSharingChange = false;
     for (const PaletteCellPtr& cell : layoutPalette.cells()) {
         const ElementPtr element = cell->element;
         if (!element) {
@@ -418,11 +536,76 @@ void PaletteCompat::addNewLayoutItems(Palette& layoutPalette)
         if (element->isActionIcon() && toActionIcon(element.get())->actionType() == ActionIconType::FFRAME) {
             containsFFrame = true;
         }
+        if (element->isActionIcon() && toActionIcon(element.get())->actionType() == ActionIconType::PAGE_LOCK) {
+            containsLock = true;
+        }
+        if (element->isLayoutBreak() && toLayoutBreak(element.get())->layoutBreakType() == LayoutBreakType::NOBREAK) {
+            containsNoBreak = true;
+        }
+        if (element->isActionIcon() && toActionIcon(element.get())->actionType() == ActionIconType::STAVE_SHARING_CHANGE) {
+            containsStaveSharingChange = true;
+        }
+        if (element->isActionIcon() && toActionIcon(element.get())->actionType() == ActionIconType::RESET_STAVE_SHARING_CHANGE) {
+            containsResetStaveSharingChange = true;
+        }
     }
 
     if (!containsFFrame) {
         int defaultPosition = std::min(10, layoutPalette.cellsCount());
-        layoutPalette.insertActionIcon(defaultPosition, ActionIconType::FFRAME, "insert-fretframe", COMPAT_FRAME_MAG);
+        layoutPalette.insertActionIcon(defaultPosition, ActionIconType::FFRAME, COMPAT_FRAME_MAG);
+    }
+
+    if (!containsNoBreak) {
+        int defaultPosition = std::min(3, layoutPalette.cellsCount());
+        auto lb = Factory::makeLayoutBreak(paletteScore->dummy());
+        lb->setLayoutBreakType(LayoutBreakType::NOBREAK);
+        layoutPalette.insertElement(defaultPosition, lb, TConv::userName(LayoutBreakType::NOBREAK));
+    }
+
+    if (!containsLock) {
+        int defaultPosition = std::min(5, layoutPalette.cellsCount());
+        layoutPalette.insertActionIcon(defaultPosition, ActionIconType::PAGE_LOCK);
+    }
+
+    if (!containsStaveSharingChange) {
+        int defaultPosition = std::min(15, layoutPalette.cellsCount());
+        layoutPalette.insertActionIcon(defaultPosition, ActionIconType::STAVE_SHARING_CHANGE);
+    }
+
+    if (!containsResetStaveSharingChange) {
+        int defaultPosition = std::min(16, layoutPalette.cellsCount());
+        layoutPalette.insertActionIcon(defaultPosition, ActionIconType::RESET_STAVE_SHARING_CHANGE);
+    }
+}
+
+void PaletteCompat::addNewKeyboardItems(Palette& keyPalette, engraving::Score* paletteScore)
+{
+    bool containsChordBrackets = false;
+    for (const PaletteCellPtr& cell : keyPalette.cells()) {
+        if (cell->element && cell->element->isChordBracket()) {
+            containsChordBrackets = true;
+        }
+    }
+
+    if (!containsChordBrackets) {
+        addChordBrackets(keyPalette, paletteScore);
+    }
+}
+
+void PaletteCompat::addChordBrackets(Palette& palette, engraving::Score* paletteScore, size_t position)
+{
+    std::array<QString, 3> names = { QT_TRANSLATE_NOOP("palette", "Chord bracket"),
+                                     QT_TRANSLATE_NOOP("palette", "Chord bracket (play with left hand)"),
+                                     QT_TRANSLATE_NOOP("palette", "Chord bracket (play with right hand)") };
+    for (int i = 0; i < 3; ++i) {
+        DirectionV hookPos = DirectionV(i);
+        auto c = Factory::makeChordBracket(paletteScore->dummy());
+        c->setProperty(Pid::BRACKET_HOOK_POS, hookPos);
+        if (position != muse::nidx) {
+            palette.insertElement(position + i, c, names[i]);
+        } else {
+            palette.appendElement(c, names[i]);
+        }
     }
 }
 
@@ -440,7 +623,25 @@ void PaletteCompat::removeOldItems(Palette& palette)
             cellsToRemove.emplace_back(cell);
         }
 
+        if (element->isTremoloBar()) {
+            cellsToRemove.emplace_back(cell);
+        }
+
         if (element->isArticulation() && toArticulation(element.get())->isLaissezVib()) {
+            cellsToRemove.emplace_back(cell);
+        }
+
+        if (element->isArpeggio() && toArpeggio(element.get())->arpeggioType() == ArpeggioType::BRACKET) {
+            cellsToRemove.emplace_back(cell);
+        }
+
+        if (element->isHairpin() && toHairpin(element.get())->beginText() == u"<sym>dynamicMezzo</sym><sym>dynamicForte</sym>") {
+            cellsToRemove.emplace_back(cell);
+        }
+        if (element->isCapo()) {
+            cellsToRemove.emplace_back(cell);
+        }
+        if (element->isStringTunings()) {
             cellsToRemove.emplace_back(cell);
         }
     }

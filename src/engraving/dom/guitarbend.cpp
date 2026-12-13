@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -20,15 +20,20 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "../iengravingconfiguration.h" // IWYU pragma: keep
+
 #include "../editing/editdata.h"
 #include "../editing/elementeditdata.h"
+#include "../editing/editnote.h"
+#include "../editing/navigation.h"
+#include "../editing/noteinput.h"
+#include "../editing/transaction/transaction.h"
 #include "../editing/transpose.h"
 
 #include "accidental.h"
 #include "actionicon.h"
 #include "chord.h"
 #include "guitarbend.h"
-#include "navigate.h"
 #include "note.h"
 #include "part.h"
 #include "rest.h"
@@ -43,7 +48,7 @@ namespace mu::engraving {
  *              GuitarBend
  * **************************************/
 
-GuitarBend::GuitarBend(EngravingItem* parent)
+GuitarBend::GuitarBend(DummyParentOr<Note> parent)
     : SLine(ElementType::GUITAR_BEND, parent, ElementFlag::MOVABLE)
 {
 }
@@ -62,9 +67,9 @@ GuitarBend::~GuitarBend()
     }
 }
 
-LineSegment* GuitarBend::createLineSegment(System* parent)
+LineSegment* GuitarBend::createLineSegment()
 {
-    GuitarBendSegment* seg = new GuitarBendSegment(this, parent);
+    GuitarBendSegment* seg = new GuitarBendSegment(this);
     seg->setTrack(track());
     seg->setColor(lineColor());
     return seg;
@@ -134,18 +139,17 @@ void GuitarBend::changeBendAmount(int endBendAmount, int startBendAmount)
 
     // All other bends: set bend amount by transposing end note appropriately
     int pitch = endBendAmount / 2 + startNoteOfChain()->pitch();
-    QuarterOffset quarterOff = endBendAmount % 2 == 1 ? QuarterOffset::QUARTER_SHARP
-                               : endBendAmount % 2 == -1 ? QuarterOffset::QUARTER_FLAT : QuarterOffset::NONE;
-    if (pitch == startNote()->pitch() && quarterOff == QuarterOffset::QUARTER_SHARP) {
+    int quarterOff = endBendAmount % 2;
+    if (pitch == startNote()->pitch() && quarterOff == 1) {
         // Because a flat second is more readable than a sharp unison
         pitch += 1;
-        quarterOff = QuarterOffset::QUARTER_FLAT;
+        quarterOff = -1;
     }
 
     setEndNotePitch(pitch, quarterOff);
 }
 
-void GuitarBend::setEndNotePitch(int pitch, QuarterOffset quarterOff)
+void GuitarBend::setEndNotePitch(int pitch, int quarterToneOffset)
 {
     Note* note = endNote();
     IF_ASSERT_FAILED(note) {
@@ -162,52 +166,39 @@ void GuitarBend::setEndNotePitch(int pitch, QuarterOffset quarterOff)
     int targetTpc1 = pitch2tpc(pitch, key, Prefer::NEAREST);
     int targetTpc2 = Transpose::transposeTpc(targetTpc1, interval, true);
 
-    score()->undoChangePitch(note, pitch, targetTpc1, targetTpc2);
-
-    Note* tiedNote = note->tieFor() ? note->tieFor()->endNote() : nullptr;
-    while (tiedNote) {
-        score()->undoChangePitch(tiedNote, pitch, targetTpc1, targetTpc2);
-        tiedNote = tiedNote->tieFor() ? tiedNote->tieFor()->endNote() : nullptr;
-    }
-
-    AccidentalType accidentalType = Accidental::value2subtype(tpc2alter(targetTpc1));
-    if (quarterOff == QuarterOffset::QUARTER_SHARP) {
-        switch (accidentalType) {
-        case AccidentalType::NONE:
-        case AccidentalType::NATURAL:
-            accidentalType = AccidentalType::SHARP_ARROW_DOWN;
-            break;
-        case AccidentalType::FLAT:
-            accidentalType = AccidentalType::FLAT_ARROW_UP;
-            break;
-        case AccidentalType::SHARP:
-            accidentalType = AccidentalType::SHARP_ARROW_UP;
-            break;
-        default:
-            break;
+    auto doChangeEndNotePitch = [&]() {
+        EditNote::undoChangePitch(score(), note, pitch, targetTpc1, targetTpc2);
+        Note* tiedNote = note->tieFor() ? note->tieFor()->endNote() : nullptr;
+        while (tiedNote) {
+            EditNote::undoChangePitch(score(), tiedNote, pitch, targetTpc1, targetTpc2);
+            tiedNote = tiedNote->tieFor() ? tiedNote->tieFor()->endNote() : nullptr;
         }
-    } else if (quarterOff == QuarterOffset::QUARTER_FLAT) {
-        switch (accidentalType) {
-        case AccidentalType::NONE:
-        case AccidentalType::NATURAL:
-            accidentalType = AccidentalType::FLAT_ARROW_UP;
-            break;
-        case AccidentalType::FLAT:
-            accidentalType = AccidentalType::FLAT_ARROW_DOWN;
-            break;
-        case AccidentalType::SHARP:
-            accidentalType = AccidentalType::SHARP_ARROW_DOWN;
-            break;
-        default:
+    };
+
+    Note* linkedNoteOnNotationStaff = nullptr;
+    for (EngravingObject* linked : note->linkList()) {
+        if (!toNote(linked)->staffType()->isTabStaff()) {
+            linkedNoteOnNotationStaff = toNote(linked);
             break;
         }
     }
 
-    if (accidentalType != note->accidentalType()) {
-        for (EngravingObject* linked : note->linkList()) {
-            toNote(linked)->updateLine();
-            score()->changeAccidental(toNote(linked), accidentalType);
+    if (linkedNoteOnNotationStaff) {
+        // Manage microtonal by setting appropriate microtonal accidentals, which will propagate to TAB staff too
+        AccidentalType accidentalType = Accidental::value2MicrotonalSubtype(tpc2alter(targetTpc1), quarterToneOffset);
+        if (Accidental::isMicrotonal(accidentalType)) {
+            doChangeEndNotePitch();
+            linkedNoteOnNotationStaff->updateLine();
+            EditNote::changeAccidental(score(), linkedNoteOnNotationStaff, accidentalType);
+        } else {
+            linkedNoteOnNotationStaff->updateLine();
+            EditNote::changeAccidental(score(), linkedNoteOnNotationStaff, accidentalType);
+            doChangeEndNotePitch();
         }
+    } else {
+        // Accidental logic doesn't work on TAB, so set cents offset directly
+        doChangeEndNotePitch();
+        note->undoChangeProperty(Pid::CENT_OFFSET, quarterToneOffset * 50.0);
     }
 
     computeBendAmount();
@@ -253,7 +244,7 @@ bool GuitarBend::isFullReleaseDive() const
 void GuitarBend::fixNotesFrettingForStandardBend(Note* startNote, Note* endNote)
 {
     Staff* curStaff =  startNote->staff();
-    Part* curPart = startNote->part();
+    Part* curPart = startNote->originPart();
     if (!curStaff || !curPart) {
         return;
     }
@@ -303,9 +294,9 @@ Note* GuitarBend::createEndNote(Note* startNote, GuitarBendType bendType)
         endSegment = score->setNoteRest(endSegment, track, noteVal, duration);
         Chord* endChord = endSegment ? toChord(endSegment->element(track)) : nullptr;
         endNote = endChord ? endChord->upNote() : nullptr;
-    } else { // isChord
+    } else if (item->isChord()) {
         Chord* chord = toChord(item);
-        endNote = score->addNote(chord, noteVal);
+        endNote = NoteInput::addNote(score->transactionManager()->currentOrDummyTransaction(), score, chord, noteVal);
     }
 
     if (endNote) {
@@ -319,7 +310,7 @@ void GuitarBend::fixNotesFrettingForGraceBend(Note* grace, Note* main)
 {
     // The start grace-note of bend must be on the same string as the main note
     int mainString = main->string();
-    const StringData* stringData = main->part()->stringData(main->tick(), main->staff()->idx());
+    const StringData* stringData = main->originPart()->stringData(main->tick(), main->staff()->idx());
     int staffPitchOffset = main->staff()->pitchOffset(main->tick());
     int graceFret = stringData->fret(grace->pitch() + staffPitchOffset, mainString, main->staff());
     if (graceFret > 0) {
@@ -348,6 +339,8 @@ PropertyValue GuitarBend::getProperty(Pid id) const
         return static_cast<int>(showHoldLine());
     case Pid::BEND_START_TIME_FACTOR:
         return startTimeFactor();
+    case Pid::BEND_TARGET_TIME_FACTOR:
+        return m_targetTimeFactor.has_value() ? m_targetTimeFactor.value() : PropertyValue();
     case Pid::BEND_END_TIME_FACTOR:
         return endTimeFactor();
     case Pid::GUITAR_DIVE_TAB_POS:
@@ -374,6 +367,13 @@ bool GuitarBend::setProperty(Pid propertyId, const PropertyValue& v)
         break;
     case Pid::BEND_START_TIME_FACTOR:
         setStartTimeFactor(v.toReal());
+        break;
+    case Pid::BEND_TARGET_TIME_FACTOR:
+        if (v.isValid()) {
+            setTargetTimeFactor(v.toReal());
+        } else {
+            m_targetTimeFactor = std::nullopt;
+        }
         break;
     case Pid::BEND_END_TIME_FACTOR:
         setEndTimeFactor(v.toReal());
@@ -419,16 +419,21 @@ PropertyValue GuitarBend::propertyDefault(Pid id) const
     case Pid::BEND_SHOW_HOLD_LINE:
         return static_cast<int>(GuitarBendShowHoldLine::AUTO);
     case Pid::BEND_START_TIME_FACTOR:
-        if (m_bendType == GuitarBendType::DIP) {
-            return DIP_DEFAULT_START_TIME_FACTOR;
-        }
         return 0.f;
+    case Pid::BEND_TARGET_TIME_FACTOR:
+        if (m_bendType == GuitarBendType::DIP) {
+            return 0.25f;
+        }
+        return {};
     case Pid::BEND_END_TIME_FACTOR:
         if (m_bendType == GuitarBendType::GRACE_NOTE_BEND) {
-            return GRACE_NOTE_BEND_DEFAULT_END_TIME_FACTOR;
+            return 0.25f;
+        }
+        if (m_bendType == GuitarBendType::SCOOP) {
+            return 0.25f;
         }
         if (m_bendType == GuitarBendType::DIP) {
-            return DIP_DEFAULT_END_TIME_FACTOR;
+            return 0.5f;
         }
         return 1.f;
     case Pid::GUITAR_DIVE_TAB_POS:
@@ -489,13 +494,8 @@ void GuitarBend::computeBendAmount()
 
     int pitchDiffInQuarterTones = 2 * (endPitch - startPitch);
 
-    Accidental* startAcc = startN->accidental();
-    Accidental* endAcc = endN->accidental();
-    int startCentsOff = startAcc ? Accidental::subtype2centOffset(startAcc->accidentalType()) : 0;
-    int endCentsOff = endAcc ? Accidental::subtype2centOffset(endAcc->accidentalType()) : 0;
-
-    int startOffInQuarterTones = round(double(startCentsOff) / 50);
-    int endOffInQuarterTones = round(double(endCentsOff) / 50);
+    int startOffInQuarterTones = round(startN->centOffset() / 50);
+    int endOffInQuarterTones = round(endN->centOffset() / 50);
 
     pitchDiffInQuarterTones += endOffInQuarterTones - startOffInQuarterTones;
 
@@ -637,12 +637,12 @@ GuitarBend* GuitarBend::findPrecedingBend() const
     }
 
     if (bendType() == GuitarBendType::PRE_DIVE || bendType() == GuitarBendType::PRE_BEND) {
-        ChordRest* prevCR = prevChordRest(startN->chord());
+        ChordRest* prevCR = Navigation::prevChordRest(startN->chord());
         if (prevCR && prevCR->isRest() && isDive()) {
             WhammyBar* whammyBar = findOverlappingWhammyBar(prevCR->tick(), tick2());
             if (whammyBar) {
                 while (prevCR && prevCR->isRest() && prevCR->tick() > whammyBar->tick()) {
-                    prevCR = prevChordRest(prevCR);
+                    prevCR = Navigation::prevChordRest(prevCR);
                 }
             }
         }
@@ -685,12 +685,12 @@ GuitarBend* GuitarBend::findFollowingPreBendOrDive() const
         endN = endN->tieFor()->endNote();
     }
 
-    ChordRest* nextCR = nextChordRest(endN->chord());
+    ChordRest* nextCR = Navigation::nextChordRest(endN->chord());
     if (isDive() && nextCR && nextCR->isRest()) {
         WhammyBar* whammyBar = findOverlappingWhammyBar(tick(), nextCR->endTick());
         if (whammyBar) {
             while (nextCR && nextCR->isRest() && nextCR->tick() < whammyBar->tick2()) {
-                nextCR = nextChordRest(nextCR);
+                nextCR = Navigation::nextChordRest(nextCR);
             }
         }
     }
@@ -805,7 +805,7 @@ void GuitarBend::updateHoldLine()
         Chord* guessedEndChord = startOfHold->chord()->next();
         if (guessedEndChord) {
             for (Note* note : guessedEndChord->notes()) {
-                if (note->isPreBendStart()) {
+                if (note->isPreBendOrDiveStart()) {
                     endOfHold = note;
                     break;
                 }
@@ -817,7 +817,6 @@ void GuitarBend::updateHoldLine()
         m_holdLine = new GuitarBendHold(this);
     }
 
-    m_holdLine->setAnchor(Spanner::Anchor::NOTE);
     m_holdLine->setStartElement(startOfHold);
     m_holdLine->setEndElement(endOfHold);
     m_holdLine->setTick(startOfHold->tick());
@@ -825,31 +824,30 @@ void GuitarBend::updateHoldLine()
     m_holdLine->setTrack(track());
     m_holdLine->setTrack2(track());
     m_holdLine->setGenerated(true);
-    m_holdLine->setParent(this);
+    m_holdLine->setOwnershipParent(this);
 }
 
 double GuitarBend::lineWidth() const
 {
     if (isDive()) {
         return (staffType() && staffType()->isTabStaff())
-               ? style().styleMM(Sid::guitarDiveLineWidthTab)
-               : style().styleMM(Sid::guitarDiveLineWidth);
+               ? style().styleAbsolute(Sid::guitarDiveLineWidthTab)
+               : style().styleAbsolute(Sid::guitarDiveLineWidth);
     }
 
     return (staffType() && staffType()->isTabStaff())
-           ? style().styleMM(Sid::guitarBendLineWidthTab)
-           : style().styleMM(Sid::guitarBendLineWidth);
+           ? style().styleAbsolute(Sid::guitarBendLineWidthTab)
+           : style().styleAbsolute(Sid::guitarBendLineWidth);
 }
 
 /****************************************
  *              GuitarBendSegment
  * **************************************/
 
-GuitarBendSegment::GuitarBendSegment(GuitarBend* sp, System* parent)
-    : LineSegment(ElementType::GUITAR_BEND_SEGMENT, sp, parent, ElementFlag::MOVABLE)
+GuitarBendSegment::GuitarBendSegment(GuitarBend* sp)
+    : LineSegment(ElementType::GUITAR_BEND_SEGMENT, sp, ElementFlag::MOVABLE)
 {
     m_text = new GuitarBendText(this);
-    m_text->setParent(this);
     setFlag(ElementFlag::ON_STAFF, true);
 }
 
@@ -858,7 +856,6 @@ GuitarBendSegment::GuitarBendSegment(const GuitarBendSegment& s)
 {
     m_vertexPointOff = s.m_vertexPointOff;
     m_text = new GuitarBendText(this);
-    m_text->setParent(this);
 }
 
 GuitarBendSegment::~GuitarBendSegment()
@@ -928,7 +925,6 @@ void GuitarBendSegment::dragGrip(EditData& ed)
         break;
     case Grip::MIDDLE:
         setOffset(offset() + delta);
-        setOffsetChanged(true);
         break;
     default:
         UNREACHABLE;
@@ -971,7 +967,7 @@ PropertyValue GuitarBendSegment::propertyDefault(Pid id) const
     }
 }
 
-EngravingObject* GuitarBendSegment::propertyDelegate(Pid id) const
+PropertyDelegate GuitarBendSegment::resolvePropertyDelegate(Pid id) const
 {
     switch (id) {
     case Pid::DIRECTION:
@@ -980,9 +976,9 @@ EngravingObject* GuitarBendSegment::propertyDelegate(Pid id) const
     case Pid::APPEARANCE_LINKED_TO_MASTER:
     case Pid::GUITAR_DIVE_TAB_POS:
     case Pid::VIBRATO_LINE_TYPE:
-        return guitarBend();
+        return PropertyDelegate(guitarBend());
     default:
-        return LineSegment::propertyDelegate(id);
+        return LineSegment::resolvePropertyDelegate(id);
     }
 }
 
@@ -1036,7 +1032,12 @@ void GuitarBend::adaptBendsFromTabToStandardStaff(const Staff* staff)
             if (!bend) {
                 continue;
             }
-            bend->endNote()->setVisible(true);
+            if (!bend->startNote()->overrideBendVisibilityRules()) {
+                bend->startNote()->setVisible(true);
+            }
+            if (!bend->endNote()->overrideBendVisibilityRules()) {
+                bend->endNote()->setVisible(true);
+            }
         }
     };
 
@@ -1084,6 +1085,16 @@ void GuitarBend::setBendType(GuitarBendType t)
     resetProperty(Pid::GUITAR_BEND_AMOUNT);
     resetProperty(Pid::BEND_START_TIME_FACTOR);
     resetProperty(Pid::BEND_END_TIME_FACTOR);
+    resetProperty(Pid::BEND_TARGET_TIME_FACTOR);
+}
+
+void GuitarBend::setTargetTimeFactor(float f)
+{
+    IF_ASSERT_FAILED(muse::RealIsEqualOrLess(f, endTimeFactor())) {
+        return;
+    }
+
+    m_targetTimeFactor = f;
 }
 
 /****************************************
@@ -1101,9 +1112,9 @@ GuitarBendHold::GuitarBendHold(const GuitarBendHold& h)
 {
 }
 
-LineSegment* GuitarBendHold::createLineSegment(System* parent)
+LineSegment* GuitarBendHold::createLineSegment()
 {
-    GuitarBendHoldSegment* seg = new GuitarBendHoldSegment(this, parent);
+    GuitarBendHoldSegment* seg = new GuitarBendHoldSegment(this);
     seg->setTrack(track());
     seg->setColor(lineColor());
     return seg;
@@ -1135,15 +1146,15 @@ Note* GuitarBendHold::endNote() const
 
 double GuitarBendHold::lineWidth() const
 {
-    return style().styleMM(parent() && toGuitarBend(parent())->isDive() ? Sid::guitarDiveLineWidthTab : Sid::guitarBendLineWidthTab);
+    return style().styleAbsolute(parent() && toGuitarBend(parent())->isDive() ? Sid::guitarDiveLineWidthTab : Sid::guitarBendLineWidthTab);
 }
 
 /****************************************
  *         GuitarBendHoldSegment
  * **************************************/
 
-GuitarBendHoldSegment::GuitarBendHoldSegment(GuitarBendHold* sp, System* parent)
-    : LineSegment(ElementType::GUITAR_BEND_HOLD_SEGMENT, sp, parent, ElementFlag::MOVABLE | ElementFlag::ON_STAFF)
+GuitarBendHoldSegment::GuitarBendHoldSegment(GuitarBendHold* sp)
+    : LineSegment(ElementType::GUITAR_BEND_HOLD_SEGMENT, sp, ElementFlag::MOVABLE | ElementFlag::ON_STAFF)
 {
     setFlag(ElementFlag::ON_STAFF, true);
 }
@@ -1162,7 +1173,6 @@ void GuitarBendHoldSegment::dragGrip(EditData& ed)
         break;
     case Grip::MIDDLE:
         setOffset(offset() + delta);
-        setOffsetChanged(true);
         break;
     default:
         break;

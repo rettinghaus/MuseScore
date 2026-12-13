@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -47,7 +47,7 @@ void CanvasPreferencesModel::setupConnections()
     notationConfiguration()->canvasOrientation().ch.onReceive(this, [this](muse::Orientation) {
         emit scrollPagesOrientationChanged();
     });
-    notationConfiguration()->isLimitCanvasScrollAreaChanged().onNotify(this, [this]() {
+    notationSceneConfiguration()->isLimitCanvasScrollAreaChanged().onNotify(this, [this]() {
         emit limitScrollAreaChanged();
     });
     notationConfiguration()->selectionProximityChanged().onReceive(this, [this](int selectionProximity) {
@@ -90,7 +90,7 @@ int CanvasPreferencesModel::scrollPagesOrientation() const
 
 bool CanvasPreferencesModel::limitScrollArea() const
 {
-    return notationConfiguration()->isLimitCanvasScrollArea();
+    return notationSceneConfiguration()->isLimitCanvasScrollArea();
 }
 
 int CanvasPreferencesModel::selectionProximity() const
@@ -144,7 +144,7 @@ void CanvasPreferencesModel::setLimitScrollArea(bool limit)
         return;
     }
 
-    notationConfiguration()->setIsLimitCanvasScrollArea(limit);
+    notationSceneConfiguration()->setIsLimitCanvasScrollArea(limit);
     emit limitScrollAreaChanged();
 }
 

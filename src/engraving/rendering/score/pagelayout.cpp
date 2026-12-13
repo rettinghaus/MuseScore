@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2023 MuseScore Limited
+ * Copyright (C) 2023 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,7 +26,7 @@
 #include "dom/barline.h"
 #include "dom/beam.h"
 #include "dom/box.h"
-#include "dom/bracketItem.h"
+#include "dom/bracketitem.h"
 #include "dom/chord.h"
 #include "dom/chordrest.h"
 #include "dom/durationelement.h"
@@ -51,6 +51,7 @@
 #include "arpeggiolayout.h"
 #include "beamlayout.h"
 #include "chordlayout.h"
+#include "chordbracketlayout.h"
 #include "headerfooterlayout.h"
 #include "masklayout.h"
 #include "measurelayout.h"
@@ -59,6 +60,7 @@
 #include "tlayout.h"
 #include "tupletlayout.h"
 #include "verticalgapdata.h"
+#include "systemheaderlayout.h"
 
 #include "log.h"
 
@@ -75,7 +77,7 @@ void PageLayout::getNextPage(LayoutContext& ctx)
     DomAccessor& dom = ctx.mutDom();
 
     if (!state.page() || state.pageIdx() >= dom.npages()) {
-        state.setPage(Factory::createPage(dom.rootItem()));
+        state.setPage(Factory::createPage(dom.score()));
         dom.pages().push_back(state.page());
         state.setPrevSystem(nullptr);
         state.setPageOldMeasure(nullptr);
@@ -125,18 +127,29 @@ void PageLayout::collectPage(LayoutContext& ctx)
 
     LAYOUT_CALL() << "pageNumber: " << page->pageNumber();
 
+    /* The page count will be wrong unless this is the final page, but we need to
+     * take into account the space taken up by headers/footers, when positioning
+     * other elements. If there was a page count involved, all headers/footers will
+     * be re-computed after all pages are laid out */
     HeaderFooterLayout::layoutHeaderFooter(ctx, page);
 
-    const double slb = conf.styleMM(Sid::staffLowerBorder);
+    const double slb = conf.styleAbsolute(Sid::staffLowerBorder);
     const bool breakPages = conf.viewMode() != LayoutMode::SYSTEM;
     const double footerExtension = HeaderFooterLayout::footerExtension(ctx, page);
     const double headerExtension = HeaderFooterLayout::headerExtension(ctx, page);
-    const double headerFooterPadding = conf.styleMM(Sid::staffHeaderFooterPadding);
+    const double headerFooterPadding = conf.styleAbsolute(Sid::staffHeaderFooterPadding);
     const double endY = page->height() - page->bm();
     double y = 0.0;
 
     System* nextSystem = nullptr;
     int systemIdx = -1;
+
+    auto getPageLock = [&ctx](MeasureBase* mb) -> const RangeLock* {
+        return mb && ctx.conf().viewMode() == LayoutMode::PAGE
+               ? ctx.dom().pageLocks()->lockStartingAt(mb) : nullptr;
+    };
+
+    const RangeLock* pageLock = nullptr;
 
     // re-calculate positions for systems before current
     // (they may have been filled on previous layout)
@@ -144,6 +157,9 @@ void PageLayout::collectPage(LayoutContext& ctx)
     if (pSystems > 0) {
         SystemLayout::restoreLayout2(page->system(0), ctx);
         y = page->system(0)->y() + page->system(0)->height();
+
+        // Get existing page lock
+        pageLock = getPageLock(page->system(0)->first());
     } else {
         y = page->tm();
     }
@@ -167,12 +183,14 @@ void PageLayout::collectPage(LayoutContext& ctx)
             distance = SystemLayout::minDistance(ctx.state().prevSystem(), ctx.state().curSystem(), ctx);
         } else {
             // this is the first system on page
+            // get page lock here
+            pageLock = getPageLock(ctx.state().curSystem()->first());
             if (ctx.state().curSystem()->vbox()) {
                 // if the header exists and there is a frame, move the frame downwards
                 // to avoid collisions
                 distance = headerExtension ? headerExtension + headerFooterPadding : 0.0;
             } else {
-                distance = ctx.conf().styleMM(Sid::staffUpperBorder);
+                distance = ctx.conf().styleAbsolute(Sid::staffUpperBorder);
                 bool fixedDistance = false;
                 for (MeasureBase* mb : ctx.mutState().curSystem()->measures()) {
                     if (mb->isMeasure()) {
@@ -231,7 +249,7 @@ void PageLayout::collectPage(LayoutContext& ctx)
         }
 
         if (ctx.dom().lastSegment()) {
-            float curPercent = static_cast<float>(ctx.state().measureNo()) / ctx.dom().lastSegment()->measure()->index();
+            float curPercent = static_cast<float>(ctx.state().measureNumber()) / ctx.dom().lastSegment()->measure()->measureBaseIndex();
             page->score()->layoutProgressChannel().send(curPercent);
         }
 
@@ -239,9 +257,15 @@ void PageLayout::collectPage(LayoutContext& ctx)
         assert(ctx.state().curSystem() != nextSystem);
         ctx.mutState().setCurSystem(nextSystem);
 
-        bool isPageBreak = !ctx.state().curSystem() || (breakPages && ctx.state().prevSystem()->pageBreak());
+        MeasureBase* endMB = ctx.state().prevSystem()->last();
+        bool endOfPageLock = endMB && endMB->isEndOfPageLock();
+        const MeasureBase* nextMB = endMB ? endMB->nextMM() : nullptr;
+        bool pageLockStart = nextMB && nextMB->isStartOfPageLock();
 
-        if (!isPageBreak) {
+        bool isPageBreak = !ctx.state().curSystem()
+                           || (breakPages && (ctx.state().prevSystem()->pageBreak() || endOfPageLock || pageLockStart));
+
+        if (!isPageBreak && !pageLock) {
             double dist = SystemLayout::minDistance(ctx.state().prevSystem(), ctx.state().curSystem(), ctx)
                           + ctx.state().curSystem()->height();
             Box* vbox = ctx.state().curSystem()->vbox();
@@ -250,7 +274,9 @@ void PageLayout::collectPage(LayoutContext& ctx)
                     dist += footerExtension;
                 }
             } else if (!ctx.state().prevSystem()->hasFixedDownDistance()) {
-                double margin = std::max(ctx.state().curSystem()->minBottom(), ctx.state().curSystem()->spacerDistance(false));
+                // Down spacers define distance to the following system, not to the page footer.
+                // Using them here can visually pin/stretch the current system to page edge.
+                double margin = ctx.state().curSystem()->minBottom();
                 // ensure it doesn't collide with footer
                 if (footerExtension > 0) {
                     margin += footerExtension + headerFooterPadding;
@@ -260,7 +286,10 @@ void PageLayout::collectPage(LayoutContext& ctx)
             isPageBreak = (y + dist) >= endY && breakPages;
         }
         if (isPageBreak) {
-            double dist = std::max(ctx.state().prevSystem()->minBottom(), ctx.state().prevSystem()->spacerDistance(false));
+            double dist = ctx.state().prevSystem()->minBottom();
+            if (!ctx.conf().isVerticalSpreadEnabled()) {
+                dist = std::max(dist, ctx.state().prevSystem()->spacerDistance(false));
+            }
             double footerPadding = 0.0;
             // ensure it doesn't collide with footer
             if (footerExtension > 0) {
@@ -268,7 +297,7 @@ void PageLayout::collectPage(LayoutContext& ctx)
                 dist += footerPadding;
             }
             dist = std::max(dist, slb);
-            layoutPage(ctx, page, endY - (y + dist), footerPadding);
+            layoutPage(ctx, page, endY - (y + dist), footerPadding, pageLock);
             // if we collected a system we cannot fit onto this page,
             // we need to collect next page in order to correctly set system positions
             if (collected) {
@@ -338,7 +367,12 @@ void PageLayout::collectPage(LayoutContext& ctx)
                             ArpeggioLayout::layoutArpeggio2(c->arpeggio(), ctx);
                             for (EngravingItem* e : c->el()) {
                                 if (e->isChordBracket()) {
-                                    ArpeggioLayout::layoutArpeggio2(toChordBracket(e), ctx);
+                                    ChordBracket* bracket = toChordBracket(e);
+                                    if (c->onTabStaff()) {
+                                        TLayout::layoutItem(bracket, ctx);
+                                    } else {
+                                        ChordBracketLayout::updateVerticalGeometry(bracket, ctx);
+                                    }
                                 }
                             }
                             ChordLayout::layoutSpanners(c, ctx);
@@ -362,9 +396,12 @@ void PageLayout::collectPage(LayoutContext& ctx)
             MeasureLayout::layout2(m, ctx);
         }
         SystemLayout::layoutSystemLockIndicators(s, ctx);
+        if (ctx.conf().isMode(LayoutMode::PAGE)) {
+            SystemLayout::layoutPageLockIndicators(s);
+        }
 
         if (StaffVisibilityIndicator* visibilityIndicator = s->staffVisibilityIndicator()) {
-            TLayout::layoutIndicatorIcon(visibilityIndicator, visibilityIndicator->mutldata());
+            TLayout::layoutSystemIndicatorIcon(visibilityIndicator, visibilityIndicator->mutldata());
         }
     }
 
@@ -374,7 +411,7 @@ void PageLayout::collectPage(LayoutContext& ctx)
     MeasureBase* firstOfNextPage = lastOfThisPage ? lastOfThisPage->next() : nullptr;
     if (firstOfNextPage && firstOfNextPage->isMeasure() && firstOfNextPage->tick() > ctx.state().endTick()) {
         for (Segment& segment : toMeasure(firstOfNextPage)->segments()) {
-            if (!segment.isType(SegmentType::BarLineType)) {
+            if (!segment.isType(SegmentType::BarLineTypes)) {
                 continue;
             }
             for (EngravingItem* item : segment.elist()) {
@@ -393,8 +430,9 @@ void PageLayout::collectPage(LayoutContext& ctx)
 
     layoutCrossStaffElements(ctx, page);
 
-    for (const System* system : page->systems()) {
+    for (System* system : page->systems()) {
         SystemLayout::centerElementsBetweenStaves(system);
+        ctx.mutState().removeSystemNeedingCentering(system);
     }
 
     if (ctx.conf().styleV(Sid::timeSigPlacement).value<TimeSigPlacement>() == TimeSigPlacement::ACROSS_STAVES
@@ -517,10 +555,10 @@ void PageLayout::layoutArticAndFingeringOnCrossStaffBeams(LayoutContext& ctx, Sy
 //    systems.
 //---------------------------------------------------------
 
-void PageLayout::layoutPage(LayoutContext& ctx, Page* page, double restHeight, double footerPadding)
+void PageLayout::layoutPage(LayoutContext& ctx, Page* page, double restHeight, double footerPadding, bool squeezeToFit)
 {
     TRACEFUNC;
-    if (restHeight < 0.0) {
+    if (restHeight < 0.0 && !squeezeToFit) {
         LOGN("restHeight < 0.0: %f\n", restHeight);
         restHeight = 0;
     }
@@ -548,11 +586,16 @@ void PageLayout::layoutPage(LayoutContext& ctx, Page* page, double restHeight, d
                 system->move(PointF(0.0, 0.0));
             }
         } else if ((ctx.conf().viewMode() != LayoutMode::SYSTEM) && ctx.conf().isVerticalSpreadEnabled()) {
-            distributeStaves(ctx, page, footerPadding);
+            distributeStaves(ctx, page, footerPadding, squeezeToFit);
         }
 
         return;
     }
+
+    const bool compactStaves = restHeight <= 0.0;
+    auto pageFilled = [compactStaves](double space) -> bool {
+        return compactStaves ? (space >= 0.0) : (space <= 0.0);
+    };
 
     double maxDist = ctx.conf().maxSystemDistance();
 
@@ -579,7 +622,7 @@ void PageLayout::layoutPage(LayoutContext& ctx, Page* page, double restHeight, d
                 s->setDistance(d);
             }
             restHeight -= totalFill;                        // reduce available space for next iteration
-            if (restHeight <= 0) {
+            if (pageFilled(restHeight)) {
                 break;                                      // no space left
             }
         }
@@ -607,7 +650,7 @@ void PageLayout::layoutPage(LayoutContext& ctx, Page* page, double restHeight, d
     page->systems().back()->mutldata()->setPosY(y);
 }
 
-void PageLayout::distributeStaves(LayoutContext& ctx, Page* page, double footerPadding)
+void PageLayout::distributeStaves(LayoutContext& ctx, Page* page, double footerPadding, bool squeezeToFit)
 {
     VerticalGapDataList vgdl;
 
@@ -644,7 +687,7 @@ void PageLayout::distributeStaves(LayoutContext& ctx, Page* page, double footerP
                 }
                 addSpaceAroundNormalBracket |= endNormalBracket == staffNr;
                 addSpaceAroundCurlyBracket  |= endCurlyBracket == staffNr;
-                for (const BracketItem* bi : staff->brackets()) {
+                for (const BracketItem* bi : ctx.dom().brackets(staffNr)) {
                     if (bi->bracketType() == BracketType::NORMAL) {
                         addSpaceAroundNormalBracket |= int(staff->idx()) > (endNormalBracket - 1);
                         endNormalBracket = std::max(endNormalBracket, int(staff->idx() + bi->bracketSpan()));
@@ -694,7 +737,7 @@ void PageLayout::distributeStaves(LayoutContext& ctx, Page* page, double footerP
         }
     }
     --ngaps;
-    const double staffLowerBorder = ctx.conf().styleMM(Sid::staffLowerBorder);
+    const double staffLowerBorder = ctx.conf().styleAbsolute(Sid::staffLowerBorder);
     const double combinedBottomMargin = page->bm() + footerPadding;
     const double marginToStaff = page->bm() + staffLowerBorder;
     double spaceRemaining{ std::min(page->height() - combinedBottomMargin - yBottom, page->height() - marginToStaff - prevYBottom) };
@@ -702,12 +745,17 @@ void PageLayout::distributeStaves(LayoutContext& ctx, Page* page, double footerP
     if (nextSpacer) {
         spaceRemaining -= std::max(0.0, nextSpacer->absoluteGap() - spacerOffset - staffLowerBorder);
     }
-    if (spaceRemaining <= 0.0) {
+    if (spaceRemaining <= 0.0 && !squeezeToFit) {
         return;
     }
 
+    const bool compactStaves = spaceRemaining <= 0.0;
+    auto breakLoop = [compactStaves](double space) -> bool {
+        return compactStaves ? (space >= 0.0) : (space <= 0.0);
+    };
+
     // Try to make the gaps equal, taking the spread factors and maximum spacing into account.
-    static const int maxPasses { 20 };     // Saveguard to prevent endless loops.
+    static const int maxPasses { 20 };                  // Saveguard to prevent endless loops.
     int pass { 0 };
     while (!muse::RealIsNull(spaceRemaining) && (ngaps > 0) && (++pass < maxPasses)) {
         ngaps = 0;
@@ -737,11 +785,11 @@ void PageLayout::distributeStaves(LayoutContext& ctx, Page* page, double footerP
                 modified.push_back(vgd);
                 ++ngaps;
             }
-            if ((spaceRemaining - addedSpace) <= 0.0) {
+            if (breakLoop(spaceRemaining - addedSpace)) {
                 break;
             }
         }
-        if ((spaceRemaining - addedSpace) <= 0.0) {
+        if (breakLoop(spaceRemaining - addedSpace)) {
             for (VerticalGapData* vgd : modified) {
                 vgd->undoLastAddSpacing();
             }
@@ -753,7 +801,7 @@ void PageLayout::distributeStaves(LayoutContext& ctx, Page* page, double footerP
 
     // If there is still space left, distribute the space of the staves.
     // However, there is a limit on how much space is added per gap.
-    const double maxPageFill = ctx.conf().styleMM(Sid::maxPageFillSpread);
+    const double maxPageFill = ctx.conf().styleAbsolute(Sid::maxPageFillSpread);
     spaceRemaining = std::min(maxPageFill * static_cast<double>(vgdl.size()), spaceRemaining);
     pass = 0;
     ngaps = 1;
@@ -803,8 +851,8 @@ void PageLayout::distributeStaves(LayoutContext& ctx, Page* page, double footerP
 
     for (System* system : systems) {
         SystemLayout::setMeasureHeight(system, system->height(), ctx);
-        SystemLayout::layoutBracketsVertical(system, ctx);
-        SystemLayout::layoutInstrumentNames(system, ctx);
+        SystemHeaderLayout::layoutBracketsVertical(system, ctx);
+        SystemHeaderLayout::setInstrumentNamesVerticalPos(system, ctx);
     }
     vgdl.deleteAll();
 }
@@ -862,18 +910,48 @@ void PageLayout::updateSystemDivider(LayoutContext& ctx, System* system, System*
     SystemDivider::LayoutData* ldata = divider->mutldata();
     TLayout::layoutSystemDivider(divider, ldata, ctx);
 
-    double spatium = system->spatium();
     RectF systemBBox = system->ldata()->bbox();
     double xDefault = 0.0;
     if (left) {
-        xDefault = ctx.conf().styleB(Sid::dividerLeftAlignToSystemBarline) ? system->leftMargin() - 0.5 * ldata->bbox().width() : 0.0;
+        if (Measure* firstM = system->firstMeasure(); firstM&& ctx.conf().styleB(Sid::dividerLeftAlignToSystemBarline)) {
+            // Align to the outermost left system barline
+            double leftMostSystem = firstM->x();
+            for (const System* sys : system->page()->systems()) {
+                if (sys->vbox()) {
+                    continue;
+                }
+                Measure* fm = sys->firstMeasure();
+                if (fm) {
+                    leftMostSystem = std::min(leftMostSystem, fm->x());
+                }
+            }
+            xDefault = leftMostSystem - 0.5 * ldata->bbox().width();
+        } else {
+            xDefault = 0.0;
+        }
     } else {
-        xDefault = systemBBox.right() - (ctx.conf().styleB(Sid::dividerRightAlignToSystemBarline) ? 0.5 : 1.0) * ldata->bbox().width();
+        if (Measure* lastM = system->lastMeasure(); lastM&& ctx.conf().styleB(Sid::dividerRightAlignToSystemBarline)) {
+            // Align to the outermost right system barline
+            double rightMostSystem = lastM->x() + lastM->width();
+            for (const System* sys : system->page()->systems()) {
+                if (sys->vbox()) {
+                    continue;
+                }
+                Measure* lm = sys->lastMeasure();
+                if (lm) {
+                    rightMostSystem = std::max(rightMostSystem, lm->x() + lm->width());
+                }
+            }
+            xDefault = rightMostSystem - 0.5 * ldata->bbox().width();
+        } else {
+            xDefault = systemBBox.right() - ldata->bbox().width();
+        }
     }
-    double xPos = xDefault + (left ? ctx.conf().styleS(Sid::dividerLeftX) : ctx.conf().styleS(Sid::dividerRightX)).toMM(spatium);
+    double xPos = xDefault
+                  + system->absoluteFromSpatium(left ? ctx.conf().styleS(Sid::dividerLeftX) : ctx.conf().styleS(Sid::dividerRightX));
 
     double yInnerPos = -ldata->bbox().top() - 0.5 * ldata->bbox().height()
-                       + (left ? ctx.conf().styleS(Sid::dividerLeftY) : ctx.conf().styleS(Sid::dividerRightY)).toMM(spatium);
+                       + system->absoluteFromSpatium(left ? ctx.conf().styleS(Sid::dividerLeftY) : ctx.conf().styleS(Sid::dividerRightY));
 
     SysStaff* lastVisibleOfThis = system->staff(system->lastVisibleStaff());
     double bottomOfThisSystem = lastVisibleOfThis->bbox().bottom();

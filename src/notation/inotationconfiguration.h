@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,15 +22,20 @@
 
 #pragma once
 
-#include <QColor>
 #include <optional>
+#include <vector>
 
 #include "modularity/imoduleinterface.h"
 #include "async/channel.h"
+#include "draw/types/pixmap.h"
+#include "types/color.h"
 #include "types/retval.h"
 #include "io/path.h"
-#include "notationtypes.h"
 #include "global/globaltypes.h"
+
+#include "types/noteinputtypes.h"
+#include "types/zoomtype.h"
+#include "types/automationlane.h"
 
 namespace mu::notation {
 class INotationConfiguration : MODULE_GLOBAL_INTERFACE
@@ -40,63 +45,7 @@ class INotationConfiguration : MODULE_GLOBAL_INTERFACE
 public:
     virtual ~INotationConfiguration() = default;
 
-    virtual QColor notationColor() const = 0;
-
-    virtual QColor backgroundColor() const = 0;
-    virtual void setBackgroundColor(const QColor& color) = 0;
-
-    virtual muse::io::path_t backgroundWallpaperPath() const = 0;
-    virtual const QPixmap& backgroundWallpaper() const = 0;
-    virtual void setBackgroundWallpaperPath(const muse::io::path_t& path) = 0;
-
-    virtual bool backgroundUseColor() const = 0;
-    virtual void setBackgroundUseColor(bool value) = 0;
-
-    virtual void resetBackground() = 0;
-
-    virtual muse::async::Notification backgroundChanged() const = 0;
-
-    virtual QColor foregroundColor() const = 0;
-    virtual void setForegroundColor(const QColor& color) = 0;
-
-    virtual muse::io::path_t foregroundWallpaperPath() const = 0;
-    virtual const QPixmap& foregroundWallpaper() const = 0;
-    virtual void setForegroundWallpaperPath(const muse::io::path_t& path) = 0;
-
-    virtual bool foregroundUseColor() const = 0;
-    virtual void setForegroundUseColor(bool value) = 0;
-
-    virtual void resetForeground() = 0;
-
-    virtual muse::async::Notification foregroundChanged() const = 0;
-
-    virtual muse::io::path_t wallpapersDefaultDirPath() const = 0;
-
-    virtual bool shouldInvertScore() const = 0;  // Whether score should be inverted now, based on theme.
-
-    virtual bool scoreInversionEnabled() const = 0;
-    virtual void setScoreInversionEnabled(bool value) = 0;
-    virtual muse::async::Notification scoreInversionChanged() const = 0;
-
-    virtual bool isOnlyInvertInDarkTheme() const = 0;
-    virtual void setOnlyInvertInDarkTheme(bool value) = 0;
-    virtual muse::async::Notification isOnlyInvertInDarkThemeChanged() const = 0;
-
-    virtual QColor borderColor() const = 0;
-    virtual int borderWidth() const = 0;
-
-    virtual QColor playbackCursorColor() const = 0;
-    virtual QColor loopMarkerColor() const = 0;
-    virtual int cursorOpacity() const = 0;
-
-    virtual bool thinNoteInputCursor() const = 0;
-
-    virtual QColor selectionColor(engraving::voice_idx_t voiceIndex = 0) const = 0;
-    virtual QColor highlightSelectionColor(engraving::voice_idx_t voiceIndex = 0) const = 0;
-
-    virtual QColor dropRectColor() const = 0;
-
-    virtual muse::draw::Color noteInputPreviewColor() const = 0;
+    virtual bool enableJianpu() const = 0;
 
     virtual bool useNoteInputCursorInInputByDuration() const = 0;
     virtual void setUseNoteInputCursorInInputByDuration(bool use) = 0;
@@ -113,17 +62,15 @@ public:
     virtual void setDefaultZoom(int zoomPercentage) = 0;
     virtual muse::async::Notification defaultZoomChanged() const = 0;
 
-    virtual QList<int> possibleZoomPercentageList() const = 0;
+    virtual std::vector<int> possibleZoomPercentageList() const = 0;
 
-    virtual qreal scalingFromZoomPercentage(int zoomPercentage) const = 0;
-    virtual int zoomPercentageFromScaling(qreal scaling) const = 0;
+    virtual AutomationLane currentAutomationLane() const = 0;
+    virtual void setCurrentAutomationLane(AutomationLane lane) = 0;
+    virtual muse::async::Notification currentAutomationLaneChanged() const = 0;
 
     virtual int mouseZoomPrecision() const = 0;
     virtual void setMouseZoomPrecision(int precision) = 0;
     virtual muse::async::Notification mouseZoomPrecisionChanged() const = 0;
-
-    virtual std::string fontFamily() const = 0;
-    virtual int fontSize() const = 0;
 
     virtual muse::io::path_t userStylesPath() const = 0;
     virtual void setUserStylesPath(const muse::io::path_t& path) = 0;
@@ -145,6 +92,11 @@ public:
     virtual void setAddAccidentalDotsArticulationsToNextNoteEntered(bool value) = 0;
     virtual muse::async::Notification addAccidentalDotsArticulationsToNextNoteEnteredChanged() const = 0;
 
+    // what the tuplet commands (duplet to nonuplet) use the selected duration as (see TupletOptions::selectedDurationAs)
+    virtual engraving::TupletSelectedDuration tupletCommandsSelectedDurationAs() const = 0;
+    virtual void setTupletCommandsSelectedDurationAs(engraving::TupletSelectedDuration selectedDurationAs) = 0;
+    virtual muse::async::Notification tupletCommandsSelectedDurationAsChanged() const = 0;
+
     virtual muse::io::path_t userMusicFontsPath() const = 0;
     virtual void setUserMusicFontsPath(const muse::io::path_t& path) = 0;
     virtual muse::async::Channel<muse::io::path_t> userMusicFontsPathChanged() const = 0;
@@ -160,10 +112,6 @@ public:
     virtual bool isAutomaticallyPanEnabled() const = 0;
     virtual void setIsAutomaticallyPanEnabled(bool enabled) = 0;
     virtual muse::async::Notification isAutomaticallyPanEnabledChanged() const = 0;
-
-    virtual bool isSmoothPanning() const = 0;
-    virtual void setIsSmoothPanning(bool value) = 0;
-    virtual muse::async::Notification isSmoothPanningChanged() const = 0;
 
     virtual bool isPlayRepeatsEnabled() const = 0;
     virtual void setIsPlayRepeatsEnabled(bool enabled) = 0;
@@ -187,16 +135,10 @@ public:
 
     virtual bool isCountInEnabled() const = 0;
     virtual void setIsCountInEnabled(bool enabled) = 0;
-
-    virtual double guiScaling() const = 0;
-    virtual double notationScaling() const = 0;
+    virtual muse::async::Notification isCountInEnabledChanged() const = 0;
 
     virtual muse::ValCh<muse::Orientation> canvasOrientation() const = 0;
     virtual void setCanvasOrientation(muse::Orientation orientation) = 0;
-
-    virtual bool isLimitCanvasScrollArea() const = 0;
-    virtual void setIsLimitCanvasScrollArea(bool limited) = 0;
-    virtual muse::async::Notification isLimitCanvasScrollAreaChanged() const = 0;
 
     virtual bool colorNotesOutsideOfUsablePitchRange() const = 0;
     virtual void setColorNotesOutsideOfUsablePitchRange(bool value) = 0;
@@ -240,46 +182,11 @@ public:
     virtual bool needToShowMScoreError(const std::string& errorKey) const = 0;
     virtual void setNeedToShowMScoreError(const std::string& errorKey, bool show) = 0;
 
-    virtual muse::ValCh<int> pianoKeyboardNumberOfKeys() const = 0;
-    virtual void setPianoKeyboardNumberOfKeys(int number) = 0;
-
     virtual muse::ValCh<bool> midiUseWrittenPitch() const = 0;
     virtual void setMidiUseWrittenPitch(bool useWrittenPitch) = 0;
-
-    virtual bool useNewPercussionPanel() const = 0;
-    virtual void setUseNewPercussionPanel(bool use) = 0;
-    virtual muse::async::Notification useNewPercussionPanelChanged() const = 0;
-
-    virtual bool percussionPanelUseNotationPreview() const = 0;
-    virtual void setPercussionPanelUseNotationPreview(bool use) = 0;
-    virtual muse::async::Notification percussionPanelUseNotationPreviewChanged() const = 0;
-
-    virtual PercussionPanelAutoShowMode percussionPanelAutoShowMode() const = 0;
-    virtual void setPercussionPanelAutoShowMode(PercussionPanelAutoShowMode autoShowMode) = 0;
-    virtual muse::async::Notification percussionPanelAutoShowModeChanged() const = 0;
-
-    virtual bool autoClosePercussionPanel() const = 0;
-    virtual void setAutoClosePercussionPanel(bool autoClose) = 0;
-    virtual muse::async::Notification autoClosePercussionPanelChanged() const = 0;
-
-    virtual bool showPercussionPanelPadSwapDialog() const = 0;
-    virtual void setShowPercussionPanelPadSwapDialog(bool show) = 0;
-    virtual muse::async::Notification showPercussionPanelPadSwapDialogChanged() const = 0;
-
-    virtual bool percussionPanelMoveMidiNotesAndShortcuts() const = 0;
-    virtual void setPercussionPanelMoveMidiNotesAndShortcuts(bool move) = 0;
-    virtual muse::async::Notification percussionPanelMoveMidiNotesAndShortcutsChanged() const = 0;
 
     virtual muse::io::path_t styleFileImportPath() const = 0;
     virtual void setStyleFileImportPath(const muse::io::path_t& path) = 0;
     virtual muse::async::Channel<std::string> styleFileImportPathChanged() const = 0;
-
-    virtual int styleDialogLastPageIndex() const = 0;
-    virtual void setStyleDialogLastPageIndex(int value) = 0;
-
-    virtual int styleDialogLastSubPageIndex() const = 0;
-    virtual void setStyleDialogLastSubPageIndex(int value) = 0;
-
-    virtual void resetStyleDialogPageIndices() = 0;
 };
 }

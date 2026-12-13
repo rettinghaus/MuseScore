@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,10 +21,11 @@
  */
 #pragma once
 
-#include "istartupscenario.h"
+#include "appshell/internal/istartupscenario.h"
 
+#include "global/async/asyncable.h"
 #include "global/modularity/ioc.h"
-#include "global/iinteractive.h"
+#include "interactive/iinteractive.h"
 
 namespace mu::appshell {
 class StartupScenario : public IStartupScenario, public muse::Contextable, public muse::async::Asyncable
@@ -42,8 +43,8 @@ public:
     const project::ProjectFile& startupScoreFile() const override;
     void setStartupScoreFile(const std::optional<project::ProjectFile>& file) override;
 
-    muse::async::Promise<muse::Ret> runOnSplashScreen() override;
-    void runAfterSplashScreen() override;
+    void runOnSplashScreen() override;
+    muse::async::Promise<muse::Ret> runAfterSplashScreen() override;
     bool startupCompleted() const override;
 
 private:

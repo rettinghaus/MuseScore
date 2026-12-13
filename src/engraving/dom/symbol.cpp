@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -34,7 +34,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse::draw;
 using namespace mu::engraving;
 
@@ -43,13 +42,13 @@ namespace mu::engraving {
 //   Symbol
 //---------------------------------------------------------
 
-Symbol::Symbol(const ElementType& type, EngravingItem* parent, ElementFlags f)
+Symbol::Symbol(const ElementType& type, EngravingObject* parent, ElementFlags f)
     : BSymbol(type, parent, f)
 {
     m_sym = SymId::accidentalSharp;          // arbitrary valid default
 }
 
-Symbol::Symbol(EngravingItem* parent, ElementFlags f)
+Symbol::Symbol(EngravingObject* parent, ElementFlags f)
     : Symbol(ElementType::SYMBOL, parent, f)
 {
 }
@@ -61,6 +60,15 @@ Symbol::Symbol(const Symbol& s)
     m_scoreFont   = s.m_scoreFont;
     m_symbolsSize = s.m_symbolsSize;
     m_symAngle    = s.m_symAngle;
+}
+
+void Symbol::setSym(SymId s, const std::shared_ptr<IEngravingFont>& sf)
+{
+    m_sym  = s;
+
+    if (sf.get()) {
+        m_scoreFont = sf;
+    }
 }
 
 //---------------------------------------------------------
@@ -134,10 +142,10 @@ bool Symbol::setProperty(Pid propertyId, const PropertyValue& v)
         m_symAngle = v.toDouble();
         break;
     default:
-        break;
+        return BSymbol::setProperty(propertyId, v);
     }
     triggerLayout();
-    return BSymbol::setProperty(propertyId, v);
+    return true;
 }
 
 //---------------------------------------------------------
@@ -177,7 +185,7 @@ void Symbol::reset()
 //   FSymbol
 //---------------------------------------------------------
 
-FSymbol::FSymbol(EngravingItem* parent)
+FSymbol::FSymbol(DummyParentOr<EngravingItem> parent)
     : BSymbol(ElementType::FSYMBOL, parent)
 {
     m_code = 0;

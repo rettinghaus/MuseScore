@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -25,8 +25,6 @@
 #include "measure.h"
 #include "score.h"
 #include "system.h"
-
-using namespace mu;
 
 namespace mu::engraving {
 //---------------------------------------------------------
@@ -54,7 +52,7 @@ static const ElementStyle additionalRehearsalMarkStyle {
 //   RehearsalMark
 //---------------------------------------------------------
 
-RehearsalMark::RehearsalMark(Segment* parent)
+RehearsalMark::RehearsalMark(DummyParentOr<Segment> parent)
     : TextBase(ElementType::REHEARSAL_MARK, parent, TextStyleType::REHEARSAL_MARK, ElementFlag::ON_STAFF)
 {
     initElementStyle(&rehearsalMarkStyle);

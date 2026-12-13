@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -45,6 +45,7 @@
 namespace mu::engraving {
 class BarLine;
 class Beam;
+class DummyParent;
 class EngravingObject;
 class LinkedObjects;
 class Measure;
@@ -53,10 +54,6 @@ class Spanner;
 class Staff;
 class Tuplet;
 class MStyle;
-}
-
-namespace mu::engraving::compat {
-class DummyElement;
 }
 
 namespace mu::engraving::read400 {
@@ -104,7 +101,10 @@ public:
     bool overrideSpatium() const { return m_overrideSpatium; }
     void setOverrideSpatium(bool v) { m_overrideSpatium = v; }
 
-    compat::DummyElement* dummy() const;
+    bool forcePageMode() const { return m_forcePageMode; }
+    void setForcePageMode(bool v) { m_forcePageMode = v; }
+
+    DummyParent* dummy() const;
 
     Staff* staff(staff_idx_t n);
 
@@ -134,10 +134,10 @@ public:
     void setCurrentMeasureIndex(int idx) { _curMeasureIdx = idx; }
     int currentMeasureIndex() const { return _curMeasureIdx; }
 
-    void addBeam(Beam* s);
+    void addBeam(int beamId, Beam* s);
     Beam* findBeam(int id) const { return muse::value(_beams, id, nullptr); }
 
-    void addTuplet(Tuplet* s);
+    void addTuplet(int tupletId, Tuplet* s);
     Tuplet* findTuplet(int id) const { return muse::value(_tuplets, id, nullptr); }
     std::unordered_map<int, Tuplet*>& tuplets() { return _tuplets; }
     void checkTuplets();
@@ -231,5 +231,6 @@ private:
     bool m_overrideSpatium = false;
     double m_originalSpatium = 0;
     PropertyIdSet m_propertiesToSkip;
+    bool m_forcePageMode = false;
 };
 }

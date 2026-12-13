@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -32,11 +32,11 @@ class Parenthesis : public EngravingItem
 public:
     static constexpr double PARENTHESIS_END_WIDTH = 0.1;
 
-    Parenthesis(EngravingItem* parent);
+    Parenthesis(DummyParentOr<EngravingItem> parent);
     Parenthesis(const Parenthesis& p);
 
     Parenthesis* clone() const override { return new Parenthesis(*this); }
-    Segment* segment() const { return explicitParent() && explicitParent()->isSegment() ? toSegment(explicitParent()) : nullptr; }
+    Segment* segment() const { return ownershipParent() && ownershipParent()->isSegment() ? toSegment(ownershipParent()) : nullptr; }
 
     PropertyValue getProperty(Pid) const override;
     bool setProperty(Pid, const PropertyValue&) override;
@@ -57,7 +57,9 @@ public:
         ld_field<double> midPointThickness = { "[Parenthesis] midPointThickness", 0.0 };
         ld_field<double> endPointThickness = { "[Parenthesis] endPointThickness", PARENTHESIS_END_WIDTH };
         ld_field<double> shoulderWidth = { "[Parenthesis] endPointThickness", 0.0 };
+        ld_field<double> intrinsicMag = { "[Parenthesis] intrinsicMag", 1.0 };      // Mag separate from staff scale
         ld_field<SymId> symId = { "[Parenthesis] symId", SymId::noSym };
+        ld_field<double> symScale = { "[Parenthesis] symScale", 1.0 };
     };
     DECLARE_LAYOUTDATA_METHODS(Parenthesis);
 

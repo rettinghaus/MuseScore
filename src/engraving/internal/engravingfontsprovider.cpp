@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -24,21 +24,23 @@
 
 #include "global/stringutils.h"
 
+#include "io/file.h"
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
-EngravingFontsProvider::EngravingFontsProvider(const muse::modularity::ContextPtr& iocCtx)
-    : muse::Contextable(iocCtx)
+void EngravingFontsProvider::deinit()
 {
+    m_symbolFonts.clear();
+    m_externalSymbolFonts.clear();
+    m_fallback.font = nullptr;
 }
 
 void EngravingFontsProvider::addInternalFont(const std::string& name, const std::string& family, const muse::io::path_t& filePath)
 {
     muse::io::path_t basePath = muse::io::dirpath(filePath.toQString());
     muse::io::path_t metadataPath = basePath + "/metadata.json";
-    std::shared_ptr<EngravingFont> f = std::make_shared<EngravingFont>(name, family, filePath, metadataPath, iocContext());
+    std::shared_ptr<EngravingFont> f = std::make_shared<EngravingFont>(name, family, filePath, metadataPath);
     m_symbolFonts.push_back(f);
     m_fallback.font = nullptr;
 }
@@ -46,7 +48,14 @@ void EngravingFontsProvider::addInternalFont(const std::string& name, const std:
 void EngravingFontsProvider::addExternalFont(const std::string& name, const std::string& family, const muse::io::path_t& filePath,
                                              const muse::io::path_t& metadataPath)
 {
-    std::shared_ptr<EngravingFont> f = std::make_shared<EngravingFont>(name, family, filePath, metadataPath, iocContext());
+    addExternalFont(name, family, std::make_shared<muse::io::File>(filePath), std::make_shared<muse::io::File>(metadataPath));
+}
+
+void EngravingFontsProvider::addExternalFont(const std::string& name, const std::string& family, std::shared_ptr<muse::io::IODevice> font,
+                                             std::shared_ptr<muse::io::IODevice> metadata)
+{
+    UNUSED(family);
+    std::shared_ptr<EngravingFont> f = std::make_shared<EngravingFont>(name, family, std::move(font), std::move(metadata));
     m_externalSymbolFonts.emplace(muse::strings::toLower(name), f);
 }
 

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2026 MuseScore Limited
+ * Copyright (C) 2026 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -33,7 +33,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 static muse::testing::SuiteEnvironment mnx_se(
@@ -46,7 +45,7 @@ static muse::testing::SuiteEnvironment mnx_se(
     []() {
     LOGI() << "mnx tests suite post init";
 
-    mu::engraving::ScoreRW::setRootPath(muse::String::fromUtf8(iex_mnx_tests_DATA_ROOT));
+    mu::engraving::ScoreRW::setRootPath(iex_mnx_tests_DATA_ROOT);
 
     mu::engraving::MScore::testMode = true;
     mu::engraving::MScore::noGui = true;

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,11 +21,14 @@
  */
 #pragma once
 
+#include <vector>
+
 #include "../xmlwriter.h"
 #include "writecontext.h"
 
 namespace mu::engraving {
 class Measure;
+class Segment;
 }
 
 namespace mu::engraving::write {
@@ -35,5 +38,8 @@ public:
 
     static void writeMeasure(const Measure* measure, XmlWriter& xml, WriteContext& ctx, staff_idx_t staff, bool writeSystemElements,
                              bool forceTimeSig);
+
+private:
+    static std::vector<Segment*> segmentsToWrite(const Measure* measure);
 };
 }

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,7 +29,7 @@
 using namespace mu::converter;
 using namespace mu::engraving;
 
-static const muse::String CONVERTER_DATA_DIR("data/");
+static const muse::io::path_t CONVERTER_DATA_DIR("data/");
 
 class Converter_ScoreElementsTests : public ::testing::Test
 {
@@ -126,7 +126,7 @@ TEST_F(Converter_ScoreElementsTests, ScanElements)
             const ElementInfo::Note& expectedNote = expectedInfo.notes.at(j);
 
             EXPECT_EQ(actualNote.name, expectedNote.name);
-            EXPECT_EQ(actualInfo.data, expectedInfo.data);
+            EXPECT_EQ(actualNote.data, expectedNote.data);
         }
     }
 

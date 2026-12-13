@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -25,6 +25,7 @@
 
 #include "types/typesconv.h"
 
+#include "dummyparent.h"
 #include "iengravingfont.h"
 
 #include "score.h"
@@ -33,12 +34,11 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 namespace mu::engraving {
-VibratoSegment::VibratoSegment(Vibrato* sp, System* parent)
-    : LineSegment(ElementType::VIBRATO_SEGMENT, sp, parent, ElementFlag::MOVABLE | ElementFlag::ON_STAFF)
+VibratoSegment::VibratoSegment(Vibrato* sp)
+    : LineSegment(ElementType::VIBRATO_SEGMENT, sp, ElementFlag::MOVABLE | ElementFlag::ON_STAFF)
 {
 }
 
@@ -92,12 +92,12 @@ void VibratoSegment::symbolLine(SymId start, SymId fill, SymId end)
 //   propertyDelegate
 //---------------------------------------------------------
 
-EngravingObject* VibratoSegment::propertyDelegate(Pid pid) const
+PropertyDelegate VibratoSegment::resolvePropertyDelegate(Pid pid) const
 {
     if (pid == Pid::VIBRATO_TYPE || pid == Pid::PLACEMENT) {
-        return spanner();
+        return PropertyDelegate(spanner());
     }
-    return LineSegment::propertyDelegate(pid);
+    return LineSegment::resolvePropertyDelegate(pid);
 }
 
 //---------------------------------------------------------
@@ -106,14 +106,13 @@ EngravingObject* VibratoSegment::propertyDelegate(Pid pid) const
 
 static const ElementStyle vibratoStyle {
     { Sid::vibratoPlacement,      Pid::PLACEMENT },
-    { Sid::vibratoPosAbove,       Pid::OFFSET },
 };
 
 //---------------------------------------------------------
 //   Vibrato
 //---------------------------------------------------------
 
-Vibrato::Vibrato(EngravingItem* parent)
+Vibrato::Vibrato(DummyParent* parent)
     : SLine(ElementType::VIBRATO, parent)
 {
     initElementStyle(&vibratoStyle);
@@ -125,7 +124,6 @@ Vibrato::~Vibrato()
 }
 
 static const ElementStyle vibratoSegmentStyle {
-    { Sid::vibratoPosAbove,       Pid::OFFSET },
     { Sid::vibratoMinDistance,    Pid::MIN_DISTANCE },
 };
 
@@ -133,9 +131,9 @@ static const ElementStyle vibratoSegmentStyle {
 //   createLineSegment
 //---------------------------------------------------------
 
-LineSegment* Vibrato::createLineSegment(System* parent)
+LineSegment* Vibrato::createLineSegment()
 {
-    VibratoSegment* seg = new VibratoSegment(this, parent);
+    VibratoSegment* seg = new VibratoSegment(this);
     seg->setTrack(track());
     seg->setColor(lineColor());
     seg->initElementStyle(&vibratoSegmentStyle);
@@ -165,24 +163,9 @@ muse::TranslatableString Vibrato::subtypeUserName() const
     return TConv::userName(vibratoType());
 }
 
-//---------------------------------------------------------
-//   getPropertyStyle
-//---------------------------------------------------------
-
-Sid VibratoSegment::getPropertyStyle(Pid pid) const
+Sid Vibrato::defaultPosSid() const
 {
-    if (pid == Pid::OFFSET) {
-        return spanner()->placeAbove() ? Sid::vibratoPosAbove : Sid::vibratoPosBelow;
-    }
-    return LineSegment::getPropertyStyle(pid);
-}
-
-Sid Vibrato::getPropertyStyle(Pid pid) const
-{
-    if (pid == Pid::OFFSET) {
-        return placeAbove() ? Sid::vibratoPosAbove : Sid::vibratoPosBelow;
-    }
-    return SLine::getPropertyStyle(pid);
+    return placeAbove() ? Sid::vibratoPosAbove : Sid::vibratoPosBelow;
 }
 
 //---------------------------------------------------------

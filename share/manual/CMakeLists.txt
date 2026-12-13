@@ -4,7 +4,7 @@
 # MuseScore Studio
 # Music Composition & Notation
 #
-# Copyright (C) 2021 MuseScore Limited
+# Copyright (C) 2021 MuseScore Limited and others
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License version 3 as
@@ -19,20 +19,19 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 install(FILES
-      DESTINATION ${Mscore_SHARE_NAME}${Mscore_INSTALL_NAME}manual
+      DESTINATION ${MUSE_APP_INSTALL_RESOURCES_LOCATION}/manual
       )
 
 if (IS_DIRECTORY en)
 install (DIRECTORY
       en
-      DESTINATION ${Mscore_SHARE_NAME}${Mscore_INSTALL_NAME}manual
+      DESTINATION ${MUSE_APP_INSTALL_RESOURCES_LOCATION}/manual
       )
 endif (IS_DIRECTORY en)
 
 if (IS_DIRECTORY de)
 install (DIRECTORY
       de
-      DESTINATION ${Mscore_SHARE_NAME}${Mscore_INSTALL_NAME}manual
+      DESTINATION ${MUSE_APP_INSTALL_RESOURCES_LOCATION}/manual
       )
 endif (IS_DIRECTORY de)
-

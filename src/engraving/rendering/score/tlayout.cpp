@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2023 MuseScore Limited
+ * Copyright (C) 2023 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,10 +27,12 @@
 #include "global/types/number.h"
 #include "draw/fontmetrics.h"
 
+#include "iengravingconfiguration.h" // IWYU pragma: keep
+#include "iengravingfont.h"
+
 #include "infrastructure/rtti.h"
 #include "infrastructure/ld_access.h"
 
-#include "iengravingfont.h"
 #include "types/typesconv.h"
 #include "types/symnames.h"
 #include "dom/score.h"
@@ -45,6 +47,7 @@
 #include "dom/beam.h"
 #include "dom/bend.h"
 #include "dom/box.h"
+#include "dom/boxline.h"
 #include "dom/bracket.h"
 #include "dom/breath.h"
 
@@ -78,6 +81,8 @@
 #include "dom/instrchange.h"
 #include "dom/instrumentname.h"
 
+#include "dom/jianpudurationline.h"
+#include "dom/jianpuoctavedot.h"
 #include "dom/jump.h"
 
 #include "dom/keysig.h"
@@ -90,6 +95,7 @@
 #include "dom/lyrics.h"
 
 #include "dom/marker.h"
+#include "dom/measure.h"
 #include "dom/measurebase.h"
 #include "dom/measurenumber.h"
 #include "dom/measurenumberbase.h"
@@ -132,6 +138,7 @@
 #include "dom/symbol.h"
 #include "dom/system.h"
 #include "dom/systemdivider.h"
+#include "dom/systemlockindicator.h"
 #include "dom/systemtext.h"
 #include "dom/soundflag.h"
 
@@ -156,6 +163,8 @@
 #include "dom/factory.h"
 
 #include "editing/editchord.h"
+#include "editing/navigation.h"
+#include "editing/noteinput.h"
 
 #include "accidentalslayout.h"
 #include "arpeggiolayout.h"
@@ -232,6 +241,12 @@ void TLayout::layoutItem(EngravingItem* item, LayoutContext& ctx)
         break;
     case ElementType::TBOX:
         layoutTBox(item_cast<const TBox*>(item), static_cast<TBox::LayoutData*>(ldata), ctx);
+        break;
+    case ElementType::BOXLINE:
+        layoutBoxLine(item_cast<BoxLine*>(item), ctx);
+        break;
+    case ElementType::BOXLINE_SEGMENT:
+        layoutBoxLineSegment(item_cast<BoxLineSegment*>(item), ctx);
         break;
     case ElementType::BRACKET:
         layoutBracket(item_cast<const Bracket*>(item), static_cast<Bracket::LayoutData*>(ldata), ctx.conf());
@@ -315,6 +330,12 @@ void TLayout::layoutItem(EngravingItem* item, LayoutContext& ctx)
     case ElementType::INSTRUMENT_NAME:
         layoutInstrumentName(item_cast<const InstrumentName*>(item), static_cast<InstrumentName::LayoutData*>(ldata));
         break;
+    case ElementType::JIANPU_DURATION_LINE:
+        layoutJianpuDurationLine(item_cast<JianpuDurationLine*>(item), ctx);
+        break;
+    case ElementType::JIANPU_OCTAVE_DOT:
+        layoutJianpuOctaveDot(item_cast<JianpuOctaveDot*>(item), ctx);
+        break;
     case ElementType::JUMP:
         layoutJump(item_cast<const Jump*>(item), static_cast<Jump::LayoutData*>(ldata));
         break;
@@ -329,7 +350,10 @@ void TLayout::layoutItem(EngravingItem* item, LayoutContext& ctx)
         break;
     // TODO: case ElementType::STAFF_VISIBILTY_INDICATOR:
     case ElementType::SYSTEM_LOCK_INDICATOR:
-        layoutIndicatorIcon(item_cast<const IndicatorIcon*>(item), static_cast<IndicatorIcon::LayoutData*>(ldata));
+        layoutSystemIndicatorIcon(item_cast<const SystemIndicatorIcon*>(item), static_cast<IndicatorIcon::LayoutData*>(ldata));
+        break;
+    case ElementType::STAVE_SHARING_CHANGE:
+        layoutStaveSharingChange(item_cast<const StaveSharingChange*>(item), static_cast<IndicatorIcon::LayoutData*>(ldata));
         break;
     case ElementType::LET_RING:         layoutLetRing(item_cast<LetRing*>(item), ctx);
         break;
@@ -384,6 +408,9 @@ void TLayout::layoutItem(EngravingItem* item, LayoutContext& ctx)
         break;
     case ElementType::PALM_MUTE_SEGMENT: layoutPalmMuteSegment(item_cast<PalmMuteSegment*>(item), ctx);
         break;
+    case ElementType::PAGE_LOCK_INDICATOR:
+        layoutPageLockIndicator(item_cast<const PageLockIndicator*>(item), static_cast<PageLockIndicator::LayoutData*>(ldata));
+        break;
     case ElementType::PARENTHESIS:      layoutParenthesis(item_cast<Parenthesis*>(item), static_cast<Parenthesis::LayoutData*>(ldata), ctx);
         break;
     case ElementType::PEDAL:            layoutPedal(item_cast<Pedal*>(item), ctx);
@@ -417,6 +444,9 @@ void TLayout::layoutItem(EngravingItem* item, LayoutContext& ctx)
         break;
     case ElementType::STAFF_TEXT:
         layoutStaffText(item_cast<const StaffText*>(item), static_cast<StaffText::LayoutData*>(ldata));
+        break;
+    case ElementType::STAVE_SHARING_LABEL:
+        layoutStaveSharingLabel(item_cast<const StaveSharingLabel*>(item), static_cast<StaffText::LayoutData*>(ldata));
         break;
     case ElementType::STAFFTYPE_CHANGE:
         layoutStaffTypeChange(item_cast<const StaffTypeChange*>(item), static_cast<StaffTypeChange::LayoutData*>(ldata), ctx.conf());
@@ -471,7 +501,8 @@ void TLayout::layoutItem(EngravingItem* item, LayoutContext& ctx)
         break;
     case ElementType::TIME_TICK_ANCHOR: layoutTimeTickAnchor(static_cast<TimeTickAnchor*>(item), ctx);
         break;
-    case ElementType::TREMOLO_SINGLECHORD: layoutTremoloSingle(item_cast<TremoloSingleChord*>(item), ctx);
+    case ElementType::TREMOLO_SINGLECHORD: layoutTremoloSingle(item_cast<const TremoloSingleChord*>(item),
+                                                               static_cast<TremoloSingleChord::LayoutData*>(ldata), ctx);
         break;
     case ElementType::TREMOLO_TWOCHORD:    layoutTremoloTwo(item_cast<TremoloTwoChord*>(item), ctx);
         break;
@@ -517,8 +548,9 @@ void TLayout::layoutAccidental(const Accidental* item, Accidental::LayoutData* l
     ldata->syms.clear();
 
     // TODO: remove Accidental in layout
-    // don't show accidentals for tab or slash notation
-    if (item->onTabStaff() || (item->note() && item->note()->fixed())) {
+    // don't show accidentals for tab or slash notation; Jianpu shows its
+    // accidental as part of the digit label instead of this glyph
+    if (item->onTabStaff() || item->onJianpuStaff() || (item->note() && item->note()->fixed())) {
         ldata->setIsSkipDraw(true);
         return;
     }
@@ -573,7 +605,7 @@ void TLayout::layoutAccidental(const Accidental* item, Accidental::LayoutData* l
     }
     // Multi
     else {
-        double margin = conf.styleMM(Sid::bracketedAccidentalPadding);
+        double margin = conf.styleAbsolute(Sid::bracketedAccidentalPadding);
         double x = 0.0;
 
         std::pair<SymId, SymId> bracketSyms;
@@ -742,7 +774,7 @@ void TLayout::layoutAmbitus(const Ambitus* item, Ambitus::LayoutData* ldata, con
         // shorten line on each side by offsets
         double yDelta = ldata->bottomPos.y() - ldata->topPos.y();
         if (!muse::RealIsNull(yDelta)) {
-            double off = spatium * Ambitus::LINEOFFSET_DEFAULT;
+            double off = Ambitus::LINEOFFSET_DEFAULT.toAbsolute(spatium);
             PointF p1 = fullLine.pointAt(off / yDelta);
             PointF p2 = fullLine.pointAt(1 - (off / yDelta));
             ldata->line = LineF(p1, p2);
@@ -784,7 +816,7 @@ void TLayout::layoutArpeggio(const Arpeggio* item, Arpeggio::LayoutData* ldata, 
         ldata->setPos(PointF());
     }
 
-    IF_ASSERT_FAILED(item->explicitParent()) {
+    IF_ASSERT_FAILED(item->ownershipParent()) {
         return;
     }
 
@@ -867,6 +899,42 @@ void TLayout::layoutArpeggio(const Arpeggio* item, Arpeggio::LayoutData* ldata, 
     }
 }
 
+static Shape getChordsShape(const ChordBracket* item)
+{
+    Chord* owner = item->chord();
+    Shape result = owner->shape();
+    result.removeTypes({ ElementType::CHORD_BRACKET, ElementType::ARPEGGIO });
+    if (!owner->segment() || !owner->staff()) {
+        return result;
+    }
+
+    const track_idx_t startTrack = staff2track(owner->staffIdx());
+    const track_idx_t endTrack = startTrack + VOICES;
+
+    for (track_idx_t track = startTrack; track < endTrack; ++track) {
+        EngravingItem* e = owner->segment()->element(track);
+        if (track == owner->track()) {
+            continue;
+        }
+
+        if (!e || !e->isChord()) {
+            continue;
+        }
+
+        Chord* chord = toChord(e);
+        if (chord->vStaffIdx() != owner->vStaffIdx()) {
+            continue;
+        }
+
+        Shape chordShape = chord->shape();
+        chordShape.removeTypes({ ElementType::CHORD_BRACKET, ElementType::ARPEGGIO });
+        chordShape.translate(chord->pos() - owner->pos());
+        result.add(chordShape);
+    }
+
+    return result;
+}
+
 void TLayout::layoutChordBracket(const ChordBracket* item, Arpeggio::LayoutData* ldata, const LayoutConfiguration& conf)
 {
     double spatium = item->spatium();
@@ -888,13 +956,12 @@ void TLayout::layoutChordBracket(const ChordBracket* item, Arpeggio::LayoutData*
     ldata->setMag(item->staff() ? item->staff()->staffMag(item->tick()) : item->mag());
     ldata->magS = conf.magS(ldata->mag());
 
-    ldata->setShape(Shape(RectF(0.0, ldata->top, item->hookLength().toMM(spatium), ldata->bottom), item));
+    ldata->setShape(Shape(RectF(0.0, ldata->top, item->absoluteFromSpatium(item->hookLength()), ldata->bottom).normalized(), item));
 
     const Note* upnote = item->chord()->upNote();
     ldata->setPosY(upnote->y() + upnote->ldata()->bbox().top());
 
-    Shape chordShape = item->chord()->shape();
-    chordShape.removeTypes({ ElementType::CHORD_BRACKET, ElementType::ARPEGGIO });
+    Shape chordShape = getChordsShape(item);
     Shape itemShape = item->shape().translated(PointF(0.0, item->ldata()->pos().y()));
     if (item->rightSide()) {
         double x = HorizontalSpacing::minHorizontalDistance(chordShape, itemShape, spatium);
@@ -940,7 +1007,7 @@ void TLayout::layoutArticulation(Articulation* item, Articulation::LayoutData* l
         Text* text = item->text();
         text->setXmlText(TConv::text(item->textType()));
         text->setTrack(item->track());
-        text->setParent(item);
+        text->setOwnershipParent(item);
         text->setSelected(item->selected());
 
         TextLayout::layoutBaseTextBase(item->text(), item->text()->mutldata());
@@ -981,41 +1048,43 @@ static double barLineWidth(const BarLine* item, const MStyle& style, double dotW
     double w = 0.0;
     switch (item->barLineType()) {
     case BarLineType::DOUBLE:
-        w = style.styleMM(Sid::doubleBarWidth) * 2.0
-            + style.styleMM(Sid::doubleBarDistance);
+        w = style.styleAbsolute(Sid::doubleBarWidth) * 2.0
+            + style.styleAbsolute(Sid::doubleBarDistance);
         break;
     case BarLineType::DOUBLE_HEAVY:
-        w = style.styleMM(Sid::endBarWidth) * 2.0
-            + style.styleMM(Sid::endBarDistance);
+        w = style.styleAbsolute(Sid::endBarWidth) * 2.0
+            + style.styleAbsolute(Sid::endBarDistance);
         break;
     case BarLineType::END_START_REPEAT:
-        w = style.styleMM(Sid::endBarWidth)
-            + style.styleMM(Sid::barWidth) * 2.0
-            + style.styleMM(Sid::endBarDistance) * 2.0
-            + style.styleMM(Sid::repeatBarlineDotSeparation) * 2.0
+        w = style.styleAbsolute(Sid::endBarWidth)
+            + style.styleAbsolute(Sid::barWidth) * 2.0
+            + style.styleAbsolute(Sid::endBarDistance) * 2.0
+            + style.styleAbsolute(Sid::repeatBarlineDotSeparation) * 2.0
             + dotWidth * 2;
         break;
     case BarLineType::START_REPEAT:
     case BarLineType::END_REPEAT:
-        w = style.styleMM(Sid::endBarWidth)
-            + style.styleMM(Sid::barWidth)
-            + style.styleMM(Sid::endBarDistance)
-            + style.styleMM(Sid::repeatBarlineDotSeparation)
+        w = style.styleAbsolute(Sid::endBarWidth)
+            + style.styleAbsolute(Sid::barWidth)
+            + style.styleAbsolute(Sid::endBarDistance)
+            + style.styleAbsolute(Sid::repeatBarlineDotSeparation)
             + dotWidth;
         break;
     case BarLineType::END:
     case BarLineType::REVERSE_END:
-        w = style.styleMM(Sid::endBarWidth)
-            + style.styleMM(Sid::barWidth)
-            + style.styleMM(Sid::endBarDistance);
+        w = style.styleAbsolute(Sid::endBarWidth)
+            + style.styleAbsolute(Sid::barWidth)
+            + style.styleAbsolute(Sid::endBarDistance);
         break;
     case BarLineType::BROKEN:
+        w = style.styleAbsolute(Sid::dashBarWidth);
+        break;
     case BarLineType::NORMAL:
     case BarLineType::DOTTED:
-        w = style.styleMM(Sid::barWidth);
+        w = style.styleAbsolute(Sid::barWidth);
         break;
     case BarLineType::HEAVY:
-        w = style.styleMM(Sid::endBarWidth);
+        w = style.styleAbsolute(Sid::endBarWidth);
         break;
     }
     return w;
@@ -1082,11 +1151,11 @@ void TLayout::layoutBarLine(const BarLine* item, BarLine::LayoutData* ldata, con
             r.unite(font->bbox(SymId::bracketTop, magS).translated(0, ldata->y1));
         } break;
         case BarLineType::END_REPEAT: {
-            double w1 = 0.0;
+            double w1 = font->width(SymId::reversedBracketTop, magS) - w;
             r.unite(font->bbox(SymId::reversedBracketTop, magS).translated(-w1, ldata->y1));
         } break;
         case BarLineType::END_START_REPEAT: {
-            double w1 = 0.0;
+            double w1 = font->width(SymId::reversedBracketTop, magS) - w;
             r.unite(font->bbox(SymId::reversedBracketTop, magS).translated(-w1, ldata->y1));
             r.unite(font->bbox(SymId::bracketTop, magS).translated(0, ldata->y1));
         } break;
@@ -1213,14 +1282,14 @@ void TLayout::layoutBarLine2(BarLine* item, LayoutContext& ctx)
             break;
         case BarLineType::END_REPEAT:
         {
-            double w1 = 0.0;               //symBbox(SymId::reversedBracketTop).width();
+            double w1 = item->symBbox(SymId::reversedBracketTop).x() - bbox.x();
             bbox.unite(item->symBbox(SymId::reversedBracketTop).translated(-w1, ldata->y1));
             bbox.unite(item->symBbox(SymId::reversedBracketBottom).translated(-w1, ldata->y2));
             break;
         }
         case BarLineType::END_START_REPEAT:
         {
-            double w1 = 0.0;               //symBbox(SymId::reversedBracketTop).width();
+            double w1 = item->symBbox(SymId::reversedBracketTop).x() - bbox.x();
             bbox.unite(item->symBbox(SymId::reversedBracketTop).translated(-w1, ldata->y1));
             bbox.unite(item->symBbox(SymId::reversedBracketBottom).translated(-w1, ldata->y2));
             bbox.unite(item->symBbox(SymId::bracketTop).translated(0, ldata->y1));
@@ -1250,7 +1319,7 @@ void TLayout::layoutBeam1(Beam* item, LayoutContext& ctx)
 void TLayout::layoutBend(const Bend* item, Bend::LayoutData* ldata)
 {
     LAYOUT_CALL_ITEM(item);
-    IF_ASSERT_FAILED(item->explicitParent()) {
+    IF_ASSERT_FAILED(item->ownershipParent()) {
         return;
     }
 
@@ -1345,29 +1414,94 @@ void TLayout::layoutBend(const Bend* item, Bend::LayoutData* ldata)
     ldata->setPos(PointF());
 }
 
-void TLayout::layoutHBox(const HBox* item, HBox::LayoutData* ldata, const LayoutContext& ctx)
+void TLayout::layoutHBox(const HBox* item, HBox::LayoutData* ldata, LayoutContext& ctx)
 {
     LAYOUT_CALL_ITEM(item);
     BoxLayout::layoutHBox(item, ldata, ctx);
 }
 
-void TLayout::layoutVBox(const VBox* item, VBox::LayoutData* ldata, const LayoutContext& ctx)
+void TLayout::layoutVBox(const VBox* item, VBox::LayoutData* ldata, LayoutContext& ctx)
 {
     LAYOUT_CALL_ITEM(item);
     BoxLayout::layoutVBox(item, ldata, ctx);
 }
 
-void TLayout::layoutFBox(const FBox* item, FBox::LayoutData* ldata, const LayoutContext& ctx)
+void TLayout::layoutFBox(const FBox* item, FBox::LayoutData* ldata, LayoutContext& ctx)
 {
     LAYOUT_CALL_ITEM(item);
 
     BoxLayout::layoutFBox(item, ldata, ctx);
 }
 
-void TLayout::layoutTBox(const TBox* item, TBox::LayoutData* ldata, const LayoutContext& ctx)
+void TLayout::layoutTBox(const TBox* item, TBox::LayoutData* ldata, LayoutContext& ctx)
 {
     LAYOUT_CALL_ITEM(item);
     BoxLayout::layoutTBox(item, ldata, ctx);
+}
+
+void TLayout::layoutBoxLineSegment(BoxLineSegment* item, LayoutContext&)
+{
+    LAYOUT_CALL_ITEM(item);
+    BoxLineSegment::LayoutData* ldata = item->mutldata();
+    const BoxLine* box = item->boxLine();
+
+    Fraction tick = item->tick();
+
+    // A continuation segment may be on a system whose staff type differs from the one at the spanner's start
+    if (!item->isSingleBeginType() && item->system()) {
+        if (const Measure* m = item->system()->firstMeasure()) {
+            tick = m->tick();
+        }
+    }
+
+    if (item->staff()) {
+        ldata->setMag(item->staff()->staffMag(tick));
+    }
+    const double staffHeight = item->staff() ? item->staff()->staffHeight(tick) : 0.0;
+    if (box->centerOnStaff()) {
+        ldata->setPosY(0.5 * staffHeight);
+    } else if (box->placeBelow()) {
+        ldata->setPosY(staffHeight);
+    }
+
+    ldata->move(item->defaultPos());
+    ldata->moveY(item->staffOffsetY());
+
+    const double w = item->pos2().x();
+    const double h = item->absoluteFromSpatium(box->boxHeight());
+
+    // Line y is the box's vertical centre when centred on the staff,
+    // otherwise its bottom edge when above and its top edge when below
+    if (box->centerOnStaff()) {
+        ldata->rect = RectF(0.0, -0.5 * h, w, h);
+    } else {
+        ldata->rect = box->placeAbove() ? RectF(0.0, -h, w, h) : RectF(0.0, 0.0, w, h);
+    }
+    ldata->closedLeft  = item->isSingleBeginType();
+    ldata->closedRight = item->isSingleEndType();
+
+    const RectF& r = ldata->rect;
+    const double lw2 = 0.5 * item->absoluteFromSpatium(box->lineWidth());
+    Shape shape;
+    shape.add(RectF(r.left(), r.top(), r.width(), 0.0).padded(lw2), item);
+    shape.add(RectF(r.left(), r.bottom(), r.width(), 0.0).padded(lw2), item);
+    if (ldata->closedLeft) {
+        shape.add(RectF(r.left(), r.top(), 0.0, r.height()).padded(lw2), item);
+    }
+    if (ldata->closedRight) {
+        shape.add(RectF(r.right(), r.top(), 0.0, r.height()).padded(lw2), item);
+    }
+    ldata->setShape(shape);
+
+    if (item->autoplaceApplies()) {
+        Autoplace::autoplaceSpannerSegment(item, ldata);
+    }
+}
+
+void TLayout::layoutBoxLine(BoxLine* item, LayoutContext& ctx)
+{
+    LAYOUT_CALL_ITEM(item);
+    layoutLine(static_cast<SLine*>(item), ctx);
 }
 
 void TLayout::layoutBracket(const Bracket* item, Bracket::LayoutData* ldata, const LayoutConfiguration& conf)
@@ -1379,6 +1513,7 @@ void TLayout::layoutBracket(const Bracket* item, Bracket::LayoutData* ldata, con
     }
 
     const_cast<Bracket*>(item)->setVisible(item->bi()->visible());
+
     ldata->braceSymbol = item->braceSymbol();
 
     switch (item->bracketType()) {
@@ -1386,7 +1521,7 @@ void TLayout::layoutBracket(const Bracket* item, Bracket::LayoutData* ldata, con
         String musicalSymbolFont = conf.styleSt(Sid::musicalSymbolFont);
         if (musicalSymbolFont == "Emmentaler" || musicalSymbolFont == "Gonville") {
             ldata->braceSymbol = SymId::noSym;
-            double w = conf.styleMM(Sid::akkoladeWidth);
+            double w = conf.styleAbsolute(Sid::akkoladeWidth);
             double h2 = ldata->bracketHeight * 0.5;
 
 #define XM(a) (a + 700) * w / 700
@@ -1417,7 +1552,7 @@ void TLayout::layoutBracket(const Bracket* item, Bracket::LayoutData* ldata, con
             ldata->path = path;
             ldata->setBbox(path.boundingRect());
             ldata->shape.add(ldata->bbox());
-            ldata->bracketWidth = w + conf.styleMM(Sid::akkoladeBarDistance);
+            ldata->bracketWidth = w + conf.styleAbsolute(Sid::akkoladeBarDistance);
         } else {
             if (item->braceSymbol() == SymId::noSym) {
                 ldata->braceSymbol = SymId::brace;
@@ -1426,12 +1561,12 @@ void TLayout::layoutBracket(const Bracket* item, Bracket::LayoutData* ldata, con
             double w = item->symWidth(ldata->braceSymbol) * item->magx();
             ldata->setBbox(RectF(0, 0, w, h));
             ldata->shape.add(ldata->bbox());
-            ldata->bracketWidth = w + conf.styleMM(Sid::akkoladeBarDistance);
+            ldata->bracketWidth = w + conf.styleAbsolute(Sid::akkoladeBarDistance);
         }
     }
     break;
     case BracketType::NORMAL: {
-        double w = conf.styleMM(Sid::bracketWidth) * .5;
+        double w = conf.styleAbsolute(Sid::bracketWidth) * .5;
         double bd = item->spatium() * (conf.styleSt(Sid::musicalSymbolFont) == "Leland" ? .5 : .25);
 
         Shape shape = RectF(-w, -bd, w * 2, 2 * (ldata->bracketHeight * 0.5 + bd));
@@ -1439,24 +1574,25 @@ void TLayout::layoutBracket(const Bracket* item, Bracket::LayoutData* ldata, con
         shape.add(item->symBbox(SymId::bracketBottom).translated(PointF(-w, bd + ldata->bracketHeight)));
         ldata->setShape(shape);
 
-        ldata->bracketWidth = conf.styleMM(Sid::bracketWidth) + conf.styleMM(Sid::bracketDistance);
+        ldata->bracketWidth = conf.styleAbsolute(Sid::bracketWidth) + conf.styleAbsolute(Sid::bracketDistance);
     }
     break;
-    case BracketType::SQUARE: {
-        double w = conf.styleMM(Sid::staffLineWidth) * .5;
+    case BracketType::SQUARE:
+    {
+        double w = conf.styleAbsolute(Sid::staffLineWidth) * .5;
         double x = -w;
         double y = -w;
         double h = (ldata->bracketHeight * 0.5 + w) * 2;
-        w += (.5 * item->spatium() + 3 * w);
+        w += (.5 * item->spatium() + 2 * w);
         ldata->setBbox(RectF(x, y, w, h));
         ldata->shape.add(ldata->bbox());
 
-        ldata->bracketWidth = conf.styleMM(Sid::staffLineWidth) / 2 + 0.5 * item->spatium();
+        ldata->bracketWidth = conf.styleAbsolute(Sid::staffLineWidth) / 2 + 0.5 * item->spatium();
     }
     break;
     case BracketType::LINE: {
         double _spatium = item->spatium();
-        double w = 0.67 * conf.styleMM(Sid::bracketWidth) * .5;
+        double w = 0.67 * conf.styleAbsolute(Sid::bracketWidth) * .5;
         double x = -w;
         double bd = _spatium * .25;
         double y = -bd;
@@ -1464,12 +1600,86 @@ void TLayout::layoutBracket(const Bracket* item, Bracket::LayoutData* ldata, con
         ldata->setBbox(RectF(x, y, w, h));
         ldata->shape.add(ldata->bbox());
 
-        ldata->bracketWidth = 0.67 * conf.styleMM(Sid::bracketWidth) + conf.styleMM(Sid::bracketDistance);
+        ldata->bracketWidth = 0.67 * conf.styleAbsolute(Sid::bracketWidth) + conf.styleAbsolute(Sid::bracketDistance);
     }
     break;
+    case BracketType::GROUP:
+        layoutGroupBracket(item, ldata, conf);
+        break;
     case BracketType::NO_BRACKET:
         break;
     }
+}
+
+void TLayout::layoutGroupBracket(const Bracket* item, Bracket::LayoutData* ldata, const LayoutConfiguration& conf)
+{
+    BracketItem* bracketItem = item->bracketItem();
+
+    double w = conf.styleAbsolute(Sid::groupBracketLineWidth) * 0.5;
+    double x = 0.0;
+    double y = -w;
+    double h = (ldata->bracketHeight * 0.5 + w) * 2;
+    double width = conf.styleAbsolute(Sid::groupBracketHookLen);
+
+    ldata->bracketWidth = std::max(width, 2 * w);
+
+    Shape shape;
+    shape.add(RectF(x, y, width, h), item);
+    ldata->setShape(shape);
+
+    if (!item->text()) {
+        Text* bracketText = new Text(const_cast<Bracket*>(item), TextStyleType::GROUP_BRACKET);
+        bracketText->setSelected(item->selected());
+        bracketText->setGenerated(true);
+        const_cast<Bracket*>(item)->setText(bracketText);
+    }
+
+    Text* text = item->text();
+    text->setVisible(bracketItem->visible() && bracketItem->showText());
+    text->setAlign(Align(text->align().horizontal, AlignV::VCENTER));
+    text->setPosition(AlignH::HCENTER);
+
+    Orientation textOrientation = conf.styleV(Sid::groupBracketTextOrientation).value<Orientation>();
+    text->setTextAngle(textOrientation == Orientation::VERTICAL ? -90.0 : 0.0);
+
+    double textPadding = 0.5 * item->spatium();
+    double bracketHeight = item->ldata()->bbox().height();
+    double minHeight = bracketHeight - 6 * textPadding;
+
+    if (textOrientation == Orientation::HORIZONTAL) {
+        text->setXmlText(item->labelType() == InstrumentNameType::LONG ? bracketItem->longName() : bracketItem->shortName());
+        layoutText(text, text->mutldata());
+    } else {
+        // Vertical labels ignore labelType(): use the long name if it fits, otherwise the short name
+        text->setXmlText(bracketItem->longName());
+        layoutText(text, text->mutldata());
+        if (text->ldata()->bbox().height() > minHeight) {
+            text->setXmlText(bracketItem->shortName());
+            layoutText(text, text->mutldata());
+        }
+    }
+
+    text->mutldata()->setPosY(bracketHeight / 2);
+
+    switch (conf.styleV(Sid::groupBracketTextAlign).value<DirectionH>()) {
+    case DirectionH::AUTO:
+    {
+        text->mutldata()->setPosX(0.0);
+        if (text->visible()) {
+            RectF mask = text->ldata()->bbox().translated(text->pos()).padded(textPadding);
+            ldata->setMask(mask);
+        }
+        break;
+    }
+    case DirectionH::LEFT:
+        text->mutldata()->setPosX(-text->mutldata()->bbox().right() - textPadding);
+        break;
+    case DirectionH::RIGHT:
+        text->mutldata()->setPosX(-text->mutldata()->bbox().left() + textPadding);
+    }
+
+    shape.add(text->ldata()->shape().translated(text->pos()));
+    ldata->setShape(shape);
 }
 
 void TLayout::layoutBreath(const Breath* item, Breath::LayoutData* ldata, const LayoutConfiguration& conf)
@@ -1477,20 +1687,30 @@ void TLayout::layoutBreath(const Breath* item, Breath::LayoutData* ldata, const 
     LAYOUT_CALL_ITEM(item);
     LD_INDEPENDENT;
 
-    if (ldata->isValid()) {
-        return;
-    }
+    // TODO review with all other instances of this
+    // if (ldata->isValid()) {
+    // return;
+    // }
 
     const double voiceOffset = item->placeBelow() ? item->staff()->staffHeight(item->tick()) : 0.0;
     if (item->isCaesura()) {
-        ldata->setPosY(item->spatium() + voiceOffset);
+        if (item->symId() == SymId::chantCaesura) {
+            // special handling for chant caesura, which is higher than the normal one
+            ldata->setPosY(1.5 * item->spatium() + voiceOffset);
+        } else {
+            ldata->setPosY(item->symHeight(item->symId()) / 2 + voiceOffset);
+        }
     } else if ((conf.styleSt(Sid::musicalSymbolFont) == "Emmentaler") && (item->symId() == SymId::breathMarkComma)) {
-        ldata->setPosY(0.5 * item->spatium() + voiceOffset);
+        const double shift = item->placeBelow() ? -0.5 * item->spatium() + item->symHeight(item->symId()) : 0.5 * item->spatium();
+        ldata->setPosY(shift + voiceOffset);
     } else {
-        ldata->setPosY(-0.5 * item->spatium() + voiceOffset);
+        const double shift = item->placeBelow() ? 0.5 * item->spatium() + item->symHeight(item->symId()) : -0.5 * item->spatium();
+        ldata->setPosY(shift + voiceOffset);
     }
 
     ldata->setBbox(item->symBbox(item->symId()));
+
+    ldata->setPosX(-ldata->bbox().right());
 }
 
 void TLayout::layoutChord(Chord* item, LayoutContext& ctx)
@@ -1502,7 +1722,7 @@ void TLayout::layoutChord(Chord* item, LayoutContext& ctx)
 void TLayout::layoutChordLine(const ChordLine* item, ChordLine::LayoutData* ldata, const LayoutConfiguration& conf)
 {
     LAYOUT_CALL_ITEM(item);
-    IF_ASSERT_FAILED(item->explicitParent()) {
+    IF_ASSERT_FAILED(item->ownershipParent()) {
         return;
     }
 
@@ -1527,31 +1747,7 @@ void TLayout::layoutChordLine(const ChordLine* item, ChordLine::LayoutData* ldat
 
     ldata->setMag(item->chord()->mag());
 
-    if (!item->modified()) {
-        double x2 = 0;
-        double y2 = 0;
-        double baseLength = spatium * item->chord()->intrinsicMag();
-        double horBaseLength = 1.2 * baseLength;     // let the symbols extend a bit more horizontally
-        x2 += item->isToTheLeft() ? -horBaseLength : horBaseLength;
-        y2 += item->isBelow() ? baseLength : -baseLength;
-        if (item->chordLineType() != ChordLineType::NOTYPE && !item->isWavy()) {
-            PainterPath path;
-            if (!item->isToTheLeft()) {
-                if (item->isStraight()) {
-                    path.lineTo(x2, y2);
-                } else {
-                    path.cubicTo(x2 / 2, 0.0, x2, y2 / 2, x2, y2);
-                }
-            } else {
-                if (item->isStraight()) {
-                    path.lineTo(x2, y2);
-                } else {
-                    path.cubicTo(0.0, y2 / 2, x2 / 2, y2, x2, y2);
-                }
-            }
-            ldata->path = path;
-        }
-    }
+    layoutChordLinePath(item, ldata, spatium, item->chordMag());
 
     double x = 0.0;
     double y = noteLD->pos().y();
@@ -1620,36 +1816,69 @@ void TLayout::layoutChordLine(const ChordLine* item, ChordLine::LayoutData* ldat
     }
 }
 
+void TLayout::layoutChordLinePath(const ChordLine* item, ChordLine::LayoutData* ldata, double spatium, double mag)
+{
+    ldata->path = PainterPath();
+    if (item->chordLineType() == ChordLineType::NOTYPE || item->isWavy()) {
+        return;
+    }
+
+    const ChordLine::Points defaultPoints = item->defaultPoints();
+    const ChordLine::Points& offsets = item->bezierOffsets();
+    ChordLine::Points points;
+    for (size_t i = 0; i < points.size(); ++i) {
+        points[i] = (defaultPoints[i] * spatium + offsets[i]) * mag;
+    }
+
+    PainterPath path;
+    path.moveTo(points[size_t(ChordLine::Point::START)]);
+    if (item->isStraight()) {
+        path.lineTo(points[size_t(ChordLine::Point::END)]);
+    } else {
+        path.cubicTo(points[size_t(ChordLine::Point::BEZIER1)], points[size_t(ChordLine::Point::BEZIER2)],
+                     points[size_t(ChordLine::Point::END)]);
+    }
+    ldata->path = path;
+}
+
 void TLayout::layoutClef(const Clef* item, Clef::LayoutData* ldata, const LayoutConfiguration& conf)
 {
     LAYOUT_CALL_ITEM(item);
     LD_INDEPENDENT;
 
-    if (ldata->isValid()) {
-        return;
-    }
-
     // determine current number of lines and line distance
     int lines = 5;
-    double lineDist = 1.0;
+    Spatium lineDist = 1.0_sp;
     int stepOffset = 0;
-    double staffOffsetY = 0;
+    Spatium staffOffsetY = 0_sp;
 
     Segment* clefSeg  = item->segment();
 
     // check clef visibility and type compatibility
     if (clefSeg && item->staff()) {
-        const Fraction tick = clefSeg->measure()->tick();
+        StaffType* stVisibility = item->staff()->staffType(item->tick());
+        bool show = stVisibility->genClef();            // check staff type allows clef display
+
+        const bool endOfMeasureClef = clefSeg->rtick() == clefSeg->measure()->ticks();
+        const Fraction tick = endOfMeasureClef && !item->isTrailer() ? item->tick() : clefSeg->measure()->tick();
+
         const Fraction tickPrev = tick - Fraction::eps();
+
+        if (item->staff()->isJianpuStaff(tick)) {
+            ldata->setShape(Shape());
+            ldata->setBbox(RectF());
+            ldata->symId = SymId::noSym;
+            return; // Jianpu do not need to show clef
+        }
+
         const StaffType* st = item->staff()->staffType(tick);
         const StaffType* stPrev = !tickPrev.negative() ? item->staff()->staffType(tickPrev) : nullptr;
-        bool show = st->genClef();            // check staff type allows clef display
         StaffGroup staffGroup = st->group();
         const bool hideClef = st->isTabStaff() ? conf.styleB(Sid::hideTabClefAfterFirst) : !conf.styleB(Sid::genClef);
 
         // if not tab, use instrument->useDrumset to set staffGroup (to allow pitched to unpitched in same staff)
         if (staffGroup != StaffGroup::TAB) {
-            staffGroup = item->staff()->part()->instrument(item->tick())->useDrumset() ? StaffGroup::PERCUSSION : StaffGroup::STANDARD;
+            staffGroup = item->originPart()->instrument(item->tick())->useDrumset() ? StaffGroup::PERCUSSION : StaffGroup::STANDARD;
         }
 
         // check clef is compatible with staff type group:
@@ -1665,6 +1894,7 @@ void TLayout::layoutClef(const Clef* item, Clef::LayoutData* ldata, const Layout
 
         // if clef not to show or not compatible with staff group
         if (!show) {
+            ldata->setShape(Shape());
             ldata->setBbox(RectF());
             ldata->symId = SymId::noSym;
             LOGD("invisible clef at tick %d(%d) staff %zu",
@@ -1672,16 +1902,16 @@ void TLayout::layoutClef(const Clef* item, Clef::LayoutData* ldata, const Layout
             return;
         }
         lines      = st->lines();             // init values from staff type
-        lineDist   = st->lineDistance().val();
+        lineDist   = st->lineDistance();
         stepOffset = st->stepOffset();
 
-        const double stOffset = st->yoffset().val();
-        const double stPrevOffset = stPrev && clefSeg->rtick() != Fraction(0, 1) ? stPrev->yoffset().val() : 0.0;
-        staffOffsetY = item->isHeader() ? 0.0 : stOffset - stPrevOffset;
+        const Spatium stOffset = st->yoffset();
+        const Spatium stPrevOffset = stPrev && clefSeg->rtick() != Fraction(0, 1) ? stPrev->yoffset() : 0.0_sp;
+        staffOffsetY = item->isHeader() ? 0.0_sp : stOffset - stPrevOffset;
     }
 
     double _spatium = item->spatium();
-    double yoff     = 0.0;
+    Spatium yoff     = 0.0_sp;
     if (item->clefType() != ClefType::INVALID && item->clefType() != ClefType::MAX) {
         ldata->symId = ClefInfo::symId(item->clefType());
         yoff = lineDist * (5 - ClefInfo::line(item->clefType()));
@@ -1718,7 +1948,7 @@ void TLayout::layoutClef(const Clef* item, Clef::LayoutData* ldata, const Layout
     Shape shape(item->symShapeWithCutouts(ldata->symId));
     bool isMidMeasureClef = item->isMidMeasureClef();
     double x = isMidMeasureClef ? -shape.right() : 0.0;
-    ldata->setPos(PointF(x, (yoff + (stepOffset * 0.5) + staffOffsetY) * _spatium));
+    ldata->setPos(PointF(x, (yoff + (Spatium(stepOffset) * 0.5) + staffOffsetY).toAbsolute(_spatium)));
     if (item->isMidMeasureClef()) {
         ldata->setShape(shape);
     } else {
@@ -1731,7 +1961,7 @@ void TLayout::layoutCapo(const Capo* item, Capo::LayoutData* ldata, const Layout
     LAYOUT_CALL_ITEM(item);
     //! NOTE Looks like it doesn't belong here
     if (item->shouldAutomaticallyGenerateText() || item->empty()) {
-        if (const Part* part = item->part()) {
+        if (const Part* part = item->originPart()) {
             if (const StringData* stringData = part->stringData(item->tick(), item->staff()->idx())) {
                 String text = item->generateText(stringData->strings());
                 const_cast<Capo*>(item)->setXmlText(text);
@@ -1798,6 +2028,21 @@ void TLayout::layoutDeadSlapped(const DeadSlapped* item, DeadSlapped::LayoutData
     }
 }
 
+void TLayout::layoutJianpuDurationLine(JianpuDurationLine* item, const LayoutContext& ctx)
+{
+    LAYOUT_CALL_ITEM(item);
+    double mag = item->mag();
+    JianpuDurationLine::LayoutData* ldata = item->mutldata();
+    ldata->setMag(mag);
+    ldata->lineWidth = ctx.conf().styleAbsolute(Sid::jianpuDurationLineThickness) * mag;
+    if (item->staff()) {
+        const_cast<JianpuDurationLine*>(item)->setColor(item->staff()->staffType(item->tick())->color());
+    }
+
+    double w2 = ldata->lineWidth * .5;
+    ldata->setBbox(0, -w2, ldata->len, 2 * w2);
+}
+
 void TLayout::layoutDynamic(Dynamic* item, Dynamic::LayoutData* ldata, const LayoutConfiguration& conf)
 {
     DynamicsLayout::layoutDynamic(item, ldata, conf);
@@ -1806,7 +2051,7 @@ void TLayout::layoutDynamic(Dynamic* item, Dynamic::LayoutData* ldata, const Lay
 void TLayout::layoutExpression(const Expression* item, Expression::LayoutData* ldata)
 {
     LAYOUT_CALL_ITEM(item);
-    IF_ASSERT_FAILED(item->explicitParent()) {
+    IF_ASSERT_FAILED(item->ownershipParent()) {
         return;
     }
 
@@ -1889,14 +2134,11 @@ void TLayout::layoutFermata(const Fermata* item, Fermata::LayoutData* ldata)
     ldata->setIsSkipDraw(false);
     ldata->setPos(PointF());
 
-    if (item->isStyled(Pid::OFFSET)) {
-        const_cast<Fermata*>(item)->setOffset(item->propertyDefault(Pid::OFFSET).value<PointF>());
-    }
-
     double x = 0.0;
     double y = item->placeAbove() ? 0.0 : item->staff()->staffHeight(item->tick());
     const Segment* s = item->segment();
-    const EngravingItem* e = s->element(item->track());
+    const track_idx_t layoutParentTrack = s->isType(SegmentType::BarLineTypes) ? item->staffIdx() * VOICES : item->track();
+    const EngravingItem* e = s->element(layoutParentTrack);
 
     if (e) {
         LD_CONDITION(e->ldata()->isSetBbox()); // e->shape()
@@ -1909,43 +2151,18 @@ void TLayout::layoutFermata(const Fermata* item, Fermata::LayoutData* ldata)
             const Rest* rest = toRest(e);
             x = rest->x() + rest->centerX();
         } else {
-            x = e->x() - e->shape().left() + e->width() * item->staff()->staffMag(Fraction(0, 1)) * .5;
+            x = e->x() + e->shape().left() + e->width() * item->staff()->staffMag(Fraction(0, 1)) * .5;
         }
     }
 
-    String name = String::fromAscii(SymNames::nameForSymId(item->symId()).ascii());
-    if (item->placeAbove()) {
-        if (name.endsWith(u"Below")) {
-            //! NOTE It is not clear whether SymId is layout data or given data.
-            const_cast<Fermata*>(item)->setSymId(SymNames::symIdByName(name.left(name.size() - 5) + u"Above"));
-        }
-    } else {
-        if (name.endsWith(u"Above")) {
-            //! NOTE It is not clear whether SymId is layout data or given data.
-            const_cast<Fermata*>(item)->setSymId(SymNames::symIdByName(name.left(name.size() - 5) + u"Below"));
-        }
-    }
-
-    ldata->setShape(Shape(item->symBbox(item->symId()), item));
+    ldata->symId = Fermata::symIdForFermataType(item->fermataType(), item->placeAbove());
+    ldata->setShape(Shape(item->symBbox(ldata->symId), item));
     x -= 0.5 * ldata->bbox().width();
 
-    if (item->isStyled(Pid::OFFSET)) {
-        y += item->offset().y();
-    }
-    Shape staffShape = item->segment()->staffShape(item->staffIdx());
-    staffShape.removeTypes({ ElementType::FERMATA });
-    if (item->placeAbove()) {
-        double minDist = ldata->shape().minVerticalDistance(staffShape) + item->minDistance().toMM(item->spatium());
-        y = std::min(y, -minDist);
-    } else {
-        double minDist = staffShape.minVerticalDistance(ldata->shape()) + item->minDistance().toMM(item->spatium());
-        y = std::max(y, minDist);
-    }
-    if (item->isStyled(Pid::OFFSET)) {
-        y -= item->offset().y();
-    }
-
     ldata->setPos(x, y);
+
+    PointF defaultPos = item->defaultPos();
+    ldata->move(defaultPos);
 
     if (item->autoplace()) {
         const Segment* s2 = item->segment();
@@ -2150,56 +2367,14 @@ static void layoutLines(const FiguredBass* item, FiguredBass::LayoutData* ldata,
     double printedLineLength = lastCR ? lastCR->pageX() - item->pageX() + 1.5 * item->spatium() : 3 * item->spatium();
     ldata->printedLineLength = printedLineLength;
 
-    // get duration indicator line(s) from page position of nextSegm
-    const std::vector<System*>& systems = ctx.dom().systems();
-    System* s1  = item->segment()->measure()->system();
-    System* s2  = nextSegm->measure()->system();
-    system_idx_t sysIdx1 = muse::indexOf(systems, s1);
-    system_idx_t sysIdx2 = muse::indexOf(systems, s2);
-
-    if (sysIdx2 == muse::nidx || sysIdx2 < sysIdx1) {
-        sysIdx2 = sysIdx1;
+    // get duration indicator line from page position of nextSegm
+    // TODO: lines on the following systems, when the duration ends on another system. The systems after
+    // the item's own may not have been laid out yet, so this needs an approach like that for spanners.
+    if (nextSegm->measure()->system() != item->segment()->measure()->system()) {
         nextSegm = item->segment()->next1();
-        // TODO
-        // During layout of figured bass next systems' numbers may be still
-        // undefined (then sysIdx2 == muse::nidx) or change in the future.
-        // A layoutSystem() approach similar to that for spanners should
-        // probably be implemented.
     }
-
-    system_idx_t i;
-    int len;
-    size_t segIdx = 0;
-    for (i = sysIdx1, segIdx = 0; i <= sysIdx2; ++i, ++segIdx) {
-        len = 0;
-        if (sysIdx1 == sysIdx2 || i == sysIdx1) {
-            // single line
-            len = nextSegm->pageX() - item->pageX() - 4;               // stop 4 raster units before next segm
-        } else if (i == sysIdx1) {
-            // initial line
-            double w   = s1->staff(item->staffIdx())->bbox().right();
-            double x   = s1->pageX() + w;
-            len = x - item->pageX();
-        } else if (i > 0 && i != sysIdx2) {
-            // middle line
-            LOGD("FiguredBass: duration indicator middle line not implemented");
-        } else if (i == sysIdx2) {
-            // end line
-            LOGD("FiguredBass: duration indicator end line not implemented");
-        }
-        // store length item, reusing array items if already present
-        if (lineLengths.size() <= segIdx) {
-            lineLengths.push_back(len);
-        } else {
-            lineLengths[segIdx] = len;
-        }
-    }
-    // if more array items than needed, truncate array
-    if (lineLengths.size() > segIdx) {
-        lineLengths.resize(segIdx);
-    }
-
-    ldata->lineLengths = lineLengths;
+    int len = nextSegm->pageX() - item->pageX() - 4;               // stop 4 raster units before next segm
+    ldata->lineLengths = { static_cast<double>(len) };
 }
 
 void TLayout::layoutFiguredBass(const FiguredBass* item, FiguredBass::LayoutData* ldata, const LayoutContext& ctx)
@@ -2211,6 +2386,7 @@ void TLayout::layoutFiguredBass(const FiguredBass* item, FiguredBass::LayoutData
 
     // BOUNDING BOX and individual item layout (if required)
     TextLayout::layoutBaseTextBase1(item, ldata);  // prepare structs and data expected by Text methods
+    ldata->move(item->defaultPos());
     // if element could be parsed into items, layout each element
     // Items list will be empty in edit mode (see FiguredBass::startEdit).
     // TODO: consider disabling specific layout in case text style is changed (tid() != TextStyleName::FIGURED_BASS).
@@ -2230,11 +2406,11 @@ void TLayout::layoutFiguredBass(const FiguredBass* item, FiguredBass::LayoutData
 void TLayout::layoutFingering(const Fingering* item, Fingering::LayoutData* ldata)
 {
     LAYOUT_CALL_ITEM(item);
-    IF_ASSERT_FAILED(item->explicitParent()) {
+    IF_ASSERT_FAILED(item->ownershipParent()) {
         return;
     }
 
-    Fraction tick = item->parentItem()->tick();
+    Fraction tick = item->ownershipParentItem()->tick();
     const Staff* st = item->staff();
     if (st && st->isTabStaff(tick)
         && (!st->staffType(tick)->showTabFingering() || item->textStyleType() == TextStyleType::STRING_NUMBER)) {
@@ -2254,12 +2430,6 @@ void TLayout::layoutFingering(const Fingering* item, Fingering::LayoutData* ldat
         bool tight   = voices && chord->notes().size() == 1 && !chord->beam() && item->textStyleType() != TextStyleType::STRING_NUMBER;
 
         double headWidth = note->bboxRightPos();
-
-        // update offset after drag
-        double rebase = 0.0;
-        if (ldata->offsetChanged() != OffsetChange::NONE && !tight) {
-            rebase = Autoplace::rebaseOffset(item, ldata);
-        }
 
         // temporarily exclude self from chord shape
         const_cast<Fingering*>(item)->setAutoplace(false);
@@ -2312,7 +2482,7 @@ void TLayout::layoutFingering(const Fingering* item, Fingering::LayoutData* ldat
                     // force extra space above staff & chord (but not other fingerings)
                     double top = 0.0;
                     if (chord->up() && chord->beam() && stem) {
-                        top = stem->y() + stem->ldata()->bbox().top();
+                        top = std::min(0.0, stem->y() + stem->ldata()->bbox().top());
                     } else {
                         const Note* un = chord->upNote();
                         top = std::min(0.0, un->y() + un->ldata()->bbox().top());
@@ -2321,12 +2491,6 @@ void TLayout::layoutFingering(const Fingering* item, Fingering::LayoutData* ldat
                     double diff = (ldata->bbox().bottom() + ldata->pos().y() + yd + note->y()) - top;
                     if (diff > 0.0) {
                         yd -= diff;
-                    }
-                    if (ldata->offsetChanged() != OffsetChange::NONE) {
-                        // user moved element within the skyline
-                        // we may need to adjust minDistance, yd, and/or offset
-                        bool inStaff = above ? r.bottom() + rebase > 0.0 : r.top() + rebase < item->staff()->staffHeight(item->tick());
-                        Autoplace::rebaseMinDistance(item, ldata, md, yd, sp, rebase, above, inStaff);
                     }
                     ldata->moveY(yd);
                 }
@@ -2348,7 +2512,7 @@ void TLayout::layoutFingering(const Fingering* item, Fingering::LayoutData* ldat
                     // force extra space below staff & chord (but not other fingerings)
                     double bottom;
                     if (!chord->up() && chord->beam() && stem) {
-                        bottom = stem->y() + stem->ldata()->bbox().bottom();
+                        bottom = std::max(vStaff->staffHeight(item->tick()), stem->y() + stem->ldata()->bbox().bottom());
                     } else {
                         const Note* dn = chord->downNote();
                         bottom = std::max(vStaff->staffHeight(item->tick()), dn->y() + dn->ldata()->bbox().bottom());
@@ -2358,20 +2522,14 @@ void TLayout::layoutFingering(const Fingering* item, Fingering::LayoutData* ldat
                     if (diff > 0.0) {
                         yd += diff;
                     }
-                    if (ldata->offsetChanged() != OffsetChange::NONE) {
-                        // user moved element within the skyline
-                        // we may need to adjust minDistance, yd, and/or offset
-                        bool inStaff = above ? r.bottom() + rebase > 0.0 : r.top() + rebase < item->staff()->staffHeight(item->tick());
-                        Autoplace::rebaseMinDistance(item, ldata, md, yd, sp, rebase, above, inStaff);
-                    }
                     ldata->moveY(yd);
                 }
             }
         } else if (item->textStyleType() == TextStyleType::LH_GUITAR_FINGERING) {
             // place to left of note
             double left = note->shape().left();
-            if (left - note->x() > 0.0) {
-                ldata->moveX(-left);
+            if (left + note->x() < 0.0) {
+                ldata->moveX(left);
             } else {
                 ldata->moveX(-note->x());
             }
@@ -2380,11 +2538,7 @@ void TLayout::layoutFingering(const Fingering* item, Fingering::LayoutData* ldat
 
         // restore autoplace
         const_cast<Fingering*>(item)->setAutoplace(true);
-    } else if (ldata->offsetChanged() != OffsetChange::NONE) {
-        // rebase horizontally too, as autoplace may have adjusted it
-        Autoplace::rebaseOffset(item, ldata, false);
     }
-    Autoplace::setOffsetChanged(item, ldata, false);
 }
 
 void TLayout::layoutFretDiagram(const FretDiagram* item, FretDiagram::LayoutData* ldata, const LayoutContext& ctx)
@@ -2393,16 +2547,16 @@ void TLayout::layoutFretDiagram(const FretDiagram* item, FretDiagram::LayoutData
     double spatium  = item->spatium() * item->userMag();
     ldata->stringLineWidth = spatium * 0.08;
     ldata->nutLineWidth = ((item->fretOffset() || !item->showNut()) ? ldata->stringLineWidth
-                           : ctx.conf().styleMM(Sid::fretNutThickness) * item->userMag());
+                           : ctx.conf().styleAbsolute(Sid::fretNutThickness) * item->userMag());
     ldata->nutY = -0.5 * (ldata->nutLineWidth - ldata->stringLineWidth);
-    ldata->stringDist = ctx.conf().styleMM(Sid::fretStringSpacing) * item->userMag();
-    ldata->fretDist = ctx.conf().styleMM(Sid::fretFretSpacing) * item->userMag();
+    ldata->stringDist = ctx.conf().styleAbsolute(Sid::fretStringSpacing) * item->userMag();
+    ldata->fretDist = ctx.conf().styleAbsolute(Sid::fretFretSpacing) * item->userMag();
     ldata->markerSize = ldata->stringDist * .8;
     ldata->markerY = ldata->nutY - 0.5 * ldata->nutLineWidth - ldata->markerSize - 0.20 * spatium;
     bool extendedStyle = item->style().styleB(Sid::fretStyleExtended);
     ldata->stringExtendTop = item->fretOffset() && extendedStyle ? -spatium * .2 : 0.0;
     ldata->stringExtendBottom = extendedStyle ? 0.5 * ldata->fretDist : 0.0;
-    ldata->dotDiameter = ctx.conf().styleMM(Sid::fretDotSpatiumSize) * item->userMag();
+    ldata->dotDiameter = ctx.conf().styleAbsolute(Sid::fretDotSpatiumSize) * item->userMag();
     ldata->gridHeight = 0.0;
 
     double shapeMarginAboveDiagram = ldata->fretDist * 1.5;
@@ -2480,7 +2634,7 @@ void TLayout::layoutFretDiagram(const FretDiagram* item, FretDiagram::LayoutData
 
     ldata->setShape(shape);
 
-    if (item->explicitParent()->isSegment()) {
+    if (item->ownershipParent()->isSegment()) {
         // We need to get the width of the notehead/rest in order to position the fret diagram correctly
         Segment* pSeg = item->segment();
         double noteheadWidth = 0.0;
@@ -2709,7 +2863,7 @@ void TLayout::layoutGraceNotesGroup(GraceNotesGroup* item, LayoutContext& ctx)
         xPos = std::min(xPos, xPosCross);
     }
     // Safety net in case the shape checks don't succeed
-    xPos = std::min(xPos, -double(ctx.conf().styleMM(Sid::graceToMainNoteDist) + firstGN->notes().front()->headWidth() / 2));
+    xPos = std::min(xPos, -double(ctx.conf().styleAbsolute(Sid::graceToMainNoteDist) + firstGN->notes().front()->headWidth() / 2));
 
     item->setPos(xPos, 0.0);
 
@@ -2742,10 +2896,11 @@ void TLayout::alignTabGraceNotesToMainStave(GraceNotesGroup* graceNotes, const S
 
     for (Chord* grace : *graceNotes) {
         Chord* linkedGrace = toChord(grace->findLinkedInStaff(notationStaff));
-        PointF linkedGracePos = linkedGrace->ldata()->pos();
-        if (linkedGrace) {
-            grace->setPos(linkedGracePos);
+        if (!linkedGrace) {
+            continue;
         }
+        PointF linkedGracePos = linkedGrace->ldata()->pos();
+        grace->setPos(linkedGracePos);
     }
 }
 
@@ -2769,6 +2924,7 @@ void TLayout::manageTempoChangeSnapping(GradualTempoChangeSegment* item, LayoutC
 void TLayout::doLayoutGradualTempoChangeSegment(GradualTempoChangeSegment* item, LayoutContext& ctx)
 {
     GradualTempoChangeSegment::LayoutData* ldata = item->mutldata();
+    ldata->setPosY(0.0);
 
     auto extendLineToSnappedItemAfter = [item](EngravingItem* itemAfter) {
         assert(itemAfter->isGradualTempoChangeSegment() || itemAfter->isTempoText());
@@ -2807,11 +2963,7 @@ void TLayout::doLayoutGradualTempoChangeSegment(GradualTempoChangeSegment* item,
 
     layoutTextLineBaseSegment(item, ctx);
 
-    if (item->isStyled(Pid::OFFSET)) {
-        item->roffset() = item->tempoChange()->propertyDefault(Pid::OFFSET).value<PointF>();
-    }
-
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
 }
 
 void TLayout::layoutGradualTempoChangeSegment(GradualTempoChangeSegment* item, LayoutContext& ctx)
@@ -2829,16 +2981,16 @@ void TLayout::layoutGradualTempoChange(GradualTempoChange* item, LayoutContext& 
     layoutLine(item, ctx);
 }
 
-void TLayout::layoutGuitarBend(GuitarBend* item, LayoutContext& ctx)
+void TLayout::layoutGuitarBend(GuitarBend* item, LayoutContext& ctx, System* system)
 {
     LAYOUT_CALL_ITEM(item);
     item->computeBendAmount();
 
-    GuitarBendLayout::updateSegmentsAndLayout(item, ctx);
+    GuitarBendLayout::updateSegmentsAndLayout(item, ctx, system);
 
     item->updateHoldLine();
     if (item->holdLine()) {
-        GuitarBendLayout::updateSegmentsAndLayout(item->holdLine(), ctx);
+        GuitarBendLayout::updateSegmentsAndLayout(item->holdLine(), ctx, system);
     }
 }
 
@@ -2864,7 +3016,19 @@ void TLayout::fillGuitarBendSegmentShape(const GuitarBendSegment* item, GuitarBe
 {
     LAYOUT_CALL_ITEM(item);
     Shape shape;
-    shape.add(ldata->bbox(), item);
+
+    const PainterPath& path = ldata->path();
+    if (path.elementCount() < 2) {
+        shape.add(ldata->bbox(), item);
+    } else {
+        shape.addPath(path, 0.5 * item->lineWidth(), 0.5 * item->spatium(), item);
+
+        const PolygonF& arrow = ldata->arrow();
+        if (!arrow.empty() && item->staff()->isTabStaff(item->tick())) {
+            shape.add(arrow.boundingRect(), item);
+        }
+    }
+
     if (!item->bendText()->empty()) {
         shape.add(item->bendText()->shape().translate(item->bendText()->pos()));
     }
@@ -3009,26 +3173,15 @@ void TLayout::layoutHairpinSegment(HairpinSegment* item, LayoutContext& ctx)
         item->setbbox(r.adjusted(-w * .5, -w * .5, w, w));
     }
 
-    if (!item->explicitParent()) {
+    if (!item->ownershipParent()) {
         item->setPos(PointF());
         item->roffset() = PointF();
         return;
     }
 
-    if (item->isStyled(Pid::OFFSET)) {
-        item->roffset() = item->hairpin()->propertyDefault(Pid::OFFSET).value<PointF>();
-    }
-
-    // rebase vertical offset on drag
-    if (ldata->offsetChanged() != OffsetChange::NONE) {
-        Autoplace::rebaseOffset(item, ldata);
-    }
-
     if (item->autoplace()) {
-        Autoplace::autoplaceSpannerSegment(item, ldata, item->spatium());
+        Autoplace::autoplaceSpannerSegment(item, ldata);
     }
-
-    Autoplace::setOffsetChanged(item, ldata, false);
 }
 
 void TLayout::manageHairpinSnapping(HairpinSegment* item, LayoutContext& ctx)
@@ -3064,12 +3217,15 @@ void TLayout::manageHairpinSnapping(HairpinSegment* item, LayoutContext& ctx)
         ldata->connectItemSnappedAfter(possibleSnapAfterElement);
     }
 
-    // In case of dynamics/expressions before or after, make space for them horizontally
-    double mag = item->staff()->staffMag(item);
-    double hairpinDistToDynOrExpr = ctx.conf().style().styleMM(Sid::autoplaceHairpinDynamicsDistance) * mag;
+    if (!item->autoplace()) {
+        return;
+    }
 
-    bool makeSpaceBefore = (doSnapBefore && possibleSnapBeforeElement->isTextBase())
-                           || (possibleSnapBeforeElement && possibleSnapBeforeElement->isDynamic());
+    double mag = item->staff()->staffMag(item);
+    double hairpinDistToDynOrExpr = ctx.conf().style().styleAbsolute(Sid::autoplaceHairpinDynamicsDistance) * mag;
+
+    bool makeSpaceBefore = possibleSnapBeforeElement && possibleSnapBeforeElement->isTextBase()
+                           && possibleSnapBeforeElement->autoplace();
 
     if (makeSpaceBefore && possibleSnapBeforeElement->findAncestor(ElementType::SYSTEM) == item->system()) {
         double xItemPos = possibleSnapBeforeElement->pageX() - item->system()->pageX();
@@ -3082,8 +3238,8 @@ void TLayout::manageHairpinSnapping(HairpinSegment* item, LayoutContext& ctx)
         }
     }
 
-    bool makeSpaceAfter = (doSnapAfter && possibleSnapAfterElement->isTextBase())
-                          || (possibleSnapAfterElement && possibleSnapAfterElement->isDynamic());
+    bool makeSpaceAfter = possibleSnapAfterElement && possibleSnapAfterElement->isTextBase()
+                          && possibleSnapAfterElement->autoplace();
 
     if (makeSpaceAfter && possibleSnapAfterElement->findAncestor(ElementType::SYSTEM) == item->system()) {
         double xItemPos = possibleSnapAfterElement->pageX() - item->system()->pageX();
@@ -3138,7 +3294,7 @@ void TLayout::layoutHammerOnPullOffSegment(HammerOnPullOffSegment* item, LayoutC
             endX = endChord->systemPos().x();
         } else {
             // The last endChord of this segment is in next system. Use end barline instead.
-            Segment* endSeg = system->lastMeasure()->last(SegmentType::BarLineType);
+            Segment* endSeg = system->lastMeasure()->last(SegmentType::BarLineTypes);
             endX = endSeg ? endSeg->systemPos().x() : endX;
         }
         if (startChord->stem() && endChord->stem() && startChord->up() == above && endChord->up() == above) {
@@ -3191,7 +3347,7 @@ void TLayout::layoutHarpPedalDiagram(const HarpPedalDiagram* item, HarpPedalDiag
     TextLayout::layoutBaseTextBase(item, ldata);
 
     if (item->autoplace()) {
-        const Segment* s = toSegment(item->explicitParent());
+        const Segment* s = toSegment(item->ownershipParent());
         const Measure* m = s->measure();
 
         LD_CONDITION(ldata->isSetPos());
@@ -3217,7 +3373,7 @@ void TLayout::layoutHarmonicMarkSegment(HarmonicMarkSegment* item, LayoutContext
 
     layoutTextLineBaseSegment(item, ctx);
 
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
 }
 
 void TLayout::layoutHarmony(Harmony* item, Harmony::LayoutData* ldata, const LayoutContext& ctx)
@@ -3243,7 +3399,7 @@ void TLayout::layoutHook(const Hook* item, Hook::LayoutData* ldata)
 void TLayout::layoutImage(const Image* item, Image::LayoutData* ldata)
 {
     LAYOUT_CALL_ITEM(item);
-    IF_ASSERT_FAILED(item->explicitParent()) {
+    IF_ASSERT_FAILED(item->layoutParent()) {
         return;
     }
 
@@ -3254,8 +3410,8 @@ void TLayout::layoutImage(const Image* item, Image::LayoutData* ldata)
 
     // if autoscale && inside a box, scale to box relevant size
     if (item->autoScale()
-        && ((item->explicitParent()->isHBox() || item->explicitParent()->isVBox()))) {
-        const EngravingItem::LayoutData* parentLD = item->parentItem()->ldata();
+        && ((item->layoutParent()->isHBox() || item->layoutParent()->isVBox()))) {
+        const EngravingItem::LayoutData* parentLD = item->layoutParent()->ldata();
 
         LD_CONDITION(parentLD->isSetBbox());
 
@@ -3289,7 +3445,7 @@ void TLayout::layoutInstrumentChange(const InstrumentChange* item, InstrumentCha
     TextLayout::layoutBaseTextBase(item, ldata);
 
     if (item->autoplace()) {
-        const Segment* s = toSegment(item->explicitParent());
+        const Segment* s = toSegment(item->ownershipParent());
         const Measure* m = s->measure();
         LD_CONDITION(ldata->isSetPos());
         LD_CONDITION(m->ldata()->isSetPos());
@@ -3314,7 +3470,7 @@ void TLayout::layoutInstrumentName(const InstrumentName* item, InstrumentName::L
 void TLayout::layoutJump(const Jump* item, Jump::LayoutData* ldata)
 {
     LAYOUT_CALL_ITEM(item);
-    LD_CONDITION(item->parentItem()->ldata()->isSetBbox());
+    LD_CONDITION(item->layoutParent()->ldata()->isSetBbox());
 
     TextLayout::layoutBaseTextBase(item, ldata);
 
@@ -3337,11 +3493,12 @@ void TLayout::layoutJump(const Jump* item, Jump::LayoutData* ldata)
         if (position == AlignH::LEFT) {
             const BarLine* blAbove = startRepeat || !measure->prevMeasure()
                                      ? measure->startBarLine(blAboveIdx) : measure->prevMeasure()->endBarLine(blAboveIdx);
-            double blWidth = startRepeat ? blAbove->width() : 0.0;
+            double blWidth = (startRepeat && blAbove) ? blAbove->width() : 0.0;
             xAdj += padding + blWidth;
         } else if (position == AlignH::RIGHT) {
             const BarLine* blAbove = measure->endBarLine(blAboveIdx);
-            xAdj -= blAbove->width() + padding;
+            double blWidth = blAbove ? blAbove->width() : 0.0;
+            xAdj -= blWidth + padding;
         }
     }
     ldata->moveX(xAdj);
@@ -3361,16 +3518,16 @@ static void keySigAddLayout(const KeySig* item, const LayoutConfiguration& conf,
     double step = _spatium * (item->staff() ? item->staff()->staffTypeForElement(item)->lineDistance().val() * 0.5 : 0.5);
     KeySym ks;
     ks.sym = sym;
-    double x = 0.0;
+    Spatium x = 0.0_sp;
     if (!ldata->keySymbols.empty()) {
         const KeySym& previous = ldata->keySymbols.back();
-        double accidentalGap = conf.styleS(Sid::keysigAccidentalDistance).val();
+        Spatium accidentalGap = conf.styleS(Sid::keysigAccidentalDistance);
         if (previous.sym != sym) {
             accidentalGap *= 2;
         } else if (previous.sym == SymId::accidentalNatural && sym == SymId::accidentalNatural) {
-            accidentalGap = conf.styleS(Sid::keysigNaturalDistance).val();
+            accidentalGap = conf.styleS(Sid::keysigNaturalDistance);
         }
-        double previousWidth = item->symWidth(previous.sym) / _spatium;
+        Spatium previousWidth = Spatium::fromAbsolute(item->symWidth(previous.sym), _spatium);
         x = previous.xPos + previousWidth + accidentalGap;
         bool isAscending = line < previous.line;
         SmuflAnchorId currentCutout = isAscending ? SmuflAnchorId::cutOutSW : SmuflAnchorId::cutOutNW;
@@ -3379,7 +3536,7 @@ static void keySigAddLayout(const KeySig* item, const LayoutConfiguration& conf,
         double currentCutoutY = line * step + cutout.y();
         double previousCutoutY = previous.line * step + item->symSmuflAnchor(previous.sym, previousCutout).y();
         if ((isAscending && currentCutoutY < previousCutoutY) || (!isAscending && currentCutoutY > previousCutoutY)) {
-            x -= cutout.x() / _spatium;
+            x -= Spatium::fromAbsolute(cutout.x(), _spatium);
         }
     }
     ks.xPos = x;
@@ -3399,14 +3556,35 @@ void TLayout::layoutKeySig(const KeySig* item, KeySig::LayoutData* ldata, const 
 
     ldata->setBbox(RectF());
     ldata->keySymbols.clear();
+    ldata->jianpuLabel = String();
 
-    const StaffType* st = item->staffType();
-    if (st && !st->genKeysig()) {
+    const Staff* staff = item->staff();
+    const StaffType* stVisibility = staff ? staff->staffType(item->tick()) : nullptr;
+    if (stVisibility && !stVisibility->genKeysig()) {
         return;
     }
+
+    const StaffType* st = item->staffType();
+    double spatium = item->spatium();
+
+    if (staff && staff->isJianpuStaff(item->tick())) {
+        // Jianpu staves show a numbering label (e.g. "1=C") in place of the standard ♭/♯ symbols
+        ldata->jianpuLabel = jianpuKeyLabel(item->keySigEvent());
+
+        const double height = (st ? st->jianpuBoxH() : spatium) * item->mag();
+        double width = 0.0;
+        if (!ldata->jianpuLabel.isEmpty()) {
+            Font font(st ? st->jianpuFont() : Font());
+            font.setPointSizeF(font.pointSizeF() * item->mag());
+            width = FontMetrics(font).width(ldata->jianpuLabel);
+        }
+        ldata->setPosY(item->staffOffsetY());
+        ldata->setBbox(0.0, -height * 0.5, width, height);
+        return;
+    }
+
     const Segment* s = item->segment();
     track_idx_t track = item->track();
-    double spatium = item->spatium();
     double step = spatium * (st ? st->lineDistance().val() * 0.5 : 0.5);
 
     // determine current clef for this staff
@@ -3431,7 +3609,7 @@ void TLayout::layoutKeySig(const KeySig* item, KeySig::LayoutData* ldata, const 
     const signed char* lines = ClefInfo::lines(clef);
 
     if (item->isCustom() && !item->isAtonal()) {
-        double accidentalGap = conf.styleS(Sid::keysigAccidentalDistance).val();
+        Spatium accidentalGap = conf.styleS(Sid::keysigAccidentalDistance);
         // add standard key accidentals first, if necessary
         for (int i = 1; i <= std::abs(t1) && std::abs(t1) <= 7; ++i) {
             bool drop = false;
@@ -3450,10 +3628,10 @@ void TLayout::layoutKeySig(const KeySig* item, KeySig::LayoutData* ldata, const 
                 ks.line = lines[lineIndexOffset + i];
                 if (!ldata->keySymbols.empty()) {
                     const KeySym& previous = ldata->keySymbols.back();
-                    double previousWidth = item->symWidth(previous.sym) / spatium;
+                    Spatium previousWidth = Spatium::fromAbsolute(item->symWidth(previous.sym), spatium);
                     ks.xPos = previous.xPos + previousWidth + accidentalGap;
                 } else {
-                    ks.xPos = 0;
+                    ks.xPos = 0_sp;
                 }
                 // TODO octave metters?
                 ldata->keySymbols.push_back(ks);
@@ -3466,10 +3644,10 @@ void TLayout::layoutKeySig(const KeySig* item, KeySig::LayoutData* ldata, const 
             int accIdx = (degree * 2 + 1) % 7; // C D E F ... index to F C G D index
             accIdx = flat ? 13 - accIdx : accIdx;
             int line = lines[accIdx] + cd.octAlt * 7;
-            double xpos = cd.xAlt;
+            Spatium xpos = cd.xAlt;
             if (!ldata->keySymbols.empty()) {
                 const KeySym& previous = ldata->keySymbols.back();
-                double previousWidth = item->symWidth(previous.sym) / spatium;
+                Spatium previousWidth = Spatium::fromAbsolute(item->symWidth(previous.sym), spatium);
                 xpos += previous.xPos + previousWidth + accidentalGap;
             }
             // if translated symbol if out of range, add key accidental followed by untranslated symbol
@@ -3486,7 +3664,7 @@ void TLayout::layoutKeySig(const KeySig* item, KeySig::LayoutData* ldata, const 
                     sym = cd.sym;
                 }
                 ldata->keySymbols.push_back(ks);
-                xpos += t1 < 0 ? 0.7 : 1; // flats closer
+                xpos += Spatium(t1 < 0 ? 0.7 : 1); // flats closer
             }
             // create symbol; natural only if is user defined
             if (sym != SymId::accidentalNatural || sym == cd.sym) {
@@ -3515,10 +3693,11 @@ void TLayout::layoutKeySig(const KeySig* item, KeySig::LayoutData* ldata, const 
         // AND we're not force hiding naturals (continuous mode)
         // AND key sig is CMaj/Amin OR style says they are on
         const Measure* pm = item->measure() ? item->measure()->prevMeasureMM() : nullptr;
+        const bool isCourtesy = s && (s->isType(SegmentType::CourtesyKeySigTypes) || !s->rtick().isZero());
+        const bool prevTrailerCourtesy = pm && !pm->sectionBreak() && (!pm->trailer() || !pm->hasCourtesyKeySig());
         if (!item->hideNaturals() && track != muse::nidx
             && (conf.styleI(Sid::keySigNaturals) != int(KeySigNatural::NONE) || (t1 == 0))
-            && ((s && (s->isType(SegmentType::CourtesyKeySigType) || !s->rtick().isZero()))
-                || (pm && !pm->sectionBreak() && !pm->hasCourtesyKeySig()))) {
+            && (isCourtesy || prevTrailerCourtesy)) {
             KeySigEvent prevKsEvent = item->staff() ? item->staff()->keySigEvent(item->tick() - Fraction::eps()) : KeySigEvent();
             int t2 = int(prevKsEvent.key());
 
@@ -3571,7 +3750,7 @@ void TLayout::layoutKeySig(const KeySig* item, KeySig::LayoutData* ldata, const 
                     layoutNaturals();
                 }
             } else if (prevKsEvent.custom()) {
-                Fraction prevKeyTick = Fraction::fromTicks(item->staff()->keyList()->currentKeyTick(
+                Fraction prevKeyTick = Fraction::fromTicks(item->staff()->keyList().currentKeyTick(
                                                                (item->tick() - Fraction::eps()).ticks()));
                 Segment* prevKsSeg = item->score()->tick2segment(prevKeyTick, true, SegmentType::KeySig);
                 if (prevKsSeg) {
@@ -3597,9 +3776,12 @@ void TLayout::layoutKeySig(const KeySig* item, KeySig::LayoutData* ldata, const 
 
     Shape keySigShape;
     for (const KeySym& ks : ldata->keySymbols) {
-        double x = ks.xPos * spatium;
+        double x = ks.xPos.toAbsolute(spatium);
         double y = ks.line * step;
-        keySigShape.add(item->symBbox(ks.sym).translated(x, y), item);
+        Shape ksShape = item->symShapeWithCutouts(ks.sym);
+        for (const ShapeElement& ksElem : ksShape.elements()) {
+            keySigShape.add(ksElem.translated(x, y), item);
+        }
     }
     ldata->setShape(keySigShape);
 }
@@ -3623,7 +3805,7 @@ void TLayout::layoutLayoutBreak(const LayoutBreak* item, LayoutBreak::LayoutData
     ldata->setShape(Shape(bbox, item));
 }
 
-void TLayout::layoutIndicatorIcon(const IndicatorIcon* item, IndicatorIcon::LayoutData* ldata)
+void TLayout::layoutSystemIndicatorIcon(const SystemIndicatorIcon* item, IndicatorIcon::LayoutData* ldata)
 {
     if (!item->configuration()->canLayoutIcons()) {
         return;
@@ -3642,7 +3824,7 @@ void TLayout::layoutIndicatorIcon(const IndicatorIcon* item, IndicatorIcon::Layo
         endMB = sli->systemLock()->endMB();
         if (item->selected()) {
             // Draw the range rect...
-            const SystemLock* lock = sli->systemLock();
+            const RangeLock* lock = sli->systemLock();
 
             double xStart = lock->startMB()->x();
             double xEnd = lock->endMB()->x() + lock->endMB()->width();
@@ -3673,10 +3855,11 @@ void TLayout::layoutIndicatorIcon(const IndicatorIcon* item, IndicatorIcon::Layo
         }
     }
 
-    for (const SystemLockIndicator* sli : item->system()->lockIndicators()) {
-        if (sli != item) {
+    for (const SystemLockIndicator* sli : item->system()->systemLockIndicators()) {
+        if (sli != item && sli->systemLock()->endMB() == endMB) {
+            const double sliWidth = FontMetrics(sli->font()).boundingRect(sli->iconCode()).width();
             // TODO: Rough spacing here
-            xOffset -= (sli->ldata()->bbox().width() * 2) - spatium;
+            xOffset -= (sliWidth * 2) - spatium;
         }
     }
 
@@ -3685,14 +3868,31 @@ void TLayout::layoutIndicatorIcon(const IndicatorIcon* item, IndicatorIcon::Layo
     ldata->setPos(PointF(x, -2.5 * spatium));
 
     // Ensure it goes behind notation and LayoutBreak
-    const_cast<IndicatorIcon*>(item)->setZ(-100);
+    const_cast<SystemIndicatorIcon*>(item)->setZ(-100);
+}
+
+void TLayout::layoutStaveSharingChange(const StaveSharingChange* item, IndicatorIcon::LayoutData* ldata)
+{
+    if (!item->configuration()->canLayoutIcons()) {
+        return;
+    }
+
+    const FontMetrics metrics(item->font());
+    const RectF iconBox = metrics.boundingRect(item->iconCode());
+
+    Shape shape;
+    shape.add(iconBox, item);
+    ldata->setShape(shape);
+    ldata->setPos(PointF(0.0, -2.5 * item->spatium()));
+
+    Autoplace::autoplaceSegmentElement(item, ldata, false);
 }
 
 static void _layoutLedgerLine(const LedgerLine* item, const LayoutContext& ctx, LedgerLine::LayoutData* ldata)
 {
     double chordMag = item->chord()->mag();
     ldata->setMag(chordMag);
-    ldata->lineWidth = ctx.conf().styleMM(Sid::ledgerLineWidth) * chordMag;
+    ldata->lineWidth = ctx.conf().styleAbsolute(Sid::ledgerLineWidth) * chordMag;
     if (item->staff()) {
         const_cast<LedgerLine*>(item)->setColor(item->staff()->staffType(item->tick())->color());
     }
@@ -3732,7 +3932,7 @@ void TLayout::layoutLetRingSegment(LetRingSegment* item, LayoutContext& ctx)
 
     layoutTextLineBaseSegment(item, ctx);
 
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
 }
 
 void TLayout::layoutLineSegment(LineSegment* item, LayoutContext& ctx)
@@ -3771,14 +3971,14 @@ void TLayout::layoutMeasureBase(MeasureBase* item, LayoutContext& ctx)
     layoutItem(item, ctx);
 }
 
-void TLayout::layoutBaseMeasureBase(const MeasureBase* item, MeasureBase::LayoutData* ldata, const LayoutContext& ctx)
+void TLayout::layoutBaseMeasureBase(const MeasureBase* item, MeasureBase::LayoutData* ldata, LayoutContext& ctx)
 {
     LD_CONDITION(ldata->isSetBbox());
 
     double x = ldata->bbox().width();
     for (EngravingItem* e : item->el()) {
         if (e->isLayoutBreak()) {
-            TLayout::layoutItem(e, const_cast<LayoutContext&>(ctx));
+            TLayout::layoutItem(e, ctx);
             EngravingItem::LayoutData* eldata = e->mutldata();
             double spatium = item->spatium();
             double y = 0.0;
@@ -3792,7 +3992,7 @@ void TLayout::layoutBaseMeasureBase(const MeasureBase* item, MeasureBase::Layout
             x += eldata->bbox().left() - 0.5 * spatium;
         } else if (e->isMarker() || e->isJump()) {
         } else {
-            layoutItem(e, const_cast<LayoutContext&>(ctx));
+            layoutItem(e, ctx);
         }
     }
 }
@@ -3919,7 +4119,7 @@ void TLayout::layoutMeasureRepeatExtender(const MeasureRepeat* item, MeasureRepe
     double xEnd = MeasureLayout::getMeasureStartEndPos(endMeasure, endMeasure->first(SegmentType::ChordRest), staffIdx,
                                                        /*needHeaderException*/ false, /*modernMRest*/ true, ctx).x2;
 
-    double margin = ctx.conf().styleMM(Sid::multiMeasureRestMargin);
+    double margin = ctx.conf().styleAbsolute(Sid::multiMeasureRestMargin);
     xStart += margin;
     xEnd -= margin;
 
@@ -3967,7 +4167,7 @@ void TLayout::layoutMMRest(const MMRest* item, MMRest::LayoutData* ldata, const 
     //! NOTE This is not look like layout data, perhaps this is should be set not here
     ldata->number = item->measure()->mmRestCount();
     ldata->setNumberSym(ldata->number);
-    ldata->yNumberPos = ctx.conf().styleMM(Sid::mmRestNumberPos);
+    ldata->yNumberPos = ctx.conf().styleAbsolute(Sid::mmRestNumberPos);
 
     const Staff* staff = item->staff();
     if (staff->lines(item->tick()) == 1) {
@@ -3979,7 +4179,7 @@ void TLayout::layoutMMRest(const MMRest* item, MMRest::LayoutData* ldata, const 
         double symsWidth = 0.0;
 
         int remaining = ldata->number;
-        double spacing = ctx.conf().styleMM(Sid::mmRestOldStyleSpacing);
+        double spacing = ctx.conf().styleAbsolute(Sid::mmRestOldStyleSpacing);
         SymId sym;
 
         while (remaining > 0) {
@@ -4032,7 +4232,11 @@ void TLayout::layoutNote(const Note* item, Note::LayoutData* ldata)
     }
 
     bool useTablature = item->staff() && item->staff()->isTabStaff(item->chord()->tick());
+    bool useJianpu = item->staff() && item->staff()->isJianpuStaff(item->chord()->tick());
     ldata->useTablature.set_value(useTablature);
+    ldata->fretString = String();
+    ldata->jianpuDigit = String();
+    ldata->jianpuAccidental = String();
 
     RectF noteBBox;
     if (useTablature) {
@@ -4043,21 +4247,23 @@ void TLayout::layoutNote(const Note* item, Note::LayoutData* ldata)
         const Staff* st = item->staff();
         const StaffType* tab = st->staffTypeForElement(item);
         // not complete but we need systems to be laid out to add parenthesis
+        String fretString;
         if (item->fixed()) {
-            const_cast<Note*>(item)->setFretString(u"/");
+            fretString = u"/";
         } else {
-            const_cast<Note*>(item)->setFretString(tab->fretString(std::fabs(item->fret()), item->string(), item->deadNote()));
+            fretString = tab->fretString(std::fabs(item->fret()), item->string(), item->deadNote());
 
             if (item->negativeFretUsed() && !item->deadNote()) {
-                const_cast<Note*>(item)->setFretString(u"-" + item->fretString());
+                fretString = u"-" + fretString;
             }
 
             if (item->displayFret() == Note::DisplayFretOption::ArtificialHarmonic) {
-                const_cast<Note*>(item)->setFretString(String(u"%1 <%2>").arg(item->fretString(), String::number(item->harmonicFret())));
+                fretString = String(u"%1 <%2>").arg(fretString, String::number(item->harmonicFret()));
             } else if (item->displayFret() == Note::DisplayFretOption::NaturalHarmonic) {
-                const_cast<Note*>(item)->setFretString(String(u"<%1>").arg(String::number(item->harmonicFret())));
+                fretString = String(u"<%1>").arg(String::number(item->harmonicFret()));
             }
         }
+        ldata->fretString = fretString;
 
         double w = item->tabHeadWidth(tab);
         double mags = item->magS();
@@ -4065,13 +4271,29 @@ void TLayout::layoutNote(const Note* item, Note::LayoutData* ldata)
         double height = item->deadNote() ? tab->deadFretBoxH() : tab->fretBoxH();
 
         noteBBox = RectF(0, y * mags, w, height * mags);
-    } else {
-        if (item->deadNote()) {
-            const_cast<Note*>(item)->setHeadGroup(NoteHeadGroup::HEAD_CROSS);
-        } else if (item->harmonic()) {
-            const_cast<Note*>(item)->setHeadGroup(NoteHeadGroup::HEAD_DIAMOND);
-        }
+    } else if (useJianpu) {
+        const Staff* st = item->staff();
+        const StaffType* jianpu = st->staffTypeForElement(item);
 
+        KeySigEvent ks = st->keySigEvent(item->chord()->tick());
+        KeyMode mode;
+        int tonicTpc;
+        jianpuKeyMapping(ks, mode, tonicTpc);
+        String accName, stepName;
+        tpc2Jianpu(item->tpc(), tonicTpc, mode, accName, stepName);
+        Tie* tieBack = item->tieBackNonPartial();
+        if (tieBack && tieBack->startNote()->tpc() == item->tpc()) {
+            // tied continuation: accidental was already shown on the tied-from note
+            accName = String();
+        }
+        ldata->jianpuDigit = stepName;
+        ldata->jianpuAccidental = jianpuAccidentalMark(accName);
+
+        double width = item->headWidth();
+        double height = jianpu->jianpuBoxH() * item->magS();
+
+        noteBBox = RectF(0, -height * .5, width, height);
+    } else {
         SymId nh = item->noteHead();
         ldata->cachedNoteheadSym.set_value(nh);
 
@@ -4149,6 +4371,10 @@ void TLayout::fillNoteShape(const Note* item, Note::LayoutData* ldata)
         }
     }
 
+    for (JianpuOctaveDot* octaveDot : item->jianpuOctaveDots()) {
+        shape.add(octaveDot->ldata()->bbox().translated(octaveDot->pos()), octaveDot);
+    }
+
     ldata->setShape(shape);
 }
 
@@ -4162,6 +4388,19 @@ void TLayout::layoutNoteDot(const NoteDot* item, NoteDot::LayoutData* ldata)
     }
 
     ldata->setBbox(item->symBbox(SymId::augmentationDot));
+}
+
+void TLayout::layoutJianpuOctaveDot(JianpuOctaveDot* item, LayoutContext& ctx)
+{
+    LAYOUT_CALL_ITEM(item);
+    JianpuOctaveDot::LayoutData* ldata = item->mutldata();
+
+    double mag = item->note()->mag();
+    ldata->setMag(mag);
+    ldata->radius = ctx.conf().styleAbsolute(Sid::jianpuOctaveDotRadius) * mag;
+
+    double diameter = ldata->radius * 2;
+    ldata->setBbox(0, -ldata->radius, ldata->len, diameter);
 }
 
 void TLayout::layoutOrnament(const Ornament* item, Ornament::LayoutData* ldata, const LayoutConfiguration& conf)
@@ -4217,11 +4456,11 @@ void TLayout::layoutOrnament(const Ornament* item, Ornament::LayoutData* ldata, 
 void TLayout::layoutOrnamentCueNote(Ornament* item, LayoutContext& ctx)
 {
     LAYOUT_CALL_ITEM(item);
-    if (!item->explicitParent()) {
+    if (!item->ownershipParent()) {
         return;
     }
 
-    Chord* parentChord = toChord(item->parentItem());
+    Chord* parentChord = toChord(item->chordRest());
     Chord* cueNoteChord = item->cueNoteChord();
 
     if (!cueNoteChord) {
@@ -4268,7 +4507,59 @@ void TLayout::layoutOttavaSegment(OttavaSegment* item, LayoutContext& ctx)
 
     layoutTextLineBaseSegment(item, ctx);
 
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
+}
+
+void TLayout::layoutPageLockIndicator(const PageLockIndicator* item, PageLockIndicator::LayoutData* ldata)
+{
+    if (!item->configuration()->canLayoutIcons()) {
+        return;
+    }
+    const Page* page = item->page();
+    const System* sys = item->system();
+
+    IF_ASSERT_FAILED(page && sys) {
+        return;
+    }
+
+    Shape shape;
+
+    const double spatium = item->spatium();
+
+    const FontMetrics metrics(item->font());
+    const RectF iconBox = metrics.boundingRect(item->iconCode());
+    shape.add(iconBox, item);
+
+    const double borderWidth = iconBox.height() + spatium;
+    const double borderPadding = 2 * spatium;
+    const double iconInset = (borderWidth - iconBox.width()) / 2;
+    PointF posOnPage = PointF(page->width() - borderPadding - iconBox.width() - iconBox.left() - iconInset,
+                              page->height() - borderPadding - iconInset);
+    PointF posOnSystem = posOnPage - sys->pos();
+    ldata->setPos(posOnSystem);
+
+    if (item->selected()) {
+        // Outer range rectangle
+        RectF rangeRect = page->shape().bbox();
+        PointF rectPagePos = rangeRect.topLeft() - ldata->pos() - sys->pos();
+        rangeRect.translate(rectPagePos);
+        rangeRect.adjust(borderPadding, borderPadding, -borderPadding, -borderPadding);
+        ldata->rangeRect = rangeRect;
+
+        // Inner rectangle cutout
+        // Leaves border with rounded corners when painted
+        RectF innerRect = rangeRect.adjusted(borderWidth, borderWidth, -borderWidth, -borderWidth);
+        ldata->innerRangeRect = innerRect;
+        shape.add(RectF(PointF(rangeRect.left(),  rangeRect.top()),     PointF(rangeRect.right(),   innerRect.top())));       // top
+        shape.add(RectF(PointF(rangeRect.left(),  innerRect.bottom()),  PointF(rangeRect.right(),   rangeRect.bottom())));    // bottom
+        shape.add(RectF(PointF(rangeRect.left(),  innerRect.top()),     PointF(innerRect.left(),    innerRect.bottom())));    // left
+        shape.add(RectF(PointF(innerRect.right(), innerRect.top()),     PointF(rangeRect.right(),   innerRect.bottom())));     // right
+    }
+
+    ldata->setShape(shape);
+
+    // Ensure it goes behind notation and LayoutBreak
+    const_cast<PageLockIndicator*>(item)->setZ(-100);
 }
 
 void TLayout::layoutPalmMute(PalmMute* item, LayoutContext& ctx)
@@ -4292,7 +4583,7 @@ void TLayout::layoutPalmMuteSegment(PalmMuteSegment* item, LayoutContext& ctx)
 
     layoutTextLineBaseSegment(item, ctx);
 
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
 }
 
 void TLayout::layoutParenthesis(Parenthesis* item, Parenthesis::LayoutData* ldata, const LayoutContext& ctx)
@@ -4312,9 +4603,6 @@ void TLayout::layoutPedalSegment(PedalSegment* item, LayoutContext& ctx)
     PedalSegment::LayoutData* ldata = item->mutldata();
 
     layoutTextLineBaseSegment(item, ctx);
-    if (item->isStyled(Pid::OFFSET)) {
-        item->roffset() = item->pedal()->propertyDefault(Pid::OFFSET).value<PointF>();
-    }
 
     Text* endText = item->endText();
     if (endText && !endText->empty() && ldata->npoints > 0) { // Rosette
@@ -4326,7 +4614,7 @@ void TLayout::layoutPedalSegment(PedalSegment* item, LayoutContext& ctx)
         }
         endText->mutldata()->setPosX(xEndText);
 
-        double lineTextGap = item->getProperty(Pid::GAP_BETWEEN_TEXT_AND_LINE).value<Spatium>().toMM(item->spatium());
+        double lineTextGap = item->absoluteFromSpatium(item->getProperty(Pid::GAP_BETWEEN_TEXT_AND_LINE).value<Spatium>());
         PointF& endOfLine = ldata->points.at(ldata->npoints - 1);
         endOfLine.setX(xEndText - lineTextGap);
 
@@ -4335,7 +4623,7 @@ void TLayout::layoutPedalSegment(PedalSegment* item, LayoutContext& ctx)
         ldata->setShape(sh);
     }
 
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
 }
 
 void TLayout::layoutPickScrapeSegment(PickScrapeSegment* item, LayoutContext& ctx)
@@ -4343,7 +4631,7 @@ void TLayout::layoutPickScrapeSegment(PickScrapeSegment* item, LayoutContext& ct
     LAYOUT_CALL_ITEM(item);
     PickScrapeSegment::LayoutData* ldata = item->mutldata();
     layoutTextLineBaseSegment(item, ctx);
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
 }
 
 void TLayout::layoutPlayCountText(PlayCountText* item, TextBase::LayoutData* ldata)
@@ -4393,7 +4681,7 @@ void TLayout::layoutPlayTechAnnotation(const PlayTechAnnotation* item, PlayTechA
     }
 
     if (item->autoplace()) {
-        const Segment* s = toSegment(item->explicitParent());
+        const Segment* s = toSegment(item->ownershipParent());
         const Measure* m = s->measure();
         LD_CONDITION(ldata->isSetPos());
         LD_CONDITION(m->ldata()->isSetPos());
@@ -4417,7 +4705,7 @@ void TLayout::layoutRasgueadoSegment(RasgueadoSegment* item, LayoutContext& ctx)
 
     layoutTextLineBaseSegment(item, ctx);
 
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
 }
 
 void TLayout::layoutRehearsalMark(const RehearsalMark* item, RehearsalMark::LayoutData* ldata)
@@ -4437,7 +4725,7 @@ void TLayout::layoutRehearsalMark(const RehearsalMark* item, RehearsalMark::Layo
     // align with barline, point just after header, or start of measure depending on context
     const Measure* m = s->measure();
     const Segment* header = s->prev();                // possibly just a start repeat
-    while (header && header->isType(Segment::CHORD_REST_OR_TIME_TICK_TYPE)) {
+    while (header && header->isType(SegmentType::Duration)) {
         header = header->prev();
     }
     double measureX = -s->x();
@@ -4489,7 +4777,7 @@ void TLayout::checkRehearsalMarkVSBigTimeSig(const RehearsalMark* item, TextBase
     const Segment* s = item->segment();
     TimeSig* bigTimeSig = nullptr;
     for (const Segment* segment = s; segment && segment->tick() == s->tick(); segment = segment->prevActive()) {
-        if (!segment->isType(SegmentType::TimeSigType)) {
+        if (!segment->isType(SegmentType::TimeSigTypes)) {
             continue;
         }
         TimeSig* timeSig = toTimeSig(segment->element(item->track()));
@@ -4530,13 +4818,14 @@ void TLayout::layoutShadowNote(ShadowNote* item, LayoutContext& ctx)
     double mag = item->mag();
     RectF noteheadBbox = item->symBbox(item->noteheadSymbol());
     bool up = item->computeUp();
+    bool isJianpu = item->staff() && item->staff()->isJianpuStaff(item->tick());
 
     // Layout dots
     double dotWidth = 0.0;
     if (item->duration().dots() > 0) {
         double noteheadWidth = noteheadBbox.width();
-        double d  = ctx.conf().styleMM(Sid::dotNoteDistance) * mag;
-        double dd = ctx.conf().styleMM(Sid::dotDotDistance) * mag;
+        double d  = ctx.conf().styleAbsolute(Sid::dotNoteDistance) * mag;
+        double dd = ctx.conf().styleAbsolute(Sid::dotDotDistance) * mag;
         dotWidth = (noteheadWidth + d);
         if (item->hasFlag() && up) {
             dotWidth = std::max(dotWidth, noteheadWidth + item->symBbox(item->flagSym()).right());
@@ -4554,7 +4843,7 @@ void TLayout::layoutShadowNote(ShadowNote* item, LayoutContext& ctx)
         double x = noteheadBbox.x();
         double w = noteheadBbox.width();
 
-        double stemWidth = ctx.conf().styleMM(Sid::stemWidth);
+        double stemWidth = ctx.conf().styleAbsolute(Sid::stemWidth);
         double stemLength = (up ? -3.5 : 3.5) * _spatium;
         double stemAnchor = item->symSmuflAnchor(item->noteheadSymbol(), up ? SmuflAnchorId::stemUpSE : SmuflAnchorId::stemDownNW).y();
 
@@ -4576,13 +4865,19 @@ void TLayout::layoutShadowNote(ShadowNote* item, LayoutContext& ctx)
 
     // Layout ledger lines if needed
     if (item->ledgerLinesVisible()) {
-        double extraLen = ctx.conf().styleMM(Sid::ledgerLineLength) * mag;
+        double extraLen = ctx.conf().styleAbsolute(Sid::ledgerLineLength) * mag;
         double step = 0.5 * _spatium * item->staffType()->lineDistance().val();
         double yOffset = item->staffOffsetY();
         double x = noteheadBbox.x() - extraLen;
         double w = noteheadBbox.width() + 2 * extraLen;
 
-        double lw = ctx.conf().styleMM(Sid::ledgerLineWidth);
+        double lw = ctx.conf().styleAbsolute(Sid::ledgerLineWidth);
+
+        // jianpu will show the 5-line staff with more extra length
+        if (isJianpu) {
+            x -= 2 * extraLen;
+            w += 4 * extraLen;
+        }
 
         RectF r(x, -lw * .5, w, lw);
         const int topLine = -2 + yOffset / step;
@@ -4595,11 +4890,11 @@ void TLayout::layoutShadowNote(ShadowNote* item, LayoutContext& ctx)
         }
     }
 
-    // Layout accidental
+    // Layout accidental (Jianpu shows its accidental as part of the digit label instead)
     SymId acc = Accidental::subtype2symbol(item->accidentalType());
-    if (acc != SymId::noSym) {
+    if (!isJianpu && acc != SymId::noSym) {
         RectF symRect = item->symBbox(acc);
-        double accWidth = symRect.width() + ctx.conf().styleMM(Sid::accidentalNoteDistance) * mag;
+        double accWidth = symRect.width() + ctx.conf().styleAbsolute(Sid::accidentalNoteDistance) * mag;
         double dh = 0.0;
 
         if (symRect.y() < newBbox.y()) {
@@ -4614,6 +4909,75 @@ void TLayout::layoutShadowNote(ShadowNote* item, LayoutContext& ctx)
         newBbox.setHeight(newBbox.height() + dh);
     }
 
+    // Layout jianpu
+    RectF jianpuBbox(noteheadBbox.x(), 0, noteheadBbox.width(), 0);
+    if (isJianpu) {
+        const Staff* staff = item->staff();
+        const StaffType* st = staff->staffTypeForElement(item);
+        int dots = 0;
+
+        // jianpu digit
+        if (item->isRest()) {
+            item->setJianpuDigit(String(u"0"));
+            item->setJianpuAccidental(String());
+        } else {
+            item->setJianpuDigit(String());
+            item->setJianpuAccidental(String());
+            Score* score = item->score();
+            Position pos;
+            bool error = !(score && score->getPosition(&pos, item->pos(), item->track()) && pos.segment);
+            NoteVal nval;
+            if (!error) {
+                nval = NoteInput::noteValForPosition(score, pos, item->accidentalType(), error);
+            }
+            if (!error) {
+                bool concertPitch = ctx.conf().styleB(Sid::concertPitch);
+                int tpc = nval.tpc(concertPitch);
+
+                if (tpc != Tpc::TPC_INVALID) {
+                    String accName, stepName;
+                    const Fraction tick = pos.segment->tick();
+                    KeySigEvent ks = staff->keySigEvent(tick);
+                    KeyMode mode;
+                    int tonicTpc;
+                    jianpuKeyMapping(ks, mode, tonicTpc);
+                    tpc2Jianpu(tpc, tonicTpc, mode, accName, stepName);
+                    item->setJianpuDigit(stepName);
+                    item->setJianpuAccidental(jianpuAccidentalMark(accName));
+
+                    const Interval transpose = item->part()->instrument(tick)->transpose();
+                    const int epitch = nval.pitch - (concertPitch ? 0 : transpose.chromatic);
+                    const int referenceOctaveOffset = ClefInfo::octaveOffset(staff->clef(tick));
+                    dots = -pitch2JianpuOctave(epitch, tpc, tonicTpc, mode, referenceOctaveOffset);
+                }
+            }
+        }
+        double dotDistance = ctx.conf().styleAbsolute(Sid::jianpuOctaveDotDistance) * mag;
+        double lineDistance = ctx.conf().styleAbsolute(Sid::jianpuDiminutionBeamDistance) * mag;
+        jianpuBbox.setHeight(st->jianpuBoxH() * mag + dotDistance);
+        if (!up) {
+            jianpuBbox.setY(noteheadBbox.y() - jianpuBbox.height()); // Jianpu is above the head note
+        } else {
+            jianpuBbox.setY(newBbox.y() + newBbox.height()); // Jianpu is under the head note
+        }
+
+        // jianpu diminution line
+        int lines = jianpuDiminutionLinesForDuration(item->duration());
+        item->setJianpuDiminutionLines(lines);
+
+        // jianpu octave dots
+        item->setJianpuOctaveDots(dots);
+
+        // Always has one extra distance
+        double extraHeight = (1 + abs(dots)) * dotDistance + lines * lineDistance;
+
+        jianpuBbox.setHeight(jianpuBbox.height() + extraHeight);
+        if (!up) {
+            jianpuBbox.setY(jianpuBbox.y() - extraHeight); // Jianpu is above the head note
+        }
+        newBbox |= jianpuBbox;
+    }
+
     const std::set<SymId>& articulationIds = item->articulationIds();
     if (articulationIds.empty()) {
         item->setbbox(newBbox);
@@ -4621,31 +4985,60 @@ void TLayout::layoutShadowNote(ShadowNote* item, LayoutContext& ctx)
     }
 
     // Layout articulations
-    double articulationsTop = -_spatium * .5 * lineIdx + item->segmentSkylineTopY();
-    RectF rectWithArticulations = RectF(PointF(newBbox.x(), articulationsTop), newBbox.bottomRight());
+    bool distantArticulations = false;
+    double minDist = 0.4 * _spatium;
+    if ((!up && lineIdx > 1) || (up && lineIdx < item->staffType()->bottomLine() - 1)) {
+        minDist = _spatium;
+    }
 
+    // Extend bounding box for nearby articulations
     for (const SymId& artic: item->articulationIds()) {
-        bool isMarcato = Articulation::symId2ArticulationName(artic).contains(u"marcato");
-        bool isLv = artic == SymId::articLaissezVibrerAbove || artic == SymId::articLaissezVibrerBelow;
-        double symH = item->symHeight(artic);
-
-        if (!up || isMarcato) {
-            double topY = rectWithArticulations.y();
-            if (topY > 0.0) {
-                topY = 0.0;
+        String articName = Articulation::symId2ArticulationName(artic);
+        const double symH = item->symHeight(artic);
+        if (articName == u"staccato" || articName == u"tenuto") {
+            if (!up) {
+                newBbox.setTop(newBbox.y() - minDist - symH);
+            } else {
+                newBbox.setBottom(newBbox.bottom() + minDist + symH);
             }
-
-            rectWithArticulations.setTop(topY - symH - _spatium);
         } else {
-            rectWithArticulations.setHeight(rectWithArticulations.height() + symH + _spatium);
-        }
-        if (isLv) {
-            const double width = item->symWidth(artic) - item->symWidth(item->noteheadSymbol()) / 2;
-            rectWithArticulations.setWidth(rectWithArticulations.width() + width);
+            distantArticulations = true;
         }
     }
 
-    newBbox.unite(rectWithArticulations);
+    // If there are any other articulations, extend bounding box to include whole staff
+    // And extend further to include those articulations
+    if (distantArticulations) {
+        minDist = 0.4 * _spatium;
+        const double staffTop = -_spatium * .5 * lineIdx;
+        const double staffBottom = -_spatium * .5 * (item->staffType()->bottomLine() - lineIdx);
+        if (newBbox.y() > staffTop) {
+            newBbox.setTop(staffTop);
+        }
+        if (newBbox.bottom() < staffBottom) {
+            newBbox.setBottom(staffBottom);
+        }
+
+        for (const SymId& artic: item->articulationIds()) {
+            String articName = Articulation::symId2ArticulationName(artic);
+            const double symH = item->symHeight(artic);
+            bool isMarcato = Articulation::symId2ArticulationName(artic).contains(u"marcato");
+            bool isLv = artic == SymId::articLaissezVibrerAbove || artic == SymId::articLaissezVibrerBelow;
+            if (articName == u"staccato" || articName == u"tenuto") {
+                continue;
+            } else {
+                if (!up || isMarcato) {
+                    newBbox.setTop(newBbox.y() - minDist - symH);
+                } else {
+                    newBbox.setBottom(newBbox.bottom() + minDist + symH);
+                }
+            }
+            if (isLv) {
+                const double width = item->symWidth(artic) - item->symWidth(item->noteheadSymbol()) / 2;
+                newBbox.setWidth(newBbox.width() + width);
+            }
+        }
+    }
 
     item->setbbox(newBbox);
 }
@@ -4680,7 +5073,7 @@ void TLayout::layoutLine(SLine* item, LayoutContext& ctx)
     int segCount = int(item->spannerSegments().size());
 
     if (segmentsNeeded != segCount) {
-        item->fixupSegments(segmentsNeeded, [item](System* parent) { return item->createLineSegment(parent); });
+        item->fixupSegments(segmentsNeeded, [item]() { return item->createLineSegment(); });
         if (segmentsNeeded > segCount) {
             for (int i = segCount; i < segmentsNeeded; ++i) {
                 LineSegment* lineSegm = item->segmentAt(i);
@@ -4702,7 +5095,7 @@ void TLayout::layoutLine(SLine* item, LayoutContext& ctx)
         }
         LineSegment* lineSegm = item->segmentAt(segIdx++);
         lineSegm->setTrack(item->track());           // DEBUG
-        lineSegm->setSystem(system);
+        lineSegm->moveToSystem(system);
 
         if (sysIdx1 == sysIdx2) {
             // single segment
@@ -4943,7 +5336,7 @@ void TLayout::layoutSpacer(Spacer* item, LayoutContext&)
     PainterPath path = PainterPath();
     double w = spatium;
     double b = w * .5;
-    double h = item->explicitParent() ? item->absoluteGap() : std::min(item->gap(), 4.0_sp).toMM(spatium).val();       // limit length for palette
+    double h = item->ownershipParent() ? item->absoluteGap() : item->absoluteFromSpatium(std::min(item->gap(), 4.0_sp));        // limit length for palette
 
     switch (item->spacerType()) {
     case SpacerType::DOWN:
@@ -5098,7 +5491,7 @@ void TLayout::layoutStaffText(const StaffText* item, StaffText::LayoutData* ldat
     TextLayout::layoutBaseTextBase(item, ldata);
 
     if (item->autoplace()) {
-        const Segment* s = toSegment(item->explicitParent());
+        const Segment* s = toSegment(item->ownershipParent());
         const Measure* m = s->measure();
         LD_CONDITION(ldata->isSetPos());
         LD_CONDITION(m->ldata()->isSetPos());
@@ -5110,6 +5503,13 @@ void TLayout::layoutStaffText(const StaffText* item, StaffText::LayoutData* ldat
     if (SoundFlag* flag = item->soundFlag()) {
         layoutSoundFlag(flag, flag->mutldata());
     }
+}
+
+void TLayout::layoutStaveSharingLabel(const StaveSharingLabel* item, TextBase::LayoutData* ldata)
+{
+    LAYOUT_CALL_ITEM(item);
+    TextLayout::layoutBaseTextBase(item, ldata);
+    Autoplace::autoplaceSegmentElement(item, ldata);
 }
 
 void TLayout::layoutStaffTypeChange(const StaffTypeChange* item, StaffTypeChange::LayoutData* ldata, const LayoutConfiguration& conf)
@@ -5201,7 +5601,7 @@ void TLayout::layoutStem(const Stem* item, Stem::LayoutData* ldata, const Layout
 void TLayout::layoutStemSlash(const StemSlash* item, StemSlash::LayoutData* ldata, const LayoutConfiguration& conf)
 {
     LAYOUT_CALL_ITEM(item);
-    IF_ASSERT_FAILED(item->explicitParent()) {
+    IF_ASSERT_FAILED(item->ownershipParent()) {
         return;
     }
 
@@ -5229,7 +5629,7 @@ void TLayout::layoutStemSlash(const StemSlash* item, StemSlash::LayoutData* ldat
     double graceNoteMag = mag;
 
     double startX = stem->ldata()->bbox().translated(stem->pos()).right() - leftHang;
-    double startY = stemTipY - up * graceNoteMag * conf.styleMM(Sid::stemSlashPosition)
+    double startY = stemTipY - up * graceNoteMag * conf.styleAbsolute(Sid::stemSlashPosition)
                     * (straight || !hook ? heightReduction : 1);
 
     double endX = 0;
@@ -5263,7 +5663,7 @@ void TLayout::layoutStemSlash(const StemSlash* item, StemSlash::LayoutData* ldat
     }
 
     ldata->line = LineF(PointF(startX, startY), PointF(endX, endY));
-    ldata->stemWidth = conf.styleMM(Sid::stemSlashThickness) * graceNoteMag;
+    ldata->stemWidth = conf.styleAbsolute(Sid::stemSlashThickness) * graceNoteMag;
 
     RectF bbox = RectF(ldata->line.p1(), ldata->line.p2()).normalized();
     bbox = bbox.adjusted(-ldata->stemWidth / 2, -ldata->stemWidth / 2, ldata->stemWidth, ldata->stemWidth);
@@ -5275,8 +5675,8 @@ void TLayout::layoutSticking(const Sticking* item, Sticking::LayoutData* ldata)
     LAYOUT_CALL_ITEM(item);
     TextLayout::layoutBaseTextBase(item, ldata);
 
-    if (item->autoplace() && item->explicitParent()) {
-        const Segment* s = toSegment(item->explicitParent());
+    if (item->autoplace() && item->ownershipParent()) {
+        const Segment* s = toSegment(item->ownershipParent());
         const Measure* m = s->measure();
         LD_CONDITION(ldata->isSetPos());
         LD_CONDITION(m->ldata()->isSetPos());
@@ -5293,8 +5693,9 @@ void TLayout::layoutStringTunings(StringTunings* item, LayoutContext& ctx)
 
     TextLayout::layoutBaseTextBase(item, ctx);
 
+    double spatium = item->spatium();
+
     if (item->noStringVisible()) {
-        double spatium = item->spatium();
         Font font(item->font());
 
         RectF rect;
@@ -5310,7 +5711,7 @@ void TLayout::layoutStringTunings(StringTunings* item, LayoutContext& ctx)
             if (font.type() == Font::Type::MusicSymbol) {
                 // HACK: the music symbol doesn't have a good baseline
                 // to go with text so we correct it here
-                const double baselineAdjustment = 0.35 * font.pointSizeF();
+                const double baselineAdjustment = 0.35 * spatium * item->symbolScale();
                 fragment.pos.setY(fragment.pos.y() + baselineAdjustment);
             }
         }
@@ -5352,7 +5753,7 @@ void TLayout::layoutSoundFlag(const SoundFlag* item, SoundFlag::LayoutData* ldat
         return;
     }
 
-    const EngravingItem* parent = toStaffText(item->parentItem());
+    const EngravingItem* parent = item->ownershipParentItem();
     if (!parent) {
         return;
     }
@@ -5375,18 +5776,20 @@ void TLayout::layoutSoundFlag(const SoundFlag* item, SoundFlag::LayoutData* ldat
 void TLayout::layoutSymbol(const Symbol* item, Symbol::LayoutData* ldata, const LayoutContext& ctx)
 {
     LAYOUT_CALL_ITEM(item);
-    IF_ASSERT_FAILED(item->explicitParent()) {
+    IF_ASSERT_FAILED(item->ownershipParent()) {
         return;
     }
 
     LD_INDEPENDENT;
 
-    if (ldata->isValid()) {
+    double expectedMag = item->staff() ? item->staff()->staffMag(item->tick()) : ldata->mag();
+
+    if (ldata->isValid() && RealIsEqual(ldata->mag(), expectedMag)) {
         return;
     }
 
     if (item->staff()) {
-        ldata->setMag(item->staff()->staffMag(item->tick()));
+        ldata->setMag(expectedMag);
     }
     ldata->setBbox(item->scoreFont()
                    ? item->scoreFont()->bbox(item->sym(), item->magS() * item->symbolsSize())
@@ -5452,8 +5855,8 @@ void TLayout::layoutSystemText(const SystemText* item, SystemText::LayoutData* l
     LAYOUT_CALL_ITEM(item);
     TextLayout::layoutBaseTextBase(item, ldata);
 
-    if (item->autoplace() && item->explicitParent()) {
-        const Segment* s = toSegment(item->explicitParent());
+    if (item->autoplace() && item->ownershipParent()) {
+        const Segment* s = toSegment(item->ownershipParent());
         const Measure* m = s->measure();
         LD_CONDITION(ldata->isSetPos());
         LD_CONDITION(m->ldata()->isSetPos());
@@ -5468,7 +5871,7 @@ void TLayout::layoutTabDurationSymbol(const TabDurationSymbol* item, TabDuration
     LAYOUT_CALL_ITEM(item);
     LD_INDEPENDENT;
 
-    static constexpr double TAB_RESTSYMBDISPL = 2.0;
+    static constexpr Spatium TAB_RESTSYMBDISPL = 2.0_sp;
 
     if (!item->tab()) {
         ldata->setBbox(RectF());
@@ -5479,11 +5882,32 @@ void TLayout::layoutTabDurationSymbol(const TabDurationSymbol* item, TabDuration
     double xpos, ypos;           // position coords
 
     ldata->beamGrid = TabBeamGrid::NONE;
-    Chord* chord = item->explicitParent() && item->explicitParent()->isChord() ? toChord(item->explicitParent()) : nullptr;
+    ldata->beamLength = 0.0;
+    ldata->beamLevel = 0;
+    Chord* chord = item->ownershipParent() && item->ownershipParent()->isChord() ? toChord(item->ownershipParent()) : nullptr;
+    // A grid replaces the individual duration signs. Only connect equal, undotted
+    // values; otherwise retain the signs rather than lose their rhythm information.
+    auto connects = [](const ChordRest* left, const ChordRest* right) {
+        if (!left || !right || !left->isChord() || !right->isChord()) {
+            return false;
+        }
+        const bool regularChords = !left->isGrace() && !right->isGrace()
+                                   && !toChord(left)->noStem() && !toChord(right)->noStem();
+        const bool sameContext = left->measure() == right->measure() && left->staffType() == right->staffType()
+                                 && left->tuplet() == right->tuplet();
+        const bool equalUndottedDurations = left->durationType() == right->durationType() && !left->dots() && !right->dots();
+        const bool leftContinues = left->beamMode() == BeamMode::BEGIN || left->beamMode() == BeamMode::MID;
+        const bool rightConnects = right->beamMode() == BeamMode::MID || right->beamMode() == BeamMode::END;
+        return regularChords && sameContext && equalUndottedDurations && leftContinues && rightConnects;
+    };
+    const int beamLevel = chord ? static_cast<int>(chord->durationType().type())
+                          - static_cast<int>(item->tab()->tabDurationFont().zeroBeamLevel) : 0;
+    const bool joinsPrevious = beamLevel > 0 && (chord->beamMode() == BeamMode::MID || chord->beamMode() == BeamMode::END)
+                               && connects(Navigation::prevChordRest(chord), chord);
+    const bool joinsNext = beamLevel > 0 && (chord->beamMode() == BeamMode::BEGIN || chord->beamMode() == BeamMode::MID)
+                           && connects(chord, Navigation::nextChordRest(chord));
 // if no chord (shouldn't happens...) or not a special beam mode, layout regular symbol
-    if (!chord || !chord->isChord()
-        || (chord->beamMode() != BeamMode::BEGIN && chord->beamMode() != BeamMode::MID
-            && chord->beamMode() != BeamMode::END)) {
+    if (beamLevel < 1 || (!joinsPrevious && !joinsNext)) {
         FontMetrics fm(item->tab()->durationFont());
         hbb   = item->tab()->durationBoxH();
         wbb   = fm.width(item->text());
@@ -5492,29 +5916,22 @@ void TLayout::layoutTabDurationSymbol(const TabDurationSymbol* item, TabDuration
         ypos  = item->tab()->durationFontYOffset();
         ybb   = item->tab()->durationBoxY() - ypos;
         // with rests, move symbol down by half its displacement from staff
-        if (item->explicitParent() && item->explicitParent()->isRest()) {
-            ybb  += TAB_RESTSYMBDISPL * spatium;
-            ypos += TAB_RESTSYMBDISPL * spatium;
+        if (item->ownershipParent() && item->ownershipParent()->isRest()) {
+            ybb  += TAB_RESTSYMBDISPL.toAbsolute(spatium);
+            ypos += TAB_RESTSYMBDISPL.toAbsolute(spatium);
         }
     }
 // if on a chord with special beam mode, layout an 'English'-style duration grid
     else {
         const TablatureDurationFont& font = item->tab()->tabDurationFont();
-        hbb   = font.gridStemHeight * spatium;         // bbox height is stem height
-        wbb   = font.gridStemWidth * spatium;          // bbox width is stem width
+        hbb   = font.gridStemHeight.toAbsolute(spatium);         // bbox height is stem height
+        wbb   = font.gridStemWidth.toAbsolute(spatium);          // bbox width is stem width
         xbb   = -wbb * 0.5;                             // bbox is half at left and half at right of stem centre
         ybb   = -hbb;                                   // bbox top is at top of stem height
         xpos  = 0.75 * spatium;                        // conventional centring of stem on fret marks
         ypos  = item->tab()->durationGridYOffset();      // stem start is at bottom
-        if (chord->beamMode() == BeamMode::BEGIN) {
-            ldata->beamGrid = TabBeamGrid::INITIAL;
-            ldata->beamLength = 0.0;
-        } else if (chord->beamMode() == BeamMode::MID || chord->beamMode() == BeamMode::END) {
-            ldata->beamLevel = (static_cast<int>(chord->durationType().type()) - static_cast<int>(font.zeroBeamLevel));
-            ldata->beamGrid = (ldata->beamLevel < 1 ? TabBeamGrid::INITIAL : TabBeamGrid::MEDIALFINAL);
-            // _beamLength and bbox x and width will be set in layout2(),
-            // once horiz. positions of chords are known
-        }
+        ldata->beamLevel = beamLevel;
+        ldata->beamGrid = joinsPrevious ? TabBeamGrid::MEDIALFINAL : TabBeamGrid::INITIAL;
     }
 // set this' mag from parent chord mag (include staff mag)
     double mag = chord != nullptr ? chord->mag() : 1.0;
@@ -5523,6 +5940,23 @@ void TLayout::layoutTabDurationSymbol(const TabDurationSymbol* item, TabDuration
 // set magnified bbox and position
     ldata->setBbox(xbb * mag, ybb * mag, wbb * mag, hbb * mag);
     ldata->setPos(xpos * mag, ypos * mag);
+}
+
+void TLayout::layoutTabDurationSymbol2(const TabDurationSymbol* item, TabDurationSymbol::LayoutData* ldata)
+{
+    if (ldata->beamGrid != TabBeamGrid::MEDIALFINAL) {
+        return;
+    }
+    const ChordRest* previous = Navigation::prevChordRest(toChord(item->ownershipParent()));
+    if (!previous || !previous->tabDur()) {
+        return;
+    }
+    // Horizontal spacing is now final. Drawing applies the symbol magnification again.
+    const double length = previous->tabDur()->pagePos().x() - item->pagePos().x();
+    ldata->beamLength = length / item->magS();
+    RectF bbox = ldata->bbox();
+    bbox.setLeft(std::min(bbox.left(), length));
+    ldata->setBbox(bbox);
 }
 
 void TLayout::layoutTapping(Tapping* item, Tapping::LayoutData* ldata, LayoutContext& ctx)
@@ -5538,7 +5972,7 @@ void TLayout::layoutTappingHalfSlur(TappingHalfSlur* item)
 void TLayout::layoutTempoText(const TempoText* item, TempoText::LayoutData* ldata)
 {
     LAYOUT_CALL_ITEM(item);
-    IF_ASSERT_FAILED(item->explicitParent()) {
+    IF_ASSERT_FAILED(item->ownershipParent()) {
         return;
     }
 
@@ -5613,8 +6047,8 @@ Shape TLayout::recalculateTextLineBaseSegmentShape(const TextLineBaseSegment* it
 void TLayout::layoutText(const Text* item, Text::LayoutData* ldata)
 {
     LAYOUT_CALL_ITEM(item);
-    if (item->explicitParent() && item->layoutToParentWidth()) {
-        LD_CONDITION(item->parentItem()->ldata()->isSetBbox());
+    if (item->layoutParent() && item->layoutToParentWidth()) {
+        LD_CONDITION(item->layoutParent()->ldata()->isSetBbox());
     }
 
     TextLayout::layoutBaseTextBase(item, ldata);
@@ -5631,11 +6065,8 @@ void TLayout::layoutTextLineSegment(TextLineSegment* item, LayoutContext& ctx)
     LAYOUT_CALL_ITEM(item);
     TextLineSegment::LayoutData* ldata = item->mutldata();
     layoutTextLineBaseSegment(item, ctx);
-    if (item->isStyled(Pid::OFFSET)) {
-        item->roffset() = item->textLine()->propertyDefault(Pid::OFFSET).value<PointF>();
-    }
 
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
 }
 
 // Extends lines to fill the corner between them.
@@ -5764,6 +6195,8 @@ void TLayout::layoutTextLineBaseSegment(TextLineBaseSegment* item, LayoutContext
         item->text()->setXmlText(tl->beginText());
         item->text()->setFamily(tl->beginFontFamily());
         item->text()->setSize(tl->beginFontSize());
+        item->text()->setSymbolScale(tl->beginTextMusicalSymbolsScale());
+        item->text()->setSymbolSize(tl->beginTextMusicSymbolsSize());
         item->text()->setOffset(tl->beginTextOffset() * item->mag());
         item->text()->setAlign(tl->beginTextAlign());
         item->text()->setPosition(tl->beginTextPosition());
@@ -5772,6 +6205,8 @@ void TLayout::layoutTextLineBaseSegment(TextLineBaseSegment* item, LayoutContext
         item->text()->setXmlText(tl->continueText());
         item->text()->setFamily(tl->continueFontFamily());
         item->text()->setSize(tl->continueFontSize());
+        item->text()->setSymbolScale(tl->continueTextMusicalSymbolsScale());
+        item->text()->setSymbolSize(tl->continueTextMusicSymbolsSize());
         item->text()->setOffset(tl->continueTextOffset() * item->mag());
         item->text()->setAlign(tl->continueTextAlign());
         item->text()->setPosition(tl->continueTextPosition());
@@ -5786,6 +6221,8 @@ void TLayout::layoutTextLineBaseSegment(TextLineBaseSegment* item, LayoutContext
         item->endText()->setXmlText(tl->endText());
         item->endText()->setFamily(tl->endFontFamily());
         item->endText()->setSize(tl->endFontSize());
+        item->endText()->setSymbolScale(tl->endTextMusicalSymbolsScale());
+        item->endText()->setSymbolSize(tl->endTextMusicSymbolsSize());
         item->endText()->setOffset(tl->endTextOffset() * item->mag());
         item->endText()->setAlign(tl->endTextAlign());
         item->endText()->setPosition(tl->endTextPosition());
@@ -5802,6 +6239,9 @@ void TLayout::layoutTextLineBaseSegment(TextLineBaseSegment* item, LayoutContext
         item->text()->setSize(item->text()->size() * item->defaultSpatium() / item->spatium());
         item->endText()->setSize(item->endText()->size() * item->defaultSpatium() / item->spatium());
     }
+
+    PointF defaultPos = tl->defaultPos();
+    ldata->move(defaultPos);
 
     PointF pp1;
     PointF pp2(item->pos2());
@@ -6054,7 +6494,8 @@ void TLayout::layoutTimeSig(const TimeSig* item, TimeSig::LayoutData* ldata, con
 
     if (staff) {
         // if staff is without time sig, format as if no text at all
-        if (!staff->staffTypeForElement(item)->genTimesig()) {
+        const StaffType* stVisibility = staff->staffType(item->tick());
+        if (!stVisibility->genTimesig()) {
             // reset position and box sizes to 0
             // LOGD("staff: no time sig");
             ldata->pointLargeLeftParen.rx() = 0.0;
@@ -6214,10 +6655,10 @@ void TLayout::layoutTimeTickAnchor(TimeTickAnchor* item, LayoutContext&)
     ldata->setBbox(0.0, 0.0, width, height);
 }
 
-void TLayout::layoutTremoloSingle(TremoloSingleChord* item, LayoutContext& ctx)
+void TLayout::layoutTremoloSingle(const TremoloSingleChord* item, TremoloSingleChord::LayoutData* ldata, LayoutContext& ctx)
 {
     LAYOUT_CALL_ITEM(item);
-    TremoloLayout::layout(item, ctx);
+    TremoloLayout::layout(item, ldata, ctx);
 }
 
 void TLayout::layoutTremoloTwo(TremoloTwoChord* item, LayoutContext& ctx)
@@ -6278,6 +6719,9 @@ void TLayout::layoutTrillSegment(TrillSegment* item, LayoutContext& ctx)
     const double yOff = item->staffOffsetY();
     ldata->moveY(yOff);
 
+    PointF defaultPos = item->defaultPos();
+    ldata->move(defaultPos);
+
     bool accidentalGoesBelow = trill->trillType() == TrillType::DOWNPRALL_LINE;
     Ornament* ornament = trill->ornament();
     if (ornament) {
@@ -6324,7 +6768,7 @@ void TLayout::layoutTrillSegment(TrillSegment* item, LayoutContext& ctx)
                                  : a->shape().minVerticalDistance(Shape(box));
             y = (accidentalGoesBelow ? minVertDist + vertMargin : -minVertDist - vertMargin) + yOff;
             a->setPos(x, y);
-            a->setParent(item);
+            a->setOwnershipParent(item);
         }
     } else {
         switch (trill->trillType()) {
@@ -6340,11 +6784,7 @@ void TLayout::layoutTrillSegment(TrillSegment* item, LayoutContext& ctx)
         }
     }
 
-    if (item->isStyled(Pid::OFFSET)) {
-        item->roffset() = trill->propertyDefault(Pid::OFFSET).value<PointF>();
-    }
-
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
 }
 
 void TLayout::fillTrillSegmentShape(const TrillSegment* item, TrillSegment::LayoutData* ldata, const LayoutConfiguration& conf)
@@ -6400,7 +6840,7 @@ void TLayout::fillTupletShape(const Tuplet* item, Tuplet::LayoutData* ldata)
             return shape;
         };
 
-        double height = item->style().styleMM(Sid::tupletBracketHookHeight);
+        double height = item->style().styleAbsolute(Sid::tupletBracketHookHeight);
         s.add(tupletRect(item->bracketL[0], item->bracketL[1], height, item));
         s.add(tupletRect(item->bracketL[1], item->bracketL[2], height, item));
         if (item->number()) {
@@ -6417,7 +6857,7 @@ void TLayout::fillTupletShape(const Tuplet* item, Tuplet::LayoutData* ldata)
     ldata->setShape(s);
 }
 
-void TLayout::layoutVibratoSegment(VibratoSegment* item, LayoutContext& ctx)
+void TLayout::layoutVibratoSegment(VibratoSegment* item, LayoutContext&)
 {
     LAYOUT_CALL_ITEM(item);
     VibratoSegment::LayoutData* ldata = item->mutldata();
@@ -6427,6 +6867,9 @@ void TLayout::layoutVibratoSegment(VibratoSegment* item, LayoutContext& ctx)
     if (item->spanner()->placeBelow()) {
         ldata->setPosY(item->staff() ? item->staff()->staffHeight(item->tick()) : 0.0);
     }
+
+    PointF defaultPos = item->defaultPos();
+    ldata->move(defaultPos);
 
     ldata->moveY(item->staffOffsetY());
 
@@ -6447,11 +6890,7 @@ void TLayout::layoutVibratoSegment(VibratoSegment* item, LayoutContext& ctx)
         break;
     }
 
-    if (item->isStyled(Pid::OFFSET)) {
-        item->roffset() = item->vibrato()->propertyDefault(Pid::OFFSET).value<PointF>();
-    }
-
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
 }
 
 void TLayout::layoutVibrato(Vibrato* item, LayoutContext& ctx)
@@ -6494,7 +6933,7 @@ void TLayout::layoutVoltaSegment(VoltaSegment* item, LayoutContext& ctx)
         Shape sh = recalculateTextLineBaseSegmentShape(item);
         ldata->setShape(sh);
     }
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
 }
 
 void TLayout::layoutWhammyBarSegment(WhammyBarSegment* item, LayoutContext& ctx)
@@ -6503,7 +6942,7 @@ void TLayout::layoutWhammyBarSegment(WhammyBarSegment* item, LayoutContext& ctx)
     WhammyBarSegment::LayoutData* ldata = item->mutldata();
     layoutTextLineBaseSegment(item, ctx);
 
-    Autoplace::autoplaceSpannerSegment(item, ldata, ctx.conf().spatium());
+    Autoplace::autoplaceSpannerSegment(item, ldata);
 }
 
 using LayoutSystemTypes = rtti::TypeList<LyricsLine, Slur, HammerOnPullOff, TappingHalfSlur, Volta>;
@@ -6539,25 +6978,34 @@ SpannerSegment* TLayout::layoutSystem(Spanner* item, System* system, LayoutConte
 }
 
 SpannerSegment* TLayout::getNextLayoutSystemSegment(Spanner* spanner, System* system,
-                                                    std::function<SpannerSegment* (System* parent)> createSegment)
+                                                    std::function<SpannerSegment* ()> createSegment)
 {
+    // Prefer a segment which has already been added to the system
     SpannerSegment* seg = nullptr;
+    SpannerSegment* detached = nullptr;
     for (SpannerSegment* ss : spanner->spannerSegments()) {
-        if (!ss->system() || ss->isTappingHalfSlurSegment()) {
+        if (ss->system() == system) {
             seg = ss;
             break;
         }
+        if (!detached && !ss->system()) {
+            detached = ss;
+        }
     }
+    if (!seg) {
+        seg = detached;
+    }
+
     if (!seg) {
         if ((seg = spanner->popUnusedSegment())) {
             spanner->reuse(seg);
         } else {
-            seg = createSegment(system);
+            seg = createSegment();
             assert(seg);
             spanner->add(seg);
         }
     }
-    seg->setSystem(system);
+    seg->moveToSystem(system);
     seg->setSpanner(spanner);
     seg->setTrack(spanner->track());
     seg->setVisible(spanner->visible());
@@ -6571,8 +7019,8 @@ SpannerSegment* TLayout::layoutSystemSLine(SLine* line, System* system, LayoutCo
     Fraction stick = system->firstMeasure()->tick();
     Fraction etick = system->lastMeasure()->endTick();
 
-    LineSegment* lineSegm = toLineSegment(TLayout::getNextLayoutSystemSegment(line, system, [line](System* parent) {
-        return line->createLineSegment(parent);
+    LineSegment* lineSegm = toLineSegment(TLayout::getNextLayoutSystemSegment(line, system, [line]() {
+        return line->createLineSegment();
     }));
 
     SpannerSegmentType sst;
@@ -6683,7 +7131,7 @@ double TLayout::voltaMidEndSegmentStartX(Volta* volta, System* system, LayoutCon
 
     KeySym keySym = keySig->ldata()->keySymbols.front();
     double xCutout = ctx.engravingFont()->smuflAnchor(keySym.sym, SmuflAnchorId::cutOutNW, 1.0).x();
-    return keySig->x() + keySym.xPos + xCutout + refSeg->x() + firstMeasure->x();
+    return keySig->x() + keySym.xPos.val() + xCutout + refSeg->x() + firstMeasure->x();
 }
 
 SpannerSegment* TLayout::layoutSystem(LyricsLine* line, System* system, LayoutContext& ctx)
@@ -6696,8 +7144,8 @@ SpannerSegment* TLayout::layoutSystem(LyricsLine* line, System* system, LayoutCo
     Fraction stick = system->firstMeasure()->tick();
     Fraction etick = system->lastMeasure()->endTick();
 
-    LyricsLineSegment* lineSegm = toLyricsLineSegment(TLayout::getNextLayoutSystemSegment(line, system, [line](System* parent) {
-        return line->createLineSegment(parent);
+    LyricsLineSegment* lineSegm = toLyricsLineSegment(TLayout::getNextLayoutSystemSegment(line, system, [line]() {
+        return line->createLineSegment();
     }));
 
     SpannerSegmentType sst;
@@ -6728,33 +7176,11 @@ SpannerSegment* TLayout::layoutSystem(LyricsLine* line, System* system, LayoutCo
 SpannerSegment* TLayout::layoutSystem(Volta* line, System* system, LayoutContext& ctx)
 {
     LAYOUT_CALL_ITEM(line);
-    SpannerSegment* voltaSegment = layoutSystemSLine(line, system, ctx);
-
-    // we need set tempo in layout because all tempos of score is set in layout
-    // so fermata in seconda volta works correct because fermata apply itself tempo during layouting
-    line->setTempo();
-
-    return voltaSegment;
+    return layoutSystemSLine(line, system, ctx);
 }
 
 SpannerSegment* TLayout::layoutSystem(Slur* line, System* system, LayoutContext& ctx)
 {
     LAYOUT_CALL_ITEM(line);
     return SlurTieLayout::layoutSystem(line, system, ctx);
-}
-
-// Called after layout of all systems is done so precise
-// number of systems for this spanner becomes available.
-void TLayout::layoutSystemsDone(Spanner* item)
-{
-    LAYOUT_CALL_ITEM(item);
-    std::vector<SpannerSegment*> validSegments;
-    for (SpannerSegment* seg : item->spannerSegments()) {
-        if (seg->system()) {
-            validSegments.push_back(seg);
-        } else { // TODO: score()->selection().remove(ss); needed?
-            item->pushUnusedSegment(seg);
-        }
-    }
-    item->setSpannerSegments(validSegments);
 }

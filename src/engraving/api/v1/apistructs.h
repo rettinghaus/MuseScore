@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -211,7 +211,7 @@ class IntervalWrapper : public QObject
     Q_PROPERTY(int diatonic READ diatonic)
     /// Chromatic steps
     Q_PROPERTY(int chromatic READ chromatic)
-    /// Whether this interval is perfect
+    /// Whether both the diatonic and chromatic steps are zero.
     Q_PROPERTY(bool isZero READ isZero)
 
     mu::engraving::Interval i;

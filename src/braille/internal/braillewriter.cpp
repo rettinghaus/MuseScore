@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2022 MuseScore Limited
+ * Copyright (C) 2022 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -24,6 +24,9 @@
 
 #include <QBuffer>
 
+#include "notation/inotation.h"
+#include "notation/inotationelements.h" // IWYU pragma: keep
+
 #include "braille.h"
 
 using namespace mu::project;
@@ -41,7 +44,7 @@ bool BrailleWriter::supportsUnitType(UnitType unitType) const
     return std::find(unitTypes.cbegin(), unitTypes.cend(), unitType) != unitTypes.cend();
 }
 
-muse::Ret BrailleWriter::write(notation::INotationPtr notation, muse::io::IODevice& destinationDevice, const Options&)
+muse::Ret BrailleWriter::writeSync(notation::INotationPtr notation, muse::io::IODevice& destinationDevice, const Options&)
 {
     IF_ASSERT_FAILED(notation) {
         return make_ret(Ret::Code::UnknownError);
@@ -64,7 +67,7 @@ muse::Ret BrailleWriter::write(notation::INotationPtr notation, muse::io::IODevi
     return ret;
 }
 
-muse::Ret BrailleWriter::writeList(const notation::INotationPtrList&, muse::io::IODevice&, const Options&)
+muse::Ret BrailleWriter::writeListSync(const notation::INotationPtrList&, muse::io::IODevice&, const Options&)
 {
     NOT_SUPPORTED;
     return muse::Ret(muse::Ret::Code::NotSupported);

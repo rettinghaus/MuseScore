@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -112,6 +112,7 @@ public:
     Articulation& operator=(const Articulation&) = delete;
 
     virtual Articulation* clone() const override { return new Articulation(*this); }
+    void setOwnershipParent(DummyParentOr<ChordRest, BarLine> parent) { EngravingItem::setOwnershipParent(parent); }
 
     virtual double mag() const override;
 
@@ -208,7 +209,7 @@ public:
 
 protected:
     friend class mu::engraving::Factory;
-    Articulation(ChordRest* parent, ElementType type = ElementType::ARTICULATION);
+    Articulation(DummyParentOr<ChordRest, BarLine> parent, ElementType type = ElementType::ARTICULATION);
 
 private:
 

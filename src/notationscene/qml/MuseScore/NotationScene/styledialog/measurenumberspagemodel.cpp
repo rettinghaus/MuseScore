@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  * MuseScore-CLA-applies
  *
- * MuseScore
+ * MuseScore Studio
  * Music Composition & Notation
  *
  * Copyright (C) 2021 MuseScore Limited and others
@@ -40,6 +40,7 @@ MeasureNumbersPageModel::MeasureNumbersPageModel(QObject* parent)
                                          StyleId::measureNumberPosBelow,
                                          StyleId::measureNumberAlternatePosBelow,
                                          StyleId::measureNumberAlignToBarline,
+                                         StyleId::measureNumberAvoidance,
 
                                          StyleId::mmRestShowMeasureNumberRange,
                                          StyleId::mmRestRangeBracketType,
@@ -54,8 +55,8 @@ MeasureNumbersPageModel::MeasureNumbersPageModel(QObject* parent)
 {
     for (TextStyleType textStyleType : allTextStyles()) {
         const TextStyle* style = textStyle(textStyleType);
-        int offsetPropertyIdx = static_cast<int>(TextStylePropertyType::Offset) - 1;
-        addStyleId(style->at(offsetPropertyIdx).sid);
+        addStyleId(style->offsetSids.above);
+        addStyleId(style->offsetSids.below);
     }
 }
 
@@ -71,19 +72,32 @@ StyleItem* MeasureNumbersPageModel::measureNumberPosAbove() const
 {
     TextStyleType textStyleType = styleItem(StyleId::measureNumberTextStyle)->value().value<TextStyleType>();
     const TextStyle* ts = textStyle(textStyleType);
-    int offsetPropertyIdx = static_cast<int>(TextStylePropertyType::Offset) - 1;
-    return styleItem(ts->at(offsetPropertyIdx).sid);
+    return styleItem(ts->offsetSids.above);
 }
 
 StyleItem* MeasureNumbersPageModel::measureNumberPosBelow() const
 {
     TextStyleType textStyleType = styleItem(StyleId::measureNumberTextStyle)->value().value<TextStyleType>();
-    return textStyleType == TextStyleType::MEASURE_NUMBER_ALTERNATE
-           ? styleItem(StyleId::measureNumberAlternatePosBelow)
-           : styleItem(StyleId::measureNumberPosBelow);
+    const TextStyle* ts = textStyle(textStyleType);
+    return styleItem(ts->offsetSids.below);
 }
 
 StyleItem* MeasureNumbersPageModel::measureNumberAlignToBarline() const { return styleItem(StyleId::measureNumberAlignToBarline); }
+StyleItem* MeasureNumbersPageModel::measureNumberAvoidance() const { return styleItem(StyleId::measureNumberAvoidance); }
+
+QVariantList MeasureNumbersPageModel::possibleMeasureNumberAvoidanceOptions() const
+{
+    QVariantList options {
+        QVariantMap{
+            { "text", muse::qtrc("notation/editstyle/voltas", "Moving outside other notation") },
+            { "value", static_cast<int>(MeasureNumberAvoidance::MOVE_CLEAR) } },
+        QVariantMap{
+            { "text", muse::qtrc("notation/editstyle/voltas", "Fitting into gaps where possible") },
+            { "value", static_cast<int>(MeasureNumberAvoidance::FIT_IN_GAPS) } },
+    };
+
+    return options;
+}
 
 StyleItem* MeasureNumbersPageModel::mmRestShowMeasureNumberRange() const { return styleItem(StyleId::mmRestShowMeasureNumberRange); }
 StyleItem* MeasureNumbersPageModel::mmRestRangeBracketType() const { return styleItem(StyleId::mmRestRangeBracketType); }
@@ -101,7 +115,10 @@ StyleItem* MeasureNumbersPageModel::buildStyleItem(StyleId id) const
     StyleItem* item = AbstractStyleDialogModel::buildStyleItem(id);
 
     if (id == StyleId::measureNumberTextStyle) {
-        connect(item, &StyleItem::valueChanged, this, [this]() { emit measureNumberPosAboveChanged(); });
+        connect(item, &StyleItem::valueChanged, this, [this]() {
+            emit measureNumberPosAboveChanged();
+            emit measureNumberPosBelowChanged();
+        });
     }
 
     return item;

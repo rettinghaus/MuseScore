@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -23,17 +23,20 @@
 
 #include "async/notification.h"
 #include "types/ret.h"
+#include "types/string.h"
 
-#include "inotation.h"
-#include "iexcerptnotation.h"
-#include "inotationplayback.h"
+#include "inotation_fwd.h"
+
+namespace mu::engraving {
+class MasterScore;
+}
 
 namespace mu::project {
 class INotationProject;
 }
 
 namespace mu::notation {
-using ExcerptNotationList = std::vector<IExcerptNotationPtr>;
+struct ScoreCreateOptions;
 
 class IMasterNotation
 {
@@ -43,13 +46,13 @@ public:
     virtual muse::Ret setupNewScore(engraving::MasterScore* score, const ScoreCreateOptions& options) = 0;
     virtual void applyOptions(engraving::MasterScore* score, const ScoreCreateOptions& options, bool createdFromTemplate = false) = 0;
     virtual engraving::MasterScore* masterScore() const = 0;
-    virtual void setMasterScore(engraving::MasterScore* masterScore) = 0;
+    virtual void setMasterScore(engraving::MasterScore* masterScore, bool disablePlayback = false) = 0;
 
     virtual INotationPtr notation() = 0;
 
     virtual int mscVersion() const = 0;
 
-    virtual IExcerptNotationPtr createEmptyExcerpt(const QString& name = QString()) const = 0;
+    virtual IExcerptNotationPtr createEmptyExcerpt(const muse::String& name = muse::String()) const = 0;
 
     virtual const ExcerptNotationList& excerpts() const = 0;
     virtual muse::async::Notification excerptsChanged() const = 0;
@@ -57,7 +60,7 @@ public:
 
     virtual void initExcerpts(const ExcerptNotationList& excerpts) = 0;
     virtual void setExcerpts(const ExcerptNotationList& excerpts) = 0;
-    virtual void resetExcerpt(IExcerptNotationPtr excerpt) = 0;
+    virtual void resetExcerpt(IExcerptNotationPtr& excerpt) = 0;
     virtual void sortExcerpts(ExcerptNotationList& excerpts) = 0;
 
     virtual void setExcerptIsOpen(const INotationPtr excerptNotation, bool opened) = 0;
@@ -68,6 +71,8 @@ public:
 
     virtual INotationPlaybackPtr playback() const = 0;
     virtual void initNotationSoloMuteState(const INotationPtr notation) = 0;
+
+    virtual INotationAutomationPtr automation() const = 0;
 };
 
 using IMasterNotationPtr = std::shared_ptr<IMasterNotation>;

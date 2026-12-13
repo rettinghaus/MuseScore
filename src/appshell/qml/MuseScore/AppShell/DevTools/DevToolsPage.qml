@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,6 +27,7 @@ import QtQuick
 import Muse.Ui
 import Muse.UiComponents
 import Muse.Dock
+import Muse.Toast
 
 DockPage {
     id: root
@@ -39,10 +40,12 @@ DockPage {
         case "settings": root.central = settingsComp; break
         case "gallery": root.central = galleryComp; break
         case "interactive": root.central = interactiveComp; break
+        case "toast": root.central = toastComp; break
         case "crashhandler": root.central = crashhandlerComp; break
         case "corruptscore": root.central = corruptScoreComp; break
         case "mpe": root.central = mpeComponent; break
         case "extensions": root.central = extensionsComp; break
+        case "musesounds": root.central = musesoundsComp; break
         case "navigation": root.central = keynavComp; break
         }
     }
@@ -71,9 +74,11 @@ DockPage {
                         { "name": "settings", "title": "Settings" },
                         { "name": "gallery", "title": "UI Gallery" },
                         { "name": "interactive", "title": "Interactive" },
+                        { "name": "toast", "title": "Toast" },
                         { "name": "crashhandler", "title": "Crash handler" },
                         { "name": "corruptscore", "title": "Corrupt score" },
                         { "name": "mpe", "title": "MPE" },
+                        { "name": "musesounds", "title": "MuseSounds" },
                         { "name": "extensions", "title": "Extensions" },
                         { "name": "navigation", "title": "KeyNav" }
                     ]
@@ -107,6 +112,12 @@ DockPage {
     }
 
     Component {
+        id: toastComp
+
+        ToastNotificationTests {}
+    }
+
+    Component {
         id: crashhandlerComp
 
         CrashHandlerDevTools {}
@@ -122,6 +133,12 @@ DockPage {
         id: mpeComponent
 
         ArticulationsProfileEditorView {}
+    }
+
+    Component {
+        id: musesoundsComp
+
+        MuseSoundsDevTools {}
     }
 
     Component {

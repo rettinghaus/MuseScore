@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,16 +19,19 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#ifndef MU_NOTATION_NOTATIONPAINTING_H
-#define MU_NOTATION_NOTATIONPAINTING_H
+
+#pragma once
+
+#include <memory>
 
 #include "../inotationpainting.h"
 
 #include "modularity/ioc.h"
 #include "../inotationconfiguration.h"
+#include "../view/inotationviewconfiguration.h"
 #include "engraving/iengravingconfiguration.h"
 #include "engraving/rendering/iscorerenderer.h"
-#include "ui/iuiconfiguration.h"
+#include "ui/iuicontextconfiguration.h"
 
 namespace mu::engraving {
 class Score;
@@ -39,13 +42,13 @@ namespace mu::notation {
 class Notation;
 class NotationPainting : public INotationPainting, public muse::Contextable
 {
-    muse::GlobalInject<INotationConfiguration> configuration;
+    muse::GlobalInject<INotationViewConfiguration> notationViewConfiguration;
     muse::GlobalInject<engraving::IEngravingConfiguration> engravingConfiguration;
-    muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
-    muse::ContextInject<engraving::rendering::IScoreRenderer> scoreRenderer = { this };
+    muse::GlobalInject<engraving::rendering::IScoreRenderer> scoreRenderer;
+    muse::ContextInject<muse::ui::IUiContextConfiguration> uiConfiguration = { this };
 
 public:
-    NotationPainting(Notation* notation, const muse::modularity::ContextPtr& ctx);
+    NotationPainting(Notation* notation);
 
     void setViewMode(const ViewMode& viewMode) override;
     ViewMode viewMode() const override;
@@ -55,7 +58,8 @@ public:
     muse::SizeF pageSizeInch() const override;
     muse::SizeF pageSizeInch(const Options& opt) const override;
 
-    void paintView(muse::draw::Painter* painter, const muse::RectF& frameRect, bool isPrinting) override;
+    void paintView(muse::draw::Painter* painter, const ViewOptions& viewOpt) override;
+    void paintInteraction(muse::draw::Painter* painter) override;
     void paintPdf(muse::draw::Painter* painter, const Options& opt) override;
     void paintPrint(muse::draw::Painter* painter, const Options& opt) override;
     void paintPng(muse::draw::Painter* painter, const Options& opt) override;
@@ -64,15 +68,14 @@ private:
     mu::engraving::Score* score() const;
 
     bool isPaintPageBorder() const;
-    void doPaint(muse::draw::Painter* painter, const Options& opt);
+    void doPaint(muse::draw::Painter* painter, const Options& opt, const muse::draw::Pixmap& pageWallpaper = muse::draw::Pixmap());
+    void doPaintInteraction(muse::draw::Painter* painter, bool invertColors);
     void paintPageBorder(muse::draw::Painter* painter, const mu::engraving::Page* page) const;
-    void paintPageSheet(muse::draw::Painter* painter, const engraving::Page* page, const muse::RectF& pageRect,
-                        bool printPageBackground) const;
+    void paintPageSheet(muse::draw::Painter* painter, const engraving::Page* page, const muse::RectF& pageRect, bool printPageBackground,
+                        const muse::draw::Pixmap& pageWallpaper) const;
 
     Notation* m_notation = nullptr;
 
     muse::async::Notification m_viewModeChanged;
 };
 }
-
-#endif // MU_NOTATION_NOTATIONPAINTING_H

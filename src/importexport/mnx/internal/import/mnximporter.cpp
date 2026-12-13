@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2026 MuseScore Limited
+ * Copyright (C) 2026 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -20,35 +20,63 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include <array>
+#include <exception>
 #include <vector>
 
 #include "mnximporter.h"
 #include "internal/shared/mnxtypesconv.h"
 
 #include "engraving/dom/barline.h"
-#include "engraving/dom/bracketItem.h"
-#include "engraving/dom/factory.h"
+#include "engraving/dom/bracketitem.h"
 #include "engraving/dom/clef.h"
 #include "engraving/dom/drumset.h"
-#include "engraving/dom/jump.h"
+#include "engraving/dom/factory.h"
 #include "engraving/dom/instrtemplate.h"
+#include "engraving/dom/jump.h"
 #include "engraving/dom/keysig.h"
 #include "engraving/dom/marker.h"
+#include "engraving/dom/measure.h"
 #include "engraving/dom/part.h"
 #include "engraving/dom/pitchspelling.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/sig.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafftype.h"
-#include "engraving/dom/timesig.h"
 #include "engraving/dom/tempotext.h"
+#include "engraving/dom/timesig.h"
 #include "engraving/dom/volta.h"
+#include "engraving/editing/editstaffbrackets.h"
+#include "engraving/editing/transaction/transaction.h"
 
 #include "engraving/types/symnames.h"
 
 using namespace mu::engraving;
 
 namespace mu::iex::mnxio {
+namespace {
+int tickSpanFrom(int lines)
+{
+    return BARLINE_SPAN_TICK1_FROM + (lines == 0 ? BARLINE_SPAN_1LINESTAFF_FROM : 0);
+}
+
+int tickSpanTo(int lines)
+{
+    return (lines == 0 ? BARLINE_SPAN_1LINESTAFF_FROM : (2 * -lines)) + 1;
+}
+
+int mensurStricheSpanFrom(int lines)
+{
+    return lines == 0 ? BARLINE_SPAN_1LINESTAFF_TO : 2 * lines;
+}
+
+int mensurStricheFinalSpanTo(int lines)
+{
+    // For 1-line staves, spanTo=0 triggers special full-height rendering.
+    // Use matching from/to to collapse the final mensurstrich barline to zero height.
+    return lines == 0 ? BARLINE_SPAN_1LINESTAFF_TO : 0;
+}
+} // namespace
+
 //---------------------------------------------------------
 //   createDrumset
 //   Build a MuseScore Drumset from an MNX part kit definition.
@@ -171,7 +199,7 @@ static Drumset* createDrumset(const mnx::Part& mnxPart, const mnx::Document& doc
 //   Populate a MuseScore Instrument from an MNX part definition.
 //---------------------------------------------------------
 
-static void loadInstrument(const mnx::Document& doc, Part* part, const mnx::Part& mnxPart, Instrument* instrument,
+static void loadInstrument(mnx::Document& doc, Part* part, mnx::Part& mnxPart, Instrument* instrument,
                            std::map<std::pair<size_t, std::string>, int>& kitComponentToMidi)
 {
     // Initialize drumset
@@ -195,26 +223,17 @@ static void loadInstrument(const mnx::Document& doc, Part* part, const mnx::Part
     // MNX transposition has opposite signs.
     if (const std::optional<mnx::part::PartTransposition> mnxTransp = mnxPart.transposition()) {
         instrument->setTranspose(Interval(-mnxTransp->interval().staffDistance(), -mnxTransp->interval().halfSteps()));
-        if (const auto keyFifthsFlip = mnxTransp->keyFifthsFlipAt()) {
-            switch (keyFifthsFlip.value()) {
-            case -5:
-                part->setPreferSharpFlat(PreferSharpFlat::SHARPS);
-                break;
-            case +5:
-                part->setPreferSharpFlat(PreferSharpFlat::FLATS);
-                break;
-            case -6:
-            case +6:
-                part->setPreferSharpFlat(PreferSharpFlat::AUTO);
-                break;
-            case -7:
-            case +7:
-                part->setPreferSharpFlat(PreferSharpFlat::NONE);
-                break;
-            default:
-                break;
-            }
+        const auto keyFifthsFlip = mnxTransp->keyFifthsFlipAt();
+        part->setPreferSharpFlat(toMuseScorePreferSharpFlat(keyFifthsFlip.value_or(0)));
+        const Interval mnxTranspose(mnxTransp->interval().staffDistance(), mnxTransp->interval().halfSteps());
+        const int updatedFlipAt = toMnxKeyFifthsFlipValue(part->preferSharpFlat(), mnxTranspose);
+        if (keyFifthsFlip && keyFifthsFlip.value() != updatedFlipAt) {
+            LOGW() << "MNX keyFifthsFlipAt value (" << keyFifthsFlip.value()
+                   << ") cannot be imported for part (" << part->partName()
+                   << "). Using (" << updatedFlipAt << ") instead.";
         }
+        auto mnxTransposition = mnxPart.ensure_transposition(mnxTransp->interval());
+        mnxTransposition.set_keyFifthsFlipAt(updatedFlipAt);
     }
 }
 
@@ -257,6 +276,15 @@ staff_idx_t MnxImporter::mnxLayoutStaffToStaffIdx(const mnx::layout::Staff& mnxS
 //   mnxMeasureToMeasure
 //   Convert an MNX measure index to a MuseScore Measure pointer.
 //---------------------------------------------------------
+
+Measure* MnxImporter::tryMnxMeasureToMeasure(const size_t mnxMeasIdx)
+{
+    const Fraction measTick = muse::value(m_mnxMeasToTick, mnxMeasIdx, { -1, 1 });
+    if (measTick < Fraction(0, 1)) {
+        return nullptr; // not mapped, e.g. an index past the last measure of the score
+    }
+    return m_score->tick2measure(measTick);
+}
 
 Measure* MnxImporter::mnxMeasureToMeasure(const size_t mnxMeasIdx)
 {
@@ -375,9 +403,7 @@ void MnxImporter::createStaff(Part* part, const mnx::Part& mnxPart, int staffNum
 
 void MnxImporter::importParts()
 {
-    size_t partNum = 0;
-    for (const mnx::Part& mnxPart : mnxDocument().parts()) {
-        partNum++;
+    for (mnx::Part mnxPart : mnxDocument().parts()) {
         Part* part = new Part(m_score);
         /// @todo a better way to find the instrument, perhaps by part name or else some future mnx enhancement
         const InstrumentTemplate* it = [&]() {
@@ -389,7 +415,6 @@ void MnxImporter::importParts()
         if (it) {
             part->initFromInstrTemplate(it);
         }
-        part->setPartName(String::fromStdString(mnxPart.name_or("Part " + mnxPart.id_or(std::to_string((partNum))))));
         part->setLongName(String::fromStdString(mnxPart.name_or("")));
         part->setShortName(String::fromStdString(mnxPart.shortName_or("")));
         loadInstrument(mnxDocument(), part, mnxPart, part->instrument(), m_mnxKitComponentToMidi);
@@ -407,6 +432,8 @@ void MnxImporter::importParts()
 
 void MnxImporter::importBrackets()
 {
+    m_groupBarlineOverrides.clear();
+
     auto fullScoreLayout = mnxDocument().findFullScoreLayout();
     if (!fullScoreLayout) {
         LOGI() << "Unable to find full score layout. Using default layout from parts.";
@@ -429,7 +456,6 @@ void MnxImporter::importBrackets()
             return;
         }
     }
-
     for (const auto& span : layoutSpans) {
         BracketType brt = toMuseScoreBracketType(span.symbol.value_or(mnx::LayoutSymbol::NoSymbol));
         if (brt == BracketType::NO_BRACKET && span.startIndex >= span.endIndex) {
@@ -448,17 +474,75 @@ void MnxImporter::importBrackets()
         const int groupSpan = static_cast<int>(span.endIndex - span.startIndex + 1);
         bi->setBracketSpan(groupSpan);
         bi->setColumn(size_t(span.depth));
-        /// @todo as MNX adds barline options to groups, this will become more complicated.
-        m_score->staff(staffIdx)->addBracket(bi);
-        if (groupSpan > 1) {
-            size_t currIndex = m_barlineSpans.size();
-            m_barlineSpans.push_back(std::make_pair(staffIdx, staffIdx + static_cast<staff_idx_t>(groupSpan - 1)));
-            // Barline defaults (these will be overridden later, but good to have nice defaults)
-            for (staff_idx_t idx = staffIdx; idx < staffIdx + static_cast<staff_idx_t>(groupSpan - 1); idx++) {
-                m_score->staff(idx)->setBarLineSpan(true);
-                m_score->staff(idx)->setBarLineTo(0);
-                m_staffToSpan.emplace(idx, currIndex);
+        EditStaffBrackets::addBracket(m_score, staffIdx, bi);
+        if (groupSpan <= 1 || span.kind != mnx::util::LayoutSpan::Kind::Group) {
+            continue;
+        }
+        const mnx::StaffGroupBarlineOverride groupOverride = span.barlineOverride;
+        if (groupOverride == mnx::StaffGroupBarlineOverride::None) {
+            continue;
+        }
+        const staff_idx_t endStaff = staffIdx + static_cast<staff_idx_t>(groupSpan - 1);
+        if (endStaff >= m_score->nstaves()) {
+            LOGE() << "Group span starting at staff " << staffIdx << " exceeds score staff count.";
+            continue;
+        }
+        m_groupBarlineOverrides.push_back({
+                staffIdx,
+                endStaff,
+                groupOverride,
+            });
+    }
+
+    // Apply default staff barline connections using the same precedence as explicit barline import:
+    // any Unified on the connection wins; otherwise the closest Mensurstrich applies.
+    const staff_idx_t staffCount = m_score->nstaves();
+    for (staff_idx_t idx = 0; idx + 1 < staffCount; ++idx) {
+        bool localSpan = false;
+        bool mensurStriche = false;
+        size_t priority = static_cast<size_t>(staffCount) + 1;
+        for (const auto& overrideSpan : m_groupBarlineOverrides) {
+            if (idx < overrideSpan.startStaff || idx >= overrideSpan.endStaff) {
+                continue;
             }
+            if (overrideSpan.barlineOverride == mnx::StaffGroupBarlineOverride::Unified) {
+                localSpan = true;
+            }
+            const size_t groupSize = static_cast<size_t>(overrideSpan.endStaff - overrideSpan.startStaff + 1);
+            if (priority > groupSize) {
+                mensurStriche = overrideSpan.barlineOverride == mnx::StaffGroupBarlineOverride::Mensurstrich;
+                priority = groupSize;
+            }
+        }
+        mensurStriche = mensurStriche && !localSpan;
+
+        Staff* staff = m_score->staff(idx);
+        if (localSpan || mensurStriche) {
+            staff->setBarLineSpan(true);
+            staff->setBarLineTo(0);
+            if (mensurStriche) {
+                const int lines = staff->lines(Fraction(0, 1)) - 1;
+                staff->setBarLineFrom(mensurStricheSpanFrom(lines));
+            } else {
+                staff->setBarLineFrom(0);
+            }
+        } else {
+            staff->setBarLineSpan(false);
+            staff->setBarLineFrom(0);
+            staff->setBarLineTo(0);
+        }
+    }
+
+    // Hide trailing barline segment on final staff of standalone mensurstrich groups.
+    for (const auto& overrideSpan : m_groupBarlineOverrides) {
+        if (overrideSpan.barlineOverride != mnx::StaffGroupBarlineOverride::Mensurstrich) {
+            continue;
+        }
+        Staff* finalStaff = m_score->staff(overrideSpan.endStaff);
+        if (!finalStaff->barLineSpan()) {
+            const int lines = finalStaff->lines(Fraction(0, 1)) - 1;
+            finalStaff->setBarLineFrom(mensurStricheSpanFrom(lines));
+            finalStaff->setBarLineTo(mensurStricheFinalSpanTo(lines));
         }
     }
 }
@@ -516,12 +600,13 @@ void MnxImporter::createKeySig(engraving::Measure* measure, int keyFifths)
 
 void MnxImporter::createTimeSig(engraving::Measure* measure, const mnx::TimeSignature& timeSig)
 {
-    /// @todo Eventually, as mnx develops, we may get more sophisticated here than just a Fraction.
     const Fraction sigFraction = toMuseScoreFraction(timeSig);
+    // setSig is the only way in; TimeSig has no public setTimeSigType.
+    const TimeSigType sigType = toMuseScoreTimeSigType(timeSig.display());
     for (track_idx_t trackIdx = 0; trackIdx < m_score->ntracks(); trackIdx += VOICES) {
         Segment* seg = measure->getSegmentR(SegmentType::TimeSig, Fraction(0, 1));
         TimeSig* ts = Factory::createTimeSig(seg);
-        ts->setSig(sigFraction);
+        ts->setSig(sigFraction, sigType);
         ts->setTrack(trackIdx);
         seg->add(ts);
     }
@@ -539,21 +624,47 @@ void MnxImporter::setBarline(engraving::Measure* measure, const mnx::global::Bar
     Segment* bls = measure->getSegmentR(SegmentType::EndBarLine, measure->ticks());
 
     for (staff_idx_t idx = 0; idx < m_score->staves().size(); idx++) {
+        bool localSpan = false;
+        bool mensurStriche = false;
+        bool mensurLast = false;
+        size_t priority = m_score->nstaves() + 1;
+        for (const auto& overrideSpan : m_groupBarlineOverrides) {
+            if (idx < overrideSpan.startStaff || idx > overrideSpan.endStaff) {
+                continue;
+            }
+            if (overrideSpan.barlineOverride == mnx::StaffGroupBarlineOverride::Unified) {
+                localSpan = true;
+            }
+            const size_t groupSize = static_cast<size_t>(overrideSpan.endStaff - overrideSpan.startStaff + 1);
+            if (priority > groupSize) {
+                mensurStriche = overrideSpan.barlineOverride == mnx::StaffGroupBarlineOverride::Mensurstrich;
+                mensurLast = mensurStriche && idx == overrideSpan.endStaff;
+                priority = groupSize;
+            }
+        }
+        const bool localTick = mnxBlt == mnx::BarlineType::Tick;
+        const bool localShort = mnxBlt == mnx::BarlineType::Short;
+        mensurStriche = mensurStriche && !localSpan && !localTick && !localShort;
+
         BarLine* bl = Factory::createBarLine(bls);
-        bl->setParent(bls);
         bl->setTrack(staff2track(idx));
         bl->setVisible(mnxBlt != mnx::BarlineType::NoBarline);
         bl->setGenerated(false);
         bl->setBarLineType(blt);
-        if (mnxBlt == mnx::BarlineType::Tick) {
+        bl->setSpanStaff(!localTick && !localShort && (localSpan || mensurStriche));
+        if (localTick) {
             int lines = bl->staff()->lines(bls->tick() - Fraction::eps()) - 1;
-            bl->setSpanFrom(BARLINE_SPAN_TICK1_FROM + (lines == 0 ? BARLINE_SPAN_1LINESTAFF_FROM : 0));
-            bl->setSpanTo((lines == 0 ? BARLINE_SPAN_1LINESTAFF_FROM : (2 * -lines)) + 1);
-        } else if (mnxBlt == mnx::BarlineType::Short) {
+            bl->setSpanFrom(tickSpanFrom(lines));
+            bl->setSpanTo(tickSpanTo(lines));
+        } else if (localShort) {
             bl->setSpanFrom(BARLINE_SPAN_SHORT1_FROM);
             bl->setSpanTo(BARLINE_SPAN_SHORT1_TO);
+        } else if (mensurStriche) {
+            int lines = bl->staff()->lines(bls->tick() - Fraction::eps()) - 1;
+            bl->setVisible(bl->visible() && !mensurLast);
+            bl->setSpanFrom(mensurStricheSpanFrom(lines));
+            bl->setSpanTo(0);
         } else {
-            bl->setSpanStaff(muse::contains(m_staffToSpan, idx));
             bl->setSpanFrom(0);
             bl->setSpanTo(0);
         }
@@ -593,7 +704,7 @@ void MnxImporter::createVolta(engraving::Measure* measure, const mnx::global::En
             if (!text.empty()) {
                 text += u", ";
             }
-            text += String("%1").arg(number);
+            text += String(u"%1").arg(number);
         }
         text += u".";
         volta->setText(text);
@@ -619,7 +730,6 @@ void MnxImporter::createJumpOrMarker(engraving::Measure* measure, const mnx::Fra
                                     : ElementType::MARKER;
 
     TextBase* item = toTextBase(Factory::createItem(elementType, measure));
-    item->setParent(measure);
     item->setTrack(curTrackIdx);
 
     std::visit([&](const auto& v) {
@@ -675,7 +785,6 @@ void MnxImporter::createTempoMark(engraving::Measure* measure, const mnx::global
     Segment* s = measure->getChordRestOrTimeTickSegment(measure->tick() + rTick);
 
     TempoText* item = Factory::createTempoText(s);
-    item->setParent(s);
     item->setTrack(curTrackIdx);
 
     Fraction noteValueInQuarters = toMuseScoreFraction(tempo.value()) / Fraction(1, 4);
@@ -704,7 +813,7 @@ void MnxImporter::importGlobalMeasures()
     int lastDisplayNum = 0;
     for (const mnx::global::Measure& mnxMeasure : mnxDocument().global().measures()) {
         const bool isFirst = mnxMeasure.calcArrayIndex() == 0;
-        Measure* measure = Factory::createMeasure(m_score->dummy()->system());
+        Measure* measure = Factory::createMeasure(m_score);
         Fraction tick(m_score->last() ? m_score->last()->endTick() : Fraction(0, 1));
         measure->setTick(tick);
         if (const std::optional<mnx::TimeSignature>& mnxTimeSig = mnxMeasure.time()) {
@@ -715,6 +824,9 @@ void MnxImporter::importGlobalMeasures()
             }
             createTimeSig(measure, mnxTimeSig.value());
         }
+        measure->setTimesig(currTimeSig);
+        measure->setTicks(currTimeSig);
+
         if (const std::optional<mnx::KeySignature>& keySig = mnxMeasure.key(); keySig || isFirst) {
             const int keyFifths = keySig ? keySig->fifths() : 0;
             createKeySig(measure, keyFifths);
@@ -745,17 +857,19 @@ void MnxImporter::importGlobalMeasures()
                 createTempoMark(measure, tempo);
             }
         }
+        if (const std::optional<mnx::Fermata>& mnxFermata = mnxMeasure.fermata()) {
+            Segment* const segment = measure->getSegmentR(SegmentType::EndBarLine, measure->ticks());
+            addFermata(segment, mnxFermata.value(), 0);
+        }
 
         /// @todo MNX currently offers no way to exclude a measure from having
         /// a measure number.
         int currDisplayNum = mnxMeasure.calcVisibleNumber();
         if (currDisplayNum != lastDisplayNum + 1) {
-            measure->setNoOffset(currDisplayNum - lastDisplayNum - 1);
+            measure->setMeasureNumberOffset(currDisplayNum - lastDisplayNum - 1);
         }
         lastDisplayNum = currDisplayNum;
 
-        measure->setTimesig(currTimeSig);
-        measure->setTicks(currTimeSig);
         m_score->measures()->append(measure);
         m_mnxMeasToTick.emplace(mnxMeasure.calcArrayIndex(), tick);
     }
@@ -793,7 +907,6 @@ void MnxImporter::createClefs(const mnx::Part& mnxPart, const mnx::Array<mnx::pa
             clef->setConcertClef(clefType);
             clef->setTransposingClef(clefType);
             clef->setGenerated(false);
-            clef->setIsHeader(isHeader);
             clefSeg->add(clef);
         } else {
             LOGE() << "Unsupported clef encountered at " << mnxClef.pointer().to_string();
@@ -808,20 +921,36 @@ void MnxImporter::createClefs(const mnx::Part& mnxPart, const mnx::Array<mnx::pa
 
 void MnxImporter::importMnx()
 {
-    if (!m_mnxDocument.hasEntityMap()) {
-        auto policies = mnx::EntityMapPolicies();
-        policies.ottavasRespectGraceTargets = false;    // MuseScore can't target grace notes with ottavas
-        policies.ottavasRespectVoiceTargets = false;    // MuseScore can't target voices with ottavas
-        m_mnxDocument.buildEntityMap(policies);
+    // Malformed input makes the lookup helpers throw, and NotationMnxReader catches that to
+    // report a failed import. TransactionManager::transaction() runs endTransaction() only on
+    // the normal path, and Transaction is a non-owning handle with no destructor, so an
+    // exception escaping this callback would leave the score holding an open transaction.
+    // Keep it inside, let the transaction close, then rethrow for the reader to handle.
+    std::exception_ptr failure;
+    m_score->transactionManager()->transaction(muse::TranslatableString::untranslatable("MNX import"), [&](Transaction&) {
+        try {
+            if (!m_mnxDocument.hasEntityMap()) {
+                auto policies = mnx::EntityMapPolicies();
+                policies.ottavasRespectGraceTargets = false;    // MuseScore can't target grace notes with ottavas
+                policies.ottavasRespectVoiceTargets = false;    // MuseScore can't target voices with ottavas
+                m_mnxDocument.buildEntityMap(policies);
+            }
+            if (const auto& support = m_mnxDocument.mnx().support()) {
+                m_useBeams = support->useBeams();
+                m_useAccidentalDisplay = support->useAccidentalDisplay();
+            }
+            importSettings();
+            importParts();
+            importBrackets();
+            importGlobalMeasures();
+            importPartMeasures();
+        } catch (...) {
+            failure = std::current_exception();
+        }
+    });
+
+    if (failure) {
+        std::rethrow_exception(failure);
     }
-    if (const auto& support = m_mnxDocument.mnx().support()) {
-        m_useBeams = support->useBeams();
-        m_useAccidentalDisplay = support->useAccidentalDisplay();
-    }
-    importSettings();
-    importParts();
-    importBrackets();
-    importGlobalMeasures();
-    importPartMeasures();
 }
 } // namespace mu::iex::mnxio

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -30,7 +30,7 @@
 #include "project/iprojectconfiguration.h"
 #include "project/iprojectcreator.h"
 #include "notation/notationtypes.h"
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
 #include "notation/iinstrumentsrepository.h"
 
 namespace mu::project {
@@ -41,9 +41,9 @@ class NewScoreModel : public QObject, public muse::Contextable
     QML_ELEMENT
 
     muse::GlobalInject<IProjectConfiguration> configuration;
-    muse::ContextInject<IProjectCreator> notationCreator = { this };
-    muse::ContextInject<context::IGlobalContext> globalContext = { this };
-    muse::ContextInject<notation::IInstrumentsRepository> instrumentsRepository = { this };
+    muse::GlobalInject<IProjectCreator> notationCreator;
+    muse::GlobalInject<notation::IInstrumentsRepository> instrumentsRepository;
+    muse::ContextInject<project::IProjectSession> projectSession = { this };
 
 public:
     explicit NewScoreModel(QObject* parent = nullptr);

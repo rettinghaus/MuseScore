@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -23,10 +23,13 @@
 #pragma once
 
 #include "modularity/ioc.h"
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
 
 #include "uicomponents/qml/Muse/UiComponents/abstractmenumodel.h"
-#include "notation/notationtypes.h"
+
+#include "notation/inotationinteraction.h"
+#include "notation/inotationautomation.h"
+#include "notation/inotationconfiguration.h"
 
 namespace mu::notation {
 class NotationContextMenuModel : public muse::uicomponents::AbstractMenuModel
@@ -34,13 +37,14 @@ class NotationContextMenuModel : public muse::uicomponents::AbstractMenuModel
     Q_OBJECT
     QML_ELEMENT;
 
-    muse::ContextInject<context::IGlobalContext> globalContext = { this };
+    muse::ContextInject<project::IProjectSession> projectSession = { this };
+    muse::GlobalInject<INotationConfiguration> notationConfiguration;
 
 public:
     Q_INVOKABLE void loadItems(int elementType);
 
 private:
-    muse::uicomponents::MenuItemList makeItemsByElementType(ElementType type);
+    muse::uicomponents::MenuItemList makeItemsByElementType(engraving::ElementType type);
 
     muse::uicomponents::MenuItemList makePageItems();
     muse::uicomponents::MenuItemList makeDefaultCopyPasteItems();
@@ -55,15 +59,19 @@ private:
     muse::uicomponents::MenuItemList makeSelectItems();
     muse::uicomponents::MenuItemList makeElementItems();
     muse::uicomponents::MenuItemList makeInsertMeasuresItems();
-    muse::uicomponents::MenuItemList makeMoveMeasureItems();
+    muse::uicomponents::MenuItemList makeSystemAndPageLayoutItems();
+    muse::uicomponents::MenuItemList makeSystemLayoutItems(bool locked, int nSystems, int nMeasures);
+    muse::uicomponents::MenuItemList makePageLayoutItems(bool locked, int nPages, int nSystems);
     muse::uicomponents::MenuItemList makeChangeInstrumentItems();
     muse::uicomponents::MenuItemList makeVerticalBoxItems();
     muse::uicomponents::MenuItemList makeHorizontalBoxItems();
     muse::uicomponents::MenuItemList makeHairpinItems();
     muse::uicomponents::MenuItemList makeGradualTempoChangeItems();
     muse::uicomponents::MenuItemList makeTextItems();
+    muse::uicomponents::MenuItemList makeAutomationLaneItems();
 
-    muse::uicomponents::MenuItem* makeEditStyle(const EngravingItem* element);
+    muse::uicomponents::MenuItem* makeEditStyle(const engraving::EngravingItem* element);
+    muse::uicomponents::MenuItem* makeAutomationLaneItem(AutomationLane lane, const muse::TranslatableString& title);
 
     bool isSingleSelection() const;
     bool canSelectSimilarInRange() const;
@@ -72,8 +80,9 @@ private:
 
     INotationInteractionPtr interaction() const;
     INotationSelectionPtr selection() const;
+    INotationAutomationPtr automation() const;
 
-    const EngravingItem* currentElement() const;
+    const engraving::EngravingItem* currentElement() const;
 
     const INotationInteraction::HitElementContext& hitElementContext() const;
 };

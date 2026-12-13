@@ -4,7 +4,7 @@
 # MuseScore Studio
 # Music Composition & Notation
 #
-# Copyright (C) 2021 MuseScore Limited
+# Copyright (C) 2021 MuseScore Limited and others
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License version 3 as
@@ -24,13 +24,22 @@ set(MODULE_TEST_SRC
     ${PROJECT_SOURCE_DIR}/src/engraving/tests/utils/scorerw.cpp
     ${PROJECT_SOURCE_DIR}/src/engraving/tests/utils/scorerw.h
 
-    ${CMAKE_CURRENT_LIST_DIR}/mocks/controlledviewmock.h
+    ${PROJECT_SOURCE_DIR}/src/notation/tests/mocks/notationmock.h
+    ${PROJECT_SOURCE_DIR}/src/notation/tests/mocks/notationnoteinputmock.h
+    ${PROJECT_SOURCE_DIR}/src/notation/tests/mocks/notationviewconfigurationmock.h
+    ${PROJECT_SOURCE_DIR}/src/notation/tests/mocks/notationviewmock.h
+    ${PROJECT_SOURCE_DIR}/src/notation/tests/mocks/notationviewplaybackmock.h
 
     ${CMAKE_CURRENT_LIST_DIR}/environment.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/notationviewinputcontroller_tests.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/notationviewplayback_tests.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/qtconvert_tests.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/editpercussionshortcutmodel_tests.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/percussionutilities_tests.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/notationactioncontroller_tests.cpp
 )
 
 set(MODULE_TEST_LINK
+    Qt::Quick
     engraving
     notationscene_qml
 )

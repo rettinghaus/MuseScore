@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,6 +29,7 @@
 #include "async/asyncable.h"
 
 #include "notation/inotationconfiguration.h"
+#include "notationscene/inotationsceneconfiguration.h"
 
 namespace mu::preferences {
 class CanvasPreferencesModel : public QObject, public muse::Contextable, public muse::async::Asyncable
@@ -45,6 +46,7 @@ class CanvasPreferencesModel : public QObject, public muse::Contextable, public 
     Q_PROPERTY(int selectionProximity READ selectionProximity WRITE setSelectionProximity NOTIFY selectionProximityChanged)
 
     muse::GlobalInject<notation::INotationConfiguration> notationConfiguration;
+    muse::GlobalInject<notation::INotationSceneConfiguration> notationSceneConfiguration;
 
 public:
     explicit CanvasPreferencesModel(QObject* parent = nullptr);

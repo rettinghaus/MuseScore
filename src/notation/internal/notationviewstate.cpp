@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,20 +21,18 @@
  */
 #include "notationviewstate.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
+#include "serialization/json.h"
 
 #include "engraving/infrastructure/mscreader.h"
 #include "engraving/infrastructure/mscwriter.h"
 
 #include "notation.h"
 
-using namespace mu;
 using namespace mu::notation;
 using namespace muse;
 using namespace muse::draw;
 
-static ViewMode viewModeFromString(const QString& str)
+static ViewMode viewModeFromString(const std::string& str)
 {
     if ("page" == str) {
         return ViewMode::PAGE;
@@ -59,7 +57,7 @@ static ViewMode viewModeFromString(const QString& str)
     return ViewMode::PAGE;
 }
 
-static QString viewModeToString(ViewMode m)
+static const char* viewModeToString(ViewMode m)
 {
     switch (m) {
     case ViewMode::PAGE: return "page";
@@ -85,24 +83,23 @@ NotationViewState::NotationViewState(Notation* notation, const modularity::Conte
 Ret NotationViewState::read(const engraving::MscReader& reader, const muse::io::path_t& pathPrefix)
 {
     ByteArray json = reader.readViewSettingsJsonFile(pathPrefix);
-    QJsonObject rootObj = QJsonDocument::fromJson(json.toQByteArrayNoCopy()).object();
-    QJsonObject notationObj = rootObj.value("notation").toObject();
+    const JsonObject rootObj = JsonDocument::fromJson(json).rootObject();
+    const JsonObject notationObj = rootObj.value("notation").toObject();
 
-    m_viewMode = viewModeFromString(notationObj.value("viewMode").toString());
+    m_viewMode = viewModeFromString(notationObj.value("viewMode").toStdString());
 
     return make_ret(Ret::Code::Ok);
 }
 
 Ret NotationViewState::write(engraving::MscWriter& writer, const muse::io::path_t& pathPrefix)
 {
-    QJsonObject notationObj;
+    JsonObject notationObj;
     notationObj["viewMode"] = viewModeToString(m_viewMode);
 
-    QJsonObject rootObj;
+    JsonObject rootObj;
     rootObj["notation"] = notationObj;
 
-    QByteArray json = QJsonDocument(rootObj).toJson();
-    writer.writeViewSettingsJsonFile(ByteArray::fromQByteArrayNoCopy(json), pathPrefix);
+    writer.writeViewSettingsJsonFile(JsonDocument(rootObj).toJson(), pathPrefix);
 
     return make_ret(Ret::Code::Ok);
 }
@@ -122,12 +119,12 @@ const Transform& NotationViewState::matrix() const
     return m_matrix;
 }
 
-muse::async::Channel<Transform, NotationPaintView*> NotationViewState::matrixChanged() const
+muse::async::Channel<Transform, const void*> NotationViewState::matrixChanged() const
 {
     return m_matrixChanged;
 }
 
-void NotationViewState::setMatrix(const Transform& matrix, NotationPaintView* sender)
+void NotationViewState::setMatrix(const Transform& matrix, const void* sender)
 {
     if (m_matrix == matrix) {
         return;
@@ -174,9 +171,40 @@ void NotationViewState::setViewMode(const ViewMode& mode)
     m_stateChanged.notify();
 }
 
+int NotationViewState::styleDialogLastPageIndex() const
+{
+    return m_styleDialogLastPageIndex;
+}
+
+void NotationViewState::setStyleDialogLastPageIndex(int value)
+{
+    if (m_styleDialogLastPageIndex == value) {
+        return;
+    }
+    m_styleDialogLastPageIndex = value;
+    m_stateChanged.notify();
+}
+
+int NotationViewState::styleDialogLastSubPageIndex() const
+{
+    return m_styleDialogLastSubPageIndex;
+}
+
+void NotationViewState::setStyleDialogLastSubPageIndex(int value)
+{
+    if (m_styleDialogLastSubPageIndex == value) {
+        return;
+    }
+    m_styleDialogLastSubPageIndex = value;
+    m_stateChanged.notify();
+}
+
 void NotationViewState::makeDefault()
 {
     m_viewMode = ViewMode::PAGE;
+    m_styleDialogLastPageIndex = 0;
+    m_styleDialogLastSubPageIndex = 0;
+    m_stateChanged.notify();
 }
 
 muse::async::Notification NotationViewState::stateChanged() const

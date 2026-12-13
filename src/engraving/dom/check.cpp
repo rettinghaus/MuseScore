@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -37,7 +37,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse;
 using namespace mu::engraving;
 
@@ -85,11 +84,12 @@ void Score::checkScore()
                     Fraction timeStretch = st->timeStretch(lcr->tick());
                     Fraction f = cr->globalTicks() * timeStretch;
                     LOGD() << "Chord/Rest gap at tick " << tick.ticks() << "(" << lcr->typeName() << "+" << f.ticks() << ")-"
-                           << s->tick().ticks() << "(" << cr->typeName() << ") staffIdx " << staffIdx << " measure " << cr->measure()->no()
+                           << s->tick().ticks() << "(" << cr->typeName() << ") staffIdx " << staffIdx
+                           << " measure " << cr->measure()->measureNumber()
                            << " (len = " << (cr->tick() - tick).ticks() << ")";
                 } else {
                     LOGD() << "Chord/Rest gap at tick " << tick.ticks() << "-" << s->tick().ticks() << "(" << cr->typeName() << ") "
-                           << "staffIdx " << staffIdx << " measure " << cr->measure()->no()
+                           << "staffIdx " << staffIdx << " measure " << cr->measure()->measureNumber()
                            << "  (len = " << (cr->tick() - tick).ticks() << ")";
                 }
                 tick = s->tick();
@@ -160,7 +160,6 @@ Ret Score::sanityCheckLocal()
             Fraction voices[VOICES];
 
             m->setCorrupted(staffIdx, false);
-            setHasCorruptedMeasures(true);
 
             for (Segment* s = m->first(SegmentType::ChordRest); s; s = s->next(SegmentType::ChordRest)) {
                 for (voice_idx_t v = 0; v < VOICES; ++v) {
@@ -216,6 +215,19 @@ Ret Score::sanityCheckLocal()
                     setHasCorruptedMeasures(true);
                 }
             }
+
+            for (Segment* s = m->first(); s; s = s->next()) {
+                const Fraction rtick = s->rtick();
+                if ((rtick.negative() || rtick > mLen) && s->hasAnnotationOrElement(staffIdx)) {
+                    //: %1 describes in which score the corruption is (either `Full score` or `"[part name]" part score`)
+                    errors << muse::mtrc("engraving",
+                                         "<b>Element outside measure</b>: %1, measure %2, staff %3. Found at: %4. Expected between 0 and %5.")
+                        .arg(excerptInfo()).arg(mNumber).arg(staffIdx + 1).arg(rtick.toString(), mLen.toString());
+                    m->setCorrupted(staffIdx, true);
+                    setHasCorruptedMeasures(true);
+                    break;
+                }
+            }
         }
 
         mNumber++;
@@ -247,7 +259,7 @@ bool Score::checkKeys()
                 }
             }
             if (staff(i)->key(m->tick()) != k) {
-                LOGD("measure %d (tick %d) : key %d, map %d", m->no(), m->tick().ticks(), int(k),
+                LOGD("measure %d (tick %d) : key %d, map %d", m->measureNumber(), m->tick().ticks(), int(k),
                      int(staff(i)->key(m->tick())));
                 rc = false;
             }
@@ -274,7 +286,7 @@ void Measure::fillGap(const Fraction& rtickStart, const Fraction& len, track_idx
 
     Fraction curTick = tick() + actualTicks(rtickStart, nullptr, stretch);
     for (TDuration d : durationList) {
-        Rest* rest = Factory::createRest(score()->dummy()->segment());
+        Rest* rest = Factory::createRest(score()->dummy());
         rest->setTicks(d.isMeasure() ? ticks() * stretch : d.fraction());
         rest->setDurationType(d);
         rest->setTrack(track);

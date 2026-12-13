@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,12 +21,8 @@
  */
 #include "tie.h"
 
-#include <cmath>
-
-#include "draw/types/transform.h"
-
 #include "../editing/mscoreview.h"
-#include "../editing/undo.h"
+#include "../rendering/iscorerenderer.h"
 
 #include "accidental.h"
 #include "barline.h"
@@ -51,7 +47,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse::draw;
 
 namespace mu::engraving {
@@ -59,13 +54,13 @@ namespace mu::engraving {
 //   TieSegment
 //---------------------------------------------------------
 
-TieSegment::TieSegment(System* parent)
-    : SlurTieSegment(ElementType::TIE_SEGMENT, parent)
+TieSegment::TieSegment(Tie* sp)
+    : SlurTieSegment(ElementType::TIE_SEGMENT, sp)
 {
 }
 
-TieSegment::TieSegment(const ElementType& type, System* parent)
-    : SlurTieSegment(type, parent)
+TieSegment::TieSegment(const ElementType& type, Tie* sp)
+    : SlurTieSegment(type, sp)
 {
 }
 
@@ -198,37 +193,36 @@ bool TieSegment::isEdited() const
 
 double TieSegment::minShoulderHeight() const
 {
-    return style().styleMM(Sid::tieMinShoulderHeight);
+    return style().styleAbsolute(Sid::tieMinShoulderHeight);
 }
 
 double TieSegment::maxShoulderHeight() const
 {
-    return style().styleMM(Sid::tieMaxShoulderHeight);
+    return style().styleAbsolute(Sid::tieMaxShoulderHeight);
 }
 
 double TieSegment::endWidth() const
 {
-    return style().styleMM(Sid::tieEndWidth);
+    return style().styleAbsolute(Sid::tieEndWidth);
 }
 
 double TieSegment::midWidth() const
 {
-    return style().styleMM(Sid::tieMidWidth);
+    return style().styleAbsolute(Sid::tieMidWidth);
 }
 
 double TieSegment::dottedWidth() const
 {
-    return style().styleMM(Sid::tieDottedWidth);
+    return style().styleAbsolute(Sid::tieDottedWidth);
 }
 
 //---------------------------------------------------------
 //   Tie
 //---------------------------------------------------------
 
-Tie::Tie(const ElementType& type, EngravingItem* parent)
+Tie::Tie(const ElementType& type, DummyParentOr<Note> parent)
     : SlurTie(type, parent)
 {
-    setAnchor(Anchor::NOTE);
 }
 
 TieJumpPointList* Tie::startTieJumpPoints() const
@@ -244,7 +238,7 @@ void Tie::updatePossibleJumpPoints()
 
     tieJumpPoints()->clear();
 
-    const Note* note = toNote(parentItem());
+    const Note* note = toNote(ownershipParent());
     const Chord* chord = note ? note->chord() : nullptr;
     const Measure* measure = chord ? chord->measure() : nullptr;
     if (!measure) {
@@ -376,10 +370,9 @@ const TieJumpPointList* Tie::tieJumpPoints() const
     return startNote() ? startNote()->tieJumpPoints() : nullptr;
 }
 
-Tie::Tie(EngravingItem* parent)
+Tie::Tie(DummyParentOr<Note> parent)
     : SlurTie(ElementType::TIE, parent)
 {
-    setAnchor(Anchor::NOTE);
 }
 
 Tie::Tie(const Tie& t)
@@ -449,7 +442,7 @@ double Tie::scalingFactor() const
 void Tie::setStartNote(Note* note)
 {
     setStartElement(note);
-    setParent(note);
+    setOwnershipParent(note);
 }
 
 Note* Tie::startNote() const
@@ -522,11 +515,10 @@ void Tie::changeTieType(Tie* oldTie, Note* endNote)
         return;
     }
 
-    Tie* newTie = addPartialTie ? Factory::createPartialTie(score->dummy()->note()) : Factory::createTie(score->dummy()->note());
+    Tie* newTie = addPartialTie ? Factory::createPartialTie(startNote) : Factory::createTie(startNote);
 
     score->undoRemoveElement(oldTie);
 
-    newTie->setParent(startNote);
     newTie->setStartNote(startNote);
     newTie->setTick(startNote->tick());
     newTie->setTrack(startNote->track());

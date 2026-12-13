@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -28,8 +28,8 @@
 #include "modularity/ioc.h"
 #include "async/asyncable.h"
 
-#include "iinteractive.h"
-#include "notation/inotationconfiguration.h"
+#include "interactive/iinteractive.h"
+#include "inotationsceneconfiguration.h"
 
 #include "engraving/dom/drumset.h"
 
@@ -45,7 +45,7 @@ class PercussionPanelPadListModel : public QAbstractListModel, public muse::Cont
 
     QML_ELEMENT
 
-    muse::GlobalInject<INotationConfiguration> configuration;
+    muse::GlobalInject<INotationSceneConfiguration> configuration;
     muse::ContextInject<muse::IInteractive> interactive = { this };
 public:
     explicit PercussionPanelPadListModel(QObject* parent = nullptr);
@@ -109,7 +109,7 @@ private:
 
     void movePad(int fromIndex, int toIndex);
 
-    muse::RetVal<muse::Val> openPadSwapDialog();
+    muse::async::Promise<muse::Val> openPadSwapDialog();
     void swapMidiNotesAndShortcuts(int fromIndex, int toIndex);
 
     int numEmptySlotsAtRow(int row) const;

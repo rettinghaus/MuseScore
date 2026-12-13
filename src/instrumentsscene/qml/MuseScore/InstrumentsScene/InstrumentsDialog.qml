@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -73,6 +73,7 @@ StyledDialogView {
 
             canSelectMultipleInstruments: root.canSelectMultipleInstruments
             currentInstrumentId: root.currentInstrumentId
+            highlightsNewInstruments: true
 
             navigationSection: root.navigationSection
 
@@ -89,6 +90,7 @@ StyledDialogView {
             StyledTextLabel {
                 id: descriptionLabel
                 text: instrumentsPage.description
+                displayTruncatedTextOnHover: true
 
                 Layout.fillWidth: true
                 Layout.maximumHeight: buttonBox.height
@@ -111,6 +113,7 @@ StyledDialogView {
 
                 FlatButton {
                     text: qsTrc("global", "OK")
+                    navigation.name: "OK"
                     buttonRole: ButtonBoxModel.AcceptRole
                     buttonId: ButtonBoxModel.Ok
                     enabled: instrumentsPage.hasSelectedInstruments

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2026 MuseScore Limited
+ * Copyright (C) 2026 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,14 +22,15 @@
 
 #include <gtest/gtest.h>
 
-#include "engraving/compat/scoreaccess.h"
-
 #include "engraving/dom/chord.h"
+#include "engraving/dom/measure.h"
 #include "engraving/dom/note.h"
 #include "engraving/dom/parenthesis.h"
 
+#include "engraving/editing/editparentheses.h"
+#include "engraving/editing/transaction/transaction.h"
+
 #include "utils/scorerw.h"
-#include "utils/scorecomp.h"
 
 using namespace mu::engraving;
 
@@ -42,9 +43,9 @@ protected:
     {
         score->select(note);
 
-        score->startCmd(TranslatableString::untranslatable("Parentheses tests"));
-        score->cmdToggleParentheses();
-        score->endCmd();
+        score->transactionManager()->transaction(TranslatableString::untranslatable("Parentheses tests"), [&](Transaction& tx) {
+            EditParentheses::toggleParentheses(tx, score);
+        });
     }
 
     static void toggleMultipleNoteParen(MasterScore* score, std::vector<Note*>& notes)
@@ -52,46 +53,44 @@ protected:
         std::vector<EngravingItem*> items(notes.begin(), notes.end());
         score->select(items, SelectType::ADD);
 
-        score->startCmd(TranslatableString::untranslatable("Parentheses tests"));
-        score->cmdToggleParentheses();
-        score->endCmd();
+        score->transactionManager()->transaction(TranslatableString::untranslatable("Parentheses tests"), [&](Transaction& tx) {
+            EditParentheses::toggleParentheses(tx, score);
+        });
     }
 
-    static MasterScore* loadScore(const String& filename)
+    static MasterScore* loadScore(const muse::io::path_t& filename)
     {
         MasterScore* score = ScoreRW::readScore(PAREN_DATA + filename);
-        EXPECT_TRUE(score);
         return score;
     }
 
     static Chord* findChordInMeasure(Measure* m, Fraction time, staff_idx_t staff)
     {
         Chord* chord = m->findChord(time, staff);
-        EXPECT_TRUE(chord);
         return chord;
     }
 
     static void checkChordHasNoParens(Chord* chord)
     {
-        EXPECT_TRUE(chord->noteParens().empty());
+        EXPECT_TRUE(chord->noteParentheses().empty());
     }
 
     static void checkChordHasParens(Chord* chord, size_t count)
     {
-        EXPECT_EQ(chord->noteParens().size(), count);
+        EXPECT_EQ(chord->noteParentheses().size(), count);
     }
 
     static void checkAllNotesHaveParenInfo(const std::vector<Note*>& notes)
     {
         for (const Note* note : notes) {
-            EXPECT_TRUE(note->parenInfo());
+            EXPECT_TRUE(note->parenthesisInfo());
         }
     }
 
     static void checkNoNotesHaveParenInfo(const std::vector<Note*>& notes)
     {
         for (const Note* note : notes) {
-            EXPECT_FALSE(note->parenInfo());
+            EXPECT_FALSE(note->parenthesisInfo());
         }
     }
 
@@ -115,21 +114,24 @@ protected:
         Note* n3 = chord->notes().at(3);
         Note* n4 = chord->notes().at(4);
 
-        EXPECT_TRUE(n0->parenInfo() == n1->parenInfo());
-        EXPECT_TRUE(n3->parenInfo() == n4->parenInfo());
-        EXPECT_FALSE(n0->parenInfo() == n4->parenInfo());
+        EXPECT_TRUE(n0->parenthesisInfo() == n1->parenthesisInfo());
+        EXPECT_TRUE(n3->parenthesisInfo() == n4->parenthesisInfo());
+        EXPECT_FALSE(n0->parenthesisInfo() == n4->parenthesisInfo());
     }
 };
 
 TEST_F(Engraving_ParenthesesTests, addParen)
 {
-    MasterScore* score = loadScore(u"single_staff.mscx");
+    MasterScore* score = loadScore("single_staff.mscx");
+    ASSERT_TRUE(score);
 
     // Find note
     Measure* m1 = score->firstMeasure();
     Chord* singleNoteChord = findChordInMeasure(m1, Fraction(0, 1), 0);
+    ASSERT_TRUE(singleNoteChord);
+    ASSERT_FALSE(singleNoteChord->notes().empty());
     Note* note = singleNoteChord->notes().front();
-    EXPECT_TRUE(note);
+    ASSERT_TRUE(note);
 
     checkChordHasNoParens(singleNoteChord);
 
@@ -139,26 +141,30 @@ TEST_F(Engraving_ParenthesesTests, addParen)
     checkChordHasParens(singleNoteChord, 1);
 
     // Check that paren info has been created
-    EXPECT_TRUE(note->parenInfo());
+    ASSERT_TRUE(note->parenthesisInfo());
 
     undoAndCheckRemoved(score, singleNoteChord);
 
     // Check that paren info has been removed
-    EXPECT_FALSE(note->parenInfo());
+    EXPECT_FALSE(note->parenthesisInfo());
 }
 
 TEST_F(Engraving_ParenthesesTests, addParenLinkedStaff)
 {
-    MasterScore* score = loadScore(u"linked_staff.mscx");
+    MasterScore* score = loadScore("linked_staff.mscx");
+    ASSERT_TRUE(score);
 
     // Find notes
     Measure* m1 = score->firstMeasure();
     Chord* singleNoteChordStd = findChordInMeasure(m1, Fraction(0, 1), 0);
+    ASSERT_TRUE(singleNoteChordStd);
+    ASSERT_FALSE(singleNoteChordStd->notes().empty());
     Chord* singleNoteChordTab = findChordInMeasure(m1, Fraction(0, 1), 4);
+    ASSERT_TRUE(singleNoteChordTab);
     Note* noteStd = singleNoteChordStd->notes().front();
-    EXPECT_TRUE(noteStd);
+    ASSERT_TRUE(noteStd);
     Note* noteTab = singleNoteChordTab->notes().front();
-    EXPECT_TRUE(noteTab);
+    ASSERT_TRUE(noteTab);
 
     checkChordHasNoParens(singleNoteChordStd);
 
@@ -167,26 +173,28 @@ TEST_F(Engraving_ParenthesesTests, addParenLinkedStaff)
     checkChordHasParens(singleNoteChordStd, 1);
     checkChordHasParens(singleNoteChordTab, 1);
 
-    EXPECT_TRUE(noteStd->parenInfo());
-    EXPECT_TRUE(noteTab->parenInfo());
+    ASSERT_TRUE(noteStd->parenthesisInfo());
+    ASSERT_TRUE(noteTab->parenthesisInfo());
 
-    EXPECT_TRUE(noteStd->parenInfo()->leftParen->isLinked(noteTab->parenInfo()->leftParen));
-    EXPECT_TRUE(noteStd->parenInfo()->rightParen->isLinked(noteTab->parenInfo()->rightParen));
+    EXPECT_TRUE(noteStd->parenthesisInfo()->leftParen()->isLinked(noteTab->parenthesisInfo()->leftParen()));
+    EXPECT_TRUE(noteStd->parenthesisInfo()->rightParen()->isLinked(noteTab->parenthesisInfo()->rightParen()));
 
     undoAndCheckRemovedLinked(score, singleNoteChordStd, singleNoteChordTab);
 
     // Check that paren info has been removed
-    EXPECT_FALSE(noteStd->parenInfo());
-    EXPECT_FALSE(noteTab->parenInfo());
+    EXPECT_FALSE(noteStd->parenthesisInfo());
+    EXPECT_FALSE(noteTab->parenthesisInfo());
 }
 
 TEST_F(Engraving_ParenthesesTests, addParensManyNotes)
 {
-    MasterScore* score = loadScore(u"single_staff.mscx");
+    MasterScore* score = loadScore("single_staff.mscx");
+    ASSERT_TRUE(score);
 
     // Find note
     Measure* m2 = score->firstMeasure()->nextMeasure();
     Chord* chord = findChordInMeasure(m2, Fraction(1, 1), 0);
+    ASSERT_TRUE(chord);
     checkChordHasNoParens(chord);
 
     // Toggle parentheses
@@ -203,15 +211,48 @@ TEST_F(Engraving_ParenthesesTests, addParensManyNotes)
     checkNoNotesHaveParenInfo(chord->notes());
 }
 
+TEST_F(Engraving_ParenthesesTests, removeParensBottomNotes)
+{
+    MasterScore* score = loadScore("single_staff.mscx");
+    ASSERT_TRUE(score);
+
+    // Find chord in second measure
+    Measure* m2 = score->firstMeasure()->nextMeasure();
+    Chord* chord = findChordInMeasure(m2, Fraction(1, 1), 0);
+    ASSERT_TRUE(chord);
+    checkChordHasNoParens(chord);
+
+    // Toggle parentheses for all notes
+    toggleMultipleNoteParen(score, chord->notes());
+    checkChordHasParens(chord, 1);
+    checkAllNotesHaveParenInfo(chord->notes());
+
+    // Remove parentheses from bottom 2 notes
+    std::vector<Note*> notes = chord->notes();
+    std::vector<EngravingItem*> bottomNotes{ notes.at(notes.size() - 2), notes.at(notes.size() - 1) };
+    score->select(bottomNotes, SelectType::ADD);
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Parentheses tests remove bottom notes"),
+                                             [&](Transaction& tx) {
+        EditParentheses::removeParenthesesFromNotes(tx, score);
+    });
+
+    // Assert that these 2 notes have no paren info
+    EXPECT_FALSE(notes.at(notes.size() - 2)->parenthesisInfo());
+    EXPECT_FALSE(notes.at(notes.size() - 1)->parenthesisInfo());
+}
+
 TEST_F(Engraving_ParenthesesTests, addParensManyNotesLinkedStaff)
 {
-    MasterScore* score = loadScore(u"linked_staff.mscx");
+    MasterScore* score = loadScore("linked_staff.mscx");
+    ASSERT_TRUE(score);
 
     // Find note
     Measure* m2 = score->firstMeasure()->nextMeasure();
     Chord* chordStd = findChordInMeasure(m2, Fraction(1, 1), 0);
+    ASSERT_TRUE(chordStd);
     checkChordHasNoParens(chordStd);
     Chord* chordTab = findChordInMeasure(m2, Fraction(1, 1), 4);
+    ASSERT_TRUE(chordTab);
     checkChordHasNoParens(chordTab);
 
     // Toggle parentheses
@@ -233,11 +274,13 @@ TEST_F(Engraving_ParenthesesTests, addParensManyNotesLinkedStaff)
 
 TEST_F(Engraving_ParenthesesTests, breakParenGroup)
 {
-    MasterScore* score = loadScore(u"single_staff.mscx");
+    MasterScore* score = loadScore("single_staff.mscx");
+    ASSERT_TRUE(score);
 
     // Find note
     Measure* m2 = score->firstMeasure()->nextMeasure();
     Chord* chord = findChordInMeasure(m2, Fraction(1, 1), 0);
+    ASSERT_TRUE(chord);
     checkChordHasNoParens(chord);
 
     // Toggle parentheses
@@ -251,16 +294,16 @@ TEST_F(Engraving_ParenthesesTests, breakParenGroup)
     toggleSingleNoteParen(score, middleNote);
 
     checkChordHasParens(chord, 2);
-    EXPECT_FALSE(middleNote->parenInfo());
+    EXPECT_FALSE(middleNote->parenthesisInfo());
 
     Note* n0 = chord->notes().at(0);
     Note* n1 = chord->notes().at(1);
     Note* n3 = chord->notes().at(3);
     Note* n4 = chord->notes().at(4);
 
-    EXPECT_TRUE(n0->parenInfo() == n1->parenInfo());
-    EXPECT_TRUE(n3->parenInfo() == n4->parenInfo());
-    EXPECT_FALSE(n0->parenInfo() == n4->parenInfo());
+    EXPECT_TRUE(n0->parenthesisInfo() == n1->parenthesisInfo());
+    EXPECT_TRUE(n3->parenthesisInfo() == n4->parenthesisInfo());
+    EXPECT_FALSE(n0->parenthesisInfo() == n4->parenthesisInfo());
 
     // Undo, should have 1 parenthesis group again
     score->undoRedo(true, 0);
@@ -271,13 +314,16 @@ TEST_F(Engraving_ParenthesesTests, breakParenGroup)
 
 TEST_F(Engraving_ParenthesesTests, breakParenGroupLinkedStaff)
 {
-    MasterScore* score = loadScore(u"linked_staff.mscx");
+    MasterScore* score = loadScore("linked_staff.mscx");
+    ASSERT_TRUE(score);
 
     // Find chords
     Measure* m2 = score->firstMeasure()->nextMeasure();
     Chord* chordStd = findChordInMeasure(m2, Fraction(1, 1), 0);
+    ASSERT_TRUE(chordStd);
     checkChordHasNoParens(chordStd);
     Chord* chordTab = findChordInMeasure(m2, Fraction(1, 1), 4);
+    ASSERT_TRUE(chordTab);
     checkChordHasNoParens(chordTab);
 
     // Toggle parentheses for standard staff
@@ -297,10 +343,10 @@ TEST_F(Engraving_ParenthesesTests, breakParenGroupLinkedStaff)
 
     checkChordHasParens(chordStd, 2);
     checkChordHasParens(chordTab, 2);
-    EXPECT_FALSE(middleNoteStd->parenInfo());
+    EXPECT_FALSE(middleNoteStd->parenthesisInfo());
 
     Note* middleNoteTab = chordTab->notes().at(2);
-    EXPECT_FALSE(middleNoteTab->parenInfo());
+    EXPECT_FALSE(middleNoteTab->parenthesisInfo());
 
     checkParenGroupsSplit(chordStd);
     checkParenGroupsSplit(chordTab);

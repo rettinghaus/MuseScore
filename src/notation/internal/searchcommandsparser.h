@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,6 +21,10 @@
  */
 
 #pragma once
+
+#include <cassert>
+#include <utility>
+#include <variant>
 
 #include "types/string.h"
 
@@ -103,11 +107,11 @@ public:
         }
     };
 
-    static SearchData parse(const QString& searchCommand);
+    static SearchData parse(const muse::String& searchCommand);
 
 private:
-    static SearchData parseMeasureCommand(const QString& searchCommand);
-    static SearchData parsePageCommand(const QString& searchCommand);
-    static SearchData parseRehearsalMarkCommand(const QString& searchCommand);
+    static SearchData parseMeasureCommand(const muse::String& searchCommand);
+    static SearchData parsePageCommand(const muse::String& searchCommand);
+    static SearchData parseRehearsalMarkCommand(const muse::String& searchCommand);
 };
 }

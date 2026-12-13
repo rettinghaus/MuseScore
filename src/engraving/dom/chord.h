@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -46,8 +46,9 @@ class Note;
 class NoteEventList;
 class Stem;
 class StemSlash;
-class TremoloTwoChord;
+class Transaction;
 class TremoloSingleChord;
+class TremoloTwoChord;
 
 enum class NoteType : unsigned char {
     ///.\{
@@ -86,7 +87,8 @@ class GraceNotesGroup final : public std::vector<Chord*>, public EngravingItem
     OBJECT_ALLOCATOR(engraving, GraceNotesGroup)
 public:
     GraceNotesGroup* clone() const override { return new GraceNotesGroup(*this); }
-    GraceNotesGroup(Chord* c);
+    void setOwnershipParent(DummyParentOr<Chord> parent) { EngravingItem::setOwnershipParent(parent); }
+    GraceNotesGroup(DummyParentOr<Chord> c);
 
     Chord* parent() const { return _parent; }
 
@@ -116,15 +118,22 @@ private:
 //---------------------------------------------------------
 
 struct NoteParenthesisInfo {
-    NoteParenthesisInfo (Parenthesis* lParen, Parenthesis* rParen, std::vector<Note*> nList)
-        : leftParen(lParen), rightParen(rParen), notes(nList) {}
-    NoteParenthesisInfo() {}
-    Parenthesis* leftParen = nullptr;
-    Parenthesis* rightParen = nullptr;
-    std::vector<Note*> notes;
+    NoteParenthesisInfo (Parenthesis* lParen, Parenthesis* rParen, std::vector<Note*> nList);
+    ~NoteParenthesisInfo();
+    Parenthesis* leftParen() const { return m_leftParen; }
+    Parenthesis* rightParen() const { return m_rightParen; }
+    const std::vector<Note*>& notes() const { return m_notes; }
+
+    void insertNote(Note* note);
+    void removeNote(Note* note);
+
+private:
+    Parenthesis* m_leftParen = nullptr;
+    Parenthesis* m_rightParen = nullptr;
+    std::vector<Note*> m_notes;
 };
 
-using NoteParenthesisInfoList = std::vector<NoteParenthesisInfo>;
+using NoteParenthesisInfoList = std::vector<NoteParenthesisInfo*>;
 
 class Chord final : public ChordRest
 {
@@ -147,7 +156,7 @@ public:
     double mag() const override;
     double noteHeadWidth() const;
 
-    EngravingItem* drop(EditData&) override;
+    EngravingItem* drop(Transaction& tx, EditData&) override;
 
     void setColor(const Color& c) override;
     void setStemDirection(DirectionV d);
@@ -170,14 +179,13 @@ public:
     std::vector<Note*>& notes() { return m_notes; }
     const std::vector<Note*>& notes() const { return m_notes; }
 
-    const NoteParenthesisInfoList& noteParens() const { return m_noteParens; }
-    const NoteParenthesisInfo* findNoteParenInfo(const Note* note) const;
-    const NoteParenthesisInfo* findNoteParenInfo(const Parenthesis* paren) const;
-    NoteParenthesisInfo* findNoteParenInfo(const Parenthesis* paren);
-    void addNoteParenInfo(Parenthesis* leftParen, Parenthesis* rightParen, std::vector<Note*> notes);
-    void removeNoteParenInfo(const NoteParenthesisInfo* noteParenInfo);
-    void addNoteToParenInfo(Note* note, const Parenthesis* paren);
-    void removeNoteFromParenInfo(Note* note, const Parenthesis* paren);
+    const NoteParenthesisInfoList& noteParentheses() const { return m_noteParens; }
+    const NoteParenthesisInfo* findNoteParenthesisInfo(const Note* note) const;
+    NoteParenthesisInfo* findNoteParenthesisInfo(const Parenthesis* paren);
+    void addNoteParenthesisInfo(NoteParenthesisInfo* noteParenInfo);
+    void removeNoteParenthesisInfo(const NoteParenthesisInfo* noteParenInfo);
+    void addNoteToParenthesisInfo(Note* note, const Parenthesis* paren);
+    void removeNoteFromParenthesisInfo(Note* note, const Parenthesis* paren);
 
     bool isChordPlayable() const;
     void setIsChordPlayable(const bool isPlayable);
@@ -209,9 +217,8 @@ public:
     void setTremoloSingleChord(TremoloSingleChord* tr);
 
     ChordLine* chordLine() const;
-    bool endsNoteAnchoredLine() const { return m_endsNoteAnchoredLine; }
-    void setEndsNoteAnchoredLine(bool val) { m_endsNoteAnchoredLine = val; }
-    void updateEndsNoteAnchoredLine();
+    /// Whether a glissando, guitar bend, or note line that enforces a minimum length ends on one of this chord's notes
+    bool endsNoteAnchoredLine() const;
     StemSlash* stemSlash() const { return m_stemSlash; }
     bool showStemSlash() const { return m_showStemSlash; }
     void setShowStemSlashInAdvance();
@@ -379,7 +386,7 @@ private:
 
     friend class Factory;
 
-    Chord(Segment* parent = 0);
+    Chord(DummyParentOr<Segment, Chord> parent);
     Chord(const Chord&, bool link = false);
 
     // `includeTemporarySiblings`: whether items that are deleted & recreated during every layout should also be processed
@@ -400,7 +407,6 @@ private:
     TremoloTwoChord* m_tremoloTwoChord = nullptr;
     TremoloSingleChord* m_tremoloSingleChord = nullptr;
 
-    bool m_endsNoteAnchoredLine = false;        // true if this chord is the ending point of a glissando (needed for layout)
     std::vector<Chord*> m_graceNotes;    // storage for all grace notes
     mutable GraceNotesGroup m_graceNotesBefore = GraceNotesGroup(this); // will store before-chord grace notes
     mutable GraceNotesGroup m_graceNotesAfter = GraceNotesGroup(this); // will store after-chord grace notes

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,6 +29,7 @@
 namespace mu::engraving {
 class Factory;
 class Note;
+class Transaction;
 enum class AccidentalVal : signed char;
 
 // NOTE: keep this in sync with accList array in accidentals.cpp
@@ -236,14 +237,18 @@ class Accidental final : public EngravingItem
 public:
 
     Accidental* clone() const override { return new Accidental(*this); }
+    void setOwnershipParent(DummyParentOr<Note, Ambitus, Ornament, Trill, TrillSegment> parent)
+    {
+        EngravingItem::setOwnershipParent(parent);
+    }
 
-    Note* note() const { return (explicitParent() && explicitParent()->isNote()) ? toNote(explicitParent()) : 0; }
+    Note* note() const;
 
     TranslatableString subtypeUserName() const override;
     void setSubtype(const AsciiStringView& s);
     int subtype() const override { return (int)m_accidentalType; }
 
-    void setAccidentalType(AccidentalType t) { m_accidentalType = t; }
+    void setAccidentalType(AccidentalType t);
     AccidentalType accidentalType() const { return m_accidentalType; }
 
     void setRole(AccidentalRole r) { m_role = r; }
@@ -259,7 +264,7 @@ public:
     SymId symId() const;
 
     bool acceptDrop(EditData&) const override;
-    EngravingItem* drop(EditData&) override;
+    EngravingItem* drop(Transaction& tx, EditData&) override;
 
     bool isEditable() const override { return true; }
     void startEdit(EditData&) override { setGenerated(false); }
@@ -272,9 +277,11 @@ public:
     static SymId subtype2symbol(AccidentalType);
     static AsciiStringView subtype2name(AccidentalType);
     static AccidentalType value2subtype(AccidentalVal);
+    static AccidentalType value2MicrotonalSubtype(AccidentalVal val, int quarterOff);
     static AccidentalType name2subtype(const AsciiStringView&);
     static bool isMicrotonal(AccidentalType t) { return t > AccidentalType::FLAT3; }
     static double subtype2centOffset(AccidentalType);
+    static AccidentalType centOffset2Subtype(double centOffset);
 
     int stackingOrder() const { return ldata()->stackingNumber + m_stackingOrderOffset; }
 
@@ -312,7 +319,7 @@ private:
 
     friend class Factory;
 
-    Accidental(EngravingItem* parent);
+    Accidental(DummyParentOr<Note, Ambitus, Ornament, Trill, TrillSegment> parent);
 
     AccidentalType m_accidentalType = AccidentalType::NONE;
     AccidentalBracket m_bracket = AccidentalBracket::NONE;

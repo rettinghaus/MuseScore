@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,7 +29,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 namespace mu::engraving {
@@ -66,7 +65,7 @@ const std::vector<JumpTypeTableItem> jumpTypeTable {
 //   Jump
 //---------------------------------------------------------
 
-Jump::Jump(Measure* parent)
+Jump::Jump(DummyParentOr<Measure> parent)
     : TextBase(ElementType::JUMP, parent, TextStyleType::REPEAT_RIGHT, ElementFlag::MOVABLE | ElementFlag::SYSTEM | ElementFlag::ON_STAFF)
 {
     initElementStyle(&jumpStyle);
@@ -157,7 +156,7 @@ bool Jump::setProperty(Pid propertyId, const PropertyValue& v)
         break;
     }
     triggerLayout();
-    score()->setPlaylistDirty();
+    score()->invalidateRepeatList();
     return true;
 }
 

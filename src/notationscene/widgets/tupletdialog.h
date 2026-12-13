@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,19 +21,39 @@
  */
 #pragma once
 
+#include "ui/view/widgetdialog.h"
+
 #include "ui_tupletdialog.h"
 
 #include "modularity/ioc.h"
-#include "context/iglobalcontext.h"
-#include "actions/iactionsdispatcher.h"
+#include "project/iprojectsession.h"
+#include "rcommand/icommanddispatcher.h"
+#include "notation/inotationconfiguration.h"
+#include "engraving/types/fraction.h"
+
+namespace mu::engraving {
+enum class TupletNumberType : unsigned char;
+enum class TupletBracketType : unsigned char;
+enum class TupletSelectedDuration : unsigned char;
+}
 
 namespace mu::notation {
-class TupletDialog : public QDialog, Ui::TupletDialog, public muse::Contextable
+// The choices last confirmed with OK, kept until the score closes
+struct TupletDialogState {
+    std::weak_ptr<IMasterNotation> masterNotation;
+    engraving::Fraction ratio;
+    engraving::TupletSelectedDuration selectedDurationAs {};
+    engraving::TupletNumberType numberType {};
+    engraving::TupletBracketType bracketType {};
+};
+
+class TupletDialog : public muse::ui::WidgetDialog, private Ui::TupletDialog
 {
     Q_OBJECT
 
-    muse::ContextInject<context::IGlobalContext> globalContext = { this };
-    muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher = { this };
+    muse::ContextInject<project::IProjectSession> projectSession = { this };
+    muse::ContextInject<muse::rcommand::ICommandDispatcher> dispatcher = { this };
+    muse::GlobalInject<INotationConfiguration> configuration;
 
     void showEvent(QShowEvent*) override;
     void hideEvent(QHideEvent*) override;
@@ -41,10 +61,13 @@ class TupletDialog : public QDialog, Ui::TupletDialog, public muse::Contextable
 public:
     TupletDialog(QWidget* parent = nullptr);
 
+    void componentComplete() override;
+
     void defaultToStyleSettings();
 
-    TupletNumberType numberType() const;
-    TupletBracketType bracketType() const;
+    engraving::TupletNumberType numberType() const;
+    engraving::TupletBracketType bracketType() const;
+    engraving::TupletSelectedDuration selectedDurationAs() const;
 
     INotationStylePtr style() const;
     INotationPtr notation() const;
@@ -53,5 +76,15 @@ public:
 
 private slots:
     void bboxClicked(QAbstractButton* button);
+
+private:
+    void setNumberType(engraving::TupletNumberType type);
+    void setBracketType(engraving::TupletBracketType type);
+    void setSelectedDurationAs(engraving::TupletSelectedDuration value);
+
+    static std::vector<TupletDialogState>& previousStates();
+    TupletDialogState* previousState();
+    void saveState();
+    void restorePreviousState();
 };
 }

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -24,9 +24,10 @@
 
 #include "types/typesconv.h"
 
+#include "dummyparent.h"
+
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 // Staff line and pitch for every bagpipe note
@@ -41,6 +42,11 @@ const BagpipeNoteInfo BagpipeEmbellishment::BAGPIPE_NOTEINFO_LIST[] = {
     { "HG", -1,  77 },
     { "HA", -2,  79 }
 };
+
+BagpipeEmbellishment::BagpipeEmbellishment(DummyParent* parent)
+    : EngravingItem(ElementType::BAGPIPE_EMBELLISHMENT, parent), m_embelType(EmbellishmentType(0))
+{
+}
 
 //---------------------------------------------------------
 //   resolveNoteList

@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  * MuseScore-CLA-applies
  *
- * MuseScore
+ * MuseScore Studio
  * Music Composition & Notation
  *
  * Copyright (C) 2025 MuseScore Limited and others
@@ -45,6 +45,10 @@ class SlursAndTiesPageModel : public AbstractStyleDialogModel
     Q_PROPERTY(mu::notation::StyleItem * tieDotsPlacement READ tieDotsPlacement CONSTANT)
     Q_PROPERTY(mu::notation::StyleItem * minLaissezVibLength READ minLaissezVibLength CONSTANT)
     Q_PROPERTY(mu::notation::StyleItem * laissezVibUseSmuflSym READ laissezVibUseSmuflSym CONSTANT)
+    Q_PROPERTY(mu::notation::StyleItem * maskSlursOverSignatures READ maskSlursOverSignatures CONSTANT)
+    Q_PROPERTY(mu::notation::StyleItem * maskTiesOverSignatures READ maskTiesOverSignatures CONSTANT)
+    Q_PROPERTY(mu::notation::StyleItem * maskSlursOverMeasureNumbers READ maskSlursOverMeasureNumbers CONSTANT)
+    Q_PROPERTY(mu::notation::StyleItem * maskTiesOverMeasureNumbers READ maskTiesOverMeasureNumbers CONSTANT)
 
     QML_ELEMENT
 
@@ -67,5 +71,9 @@ public:
     StyleItem* tieDotsPlacement() const;
     StyleItem* minLaissezVibLength() const;
     StyleItem* laissezVibUseSmuflSym() const;
+    StyleItem* maskSlursOverSignatures() const;
+    StyleItem* maskTiesOverSignatures() const;
+    StyleItem* maskSlursOverMeasureNumbers() const;
+    StyleItem* maskTiesOverMeasureNumbers() const;
 };
 }

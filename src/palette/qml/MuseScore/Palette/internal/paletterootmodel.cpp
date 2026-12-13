@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -38,10 +38,16 @@ PaletteRootModel::~PaletteRootModel()
 
 void PaletteRootModel::classBegin()
 {
-    dispatcher()->reg(this, "palette-search", [this]() {
+    init();
+}
+
+void PaletteRootModel::init()
+{
+    commandsController()->paletteSearchRequested().onNotify(this, [this]() {
         emit paletteSearchRequested();
     });
-    dispatcher()->reg(this, "apply-current-palette-element", [this]() {
+
+    commandsController()->applyCurrentPaletteElementRequested().onNotify(this, [this]() {
         emit applyCurrentPaletteElementRequested();
     });
 }

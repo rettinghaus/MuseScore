@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,18 +22,20 @@
 
 #pragma once
 
-#include "undo.h"
+#include "transaction/undoablecommand.h"
+
+#include "../dom/segment.h"
 
 namespace mu::engraving {
-class AddElement : public UndoCommand
+class AddElement : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, AddElement)
 
     EngravingItem* element = nullptr;
 
     void endUndoRedo(bool) const;
-    void undo(EditData*) override;
-    void redo(EditData*) override;
+    void undo() override;
+    void redo() override;
 
 public:
     AddElement(EngravingItem*);
@@ -41,14 +43,14 @@ public:
     void cleanup(bool) override;
     const char* name() const override;
 
-    bool isFiltered(UndoCommand::Filter f, const EngravingItem* target) const override;
+    bool matchesFilter(UndoableCommandFilter f, const EngravingItem* target) const override;
 
     std::vector<EngravingObject*> objectItems() const override;
 
     UNDO_TYPE(CommandType::AddElement)
 };
 
-class RemoveElement : public UndoCommand
+class RemoveElement : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, RemoveElement)
 
@@ -56,26 +58,26 @@ class RemoveElement : public UndoCommand
 
 public:
     RemoveElement(EngravingItem*);
-    void undo(EditData*) override;
-    void redo(EditData*) override;
+    void undo() override;
+    void redo() override;
     void cleanup(bool) override;
     const char* name() const override;
 
-    bool isFiltered(UndoCommand::Filter f, const EngravingItem* target) const override;
+    bool matchesFilter(UndoableCommandFilter f, const EngravingItem* target) const override;
 
     std::vector<EngravingObject*> objectItems() const override;
 
     UNDO_TYPE(CommandType::RemoveElement)
 };
 
-class ChangeElement : public UndoCommand
+class ChangeElement : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, ChangeElement)
 
     EngravingItem* oldElement = nullptr;
     EngravingItem* newElement = nullptr;
 
-    void flip(EditData*) override;
+    void flip() override;
 
 public:
     ChangeElement(EngravingItem* oldElement, EngravingItem* newElement);
@@ -85,7 +87,7 @@ public:
     UNDO_CHANGED_OBJECTS({ oldElement, newElement })
 };
 
-class ChangeParent : public UndoCommand
+class ChangeParent : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, ChangeParent)
 
@@ -93,7 +95,7 @@ class ChangeParent : public UndoCommand
     EngravingItem* parent = nullptr;
     staff_idx_t staffIdx = muse::nidx;
 
-    void flip(EditData*) override;
+    void flip() override;
 
 public:
     ChangeParent(EngravingItem* e, EngravingItem* p, staff_idx_t si)
@@ -101,10 +103,29 @@ public:
 
     UNDO_TYPE(CommandType::ChangeParent)
     UNDO_NAME("ChangeParent")
-    UNDO_CHANGED_OBJECTS({ element })
+    UNDO_CHANGED_OBJECTS({ element, parent })
 };
 
-class LinkUnlink : public UndoCommand
+class ChangeSegmentParent : public UndoableCommand
+{
+    OBJECT_ALLOCATOR(engraving, ChangeSegmentParent)
+
+    Segment* segment = nullptr;
+    Measure* parent = nullptr;
+    Fraction tick;
+
+    void flip() override;
+
+public:
+    ChangeSegmentParent(Segment* s, Measure* p, Fraction t)
+        : segment(s), parent(p), tick(t) {}
+
+    UNDO_TYPE(CommandType::ChangeParent)
+    UNDO_NAME("ChangeSegmentParent")
+    UNDO_CHANGED_OBJECTS({ segment })
+};
+
+class LinkUnlink : public UndoableCommand
 {
     OBJECT_ALLOCATOR(engraving, LinkUnlink)
 
@@ -127,8 +148,8 @@ class Unlink : public LinkUnlink
     OBJECT_ALLOCATOR(engraving, Unlink)
 public:
     Unlink(EngravingObject*);
-    void undo(EditData*) override { link(); }
-    void redo(EditData*) override { unlink(); }
+    void undo() override { link(); }
+    void redo() override { unlink(); }
 
     UNDO_TYPE(CommandType::Unlink)
     UNDO_NAME("Unlink")
@@ -140,12 +161,12 @@ class Link : public LinkUnlink
 public:
     Link(EngravingObject*, EngravingObject*);
 
-    void undo(EditData*) override { unlink(); }
-    void redo(EditData*) override { link(); }
+    void undo() override { unlink(); }
+    void redo() override { link(); }
 
     UNDO_TYPE(CommandType::Link)
     UNDO_NAME("Link")
 
-    bool isFiltered(UndoCommand::Filter f, const EngravingItem* target) const override;
+    bool matchesFilter(UndoableCommandFilter f, const EngravingItem* target) const override;
 };
 }

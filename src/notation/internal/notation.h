@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,6 +19,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #pragma once
 
 #include "async/asyncable.h"
@@ -45,16 +46,18 @@ public:
     explicit Notation(MasterNotation* master, const muse::modularity::ContextPtr& iocCtx, engraving::Score* score = nullptr);
     ~Notation() override;
 
+    const muse::modularity::ContextPtr& iocContext() const override;
+
     project::INotationProject* project() const override;
     IMasterNotationPtr masterNotation() const override;
 
-    QString name() const override;
-    QString projectName() const override;
-    QString projectNameAndPartName() const override;
+    muse::String name() const override;
+    muse::String projectName() const override;
+    muse::String projectNameAndPartName() const override;
 
-    QString workTitle() const override;
-    QString projectWorkTitle() const override;
-    QString projectWorkTitleAndPartName() const override;
+    muse::String workTitle() const override;
+    muse::String projectWorkTitle() const override;
+    muse::String projectWorkTitleAndPartName() const override;
 
     bool isOpen() const override;
     void setIsOpen(bool open) override;
@@ -79,18 +82,18 @@ public:
     INotationAccessibilityPtr accessibility() const override;
     INotationPartsPtr parts() const override;
 
-    muse::async::Notification notationChanged() const override;
+    muse::async::Channel<muse::RectF> notationChanged() const override;
 
 protected:
     mu::engraving::Score* score() const override;
     void setScore(mu::engraving::Score* score);
     muse::async::Notification scoreInited() const override;
 
-    void notifyAboutNotationChanged();
+    void notifyAboutNotationChanged(const muse::RectF& updateRect = muse::RectF());
 
     INotationPartsPtr m_parts = nullptr;
     INotationUndoStackPtr m_undoStack = nullptr;
-    muse::async::Notification m_notationChanged;
+    muse::async::Channel<muse::RectF> m_notationChanged;
 
     MasterNotation* m_masterNotation = nullptr;
 

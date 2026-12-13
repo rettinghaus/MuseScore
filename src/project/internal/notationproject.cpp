@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,6 +19,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #include "notationproject.h"
 
 #include <memory>
@@ -27,31 +28,44 @@
 #include <QDir>
 #include <QFile>
 
+#include "global/concurrency/concurrent.h"
 #include "global/io/buffer.h"
 #include "global/io/file.h"
 #include "global/io/ioretcodes.h"
-#include "global/io/devtools/allzerosfilecorruptor.h"
+#include "global/io/devtools/allzerosbuffercorruptor.h"
 
 #include "engraving/compat/engravingcompat.h"
+#include "engraving/dom/excerpt.h"
 #include "engraving/dom/masterscore.h"
+#include "engraving/dom/measure.h"
+#include "engraving/dom/measurebase.h"
+#include "engraving/dom/page.h"
 #include "engraving/dom/repeatlist.h"
+#include "engraving/dom/system.h"
 #include "engraving/editing/editscoreproperties.h"
+#include "engraving/editing/editstyle.h"
+#include "engraving/editing/transaction/transaction.h"
 #include "engraving/engravingerrors.h"
 #include "engraving/engravingproject.h"
 #include "engraving/infrastructure/mscio.h"
+#include "engraving/rw/inoutdata.h"
 #include "engraving/rw/write/writecontext.h"
 
 #include "iprojectautosaver.h"
+#include "notation/iexcerptnotation.h" // IWYU pragma: keep
+#include "notation/inotationundostack.h" // IWYU pragma: keep
+#include "notation/view/inotationviewstate.h"
 #include "notation/internal/masternotation.h"
 #include "notation/notationerrors.h"
 #include "projectaudiosettings.h"
 #include "projectfileinfoprovider.h"
 #include "projecterrors.h"
+#include "types/projectcreateoptions.h"
+#include "types/projectmeta.h"
 
 #include "defer.h"
 #include "log.h"
 
-using namespace mu;
 using namespace muse;
 using namespace muse::io;
 using namespace mu::engraving;
@@ -80,7 +94,7 @@ static void setupScoreMetaTags(mu::engraving::MasterScore* masterScore, const Pr
     }
 }
 
-static QString scoreDefaultTitle()
+QString NotationProject::scoreDefaultTitle()
 {
     return muse::qtrc("project", "Untitled score");
 }
@@ -159,8 +173,9 @@ Ret NotationProject::doLoad(const muse::io::path_t& path, const OpenParams& open
     // Load engraving project
     m_engravingProject->setFileInfoProvider(std::make_shared<ProjectFileInfoProvider>(this));
 
-    SettingsCompat settingsCompat;
-    ret = m_engravingProject->loadMscz(reader, settingsCompat, openParams.forceMode);
+    rw::ReadInOutData inOutData;
+    inOutData.forcePageMode = openParams.forcePageMode;
+    ret = m_engravingProject->loadMscz(reader, &inOutData, openParams.forceMode);
     if (!ret) {
         return ret;
     }
@@ -194,7 +209,8 @@ Ret NotationProject::doLoad(const muse::io::path_t& path, const OpenParams& open
     // Load style if present
     if (!openParams.stylePath.empty()) {
         muse::io::File styleFile(openParams.stylePath);
-        m_engravingProject->masterScore()->loadStyle(styleFile);
+        mu::engraving::MasterScore* ms = m_engravingProject->masterScore();
+        mu::engraving::EditStyle::loadStyle(ms->transactionManager()->currentOrDummyTransaction(), ms, styleFile);
     }
 
     mu::engraving::compat::EngravingCompat::doPreLayoutCompatIfNeeded(m_engravingProject->masterScore());
@@ -216,10 +232,12 @@ Ret NotationProject::doLoad(const muse::io::path_t& path, const OpenParams& open
 
     // Load audio settings
     bool tryCompatAudio = false;
-    ret = m_projectAudioSettings->read(reader);
-    if (!ret) {
-        m_projectAudioSettings->makeDefault();
-        tryCompatAudio = true;
+    if (!openParams.disablePlayback) {
+        ret = m_projectAudioSettings->read(reader);
+        if (!ret) {
+            m_projectAudioSettings->makeDefault();
+            tryCompatAudio = true;
+        }
     }
 
     // Load cloud info
@@ -235,7 +253,7 @@ Ret NotationProject::doLoad(const muse::io::path_t& path, const OpenParams& open
     }
 
     // Set current if all success
-    m_masterNotation->setMasterScore(masterScore);
+    m_masterNotation->setMasterScore(masterScore, openParams.disablePlayback);
 
     // Load view settings & solo-mute states (needs to be done after notations are created)
     m_masterNotation->notation()->viewState()->read(reader);
@@ -253,8 +271,8 @@ Ret NotationProject::doLoad(const muse::io::path_t& path, const OpenParams& open
     }
 
     // Apply compat audio settings (needs to be done after notations are created)
-    if (tryCompatAudio && !settingsCompat.audioSettings.empty()) {
-        for (const auto& audioCompat : settingsCompat.audioSettings) {
+    if (!openParams.disablePlayback && tryCompatAudio && !inOutData.settingsCompat.audioSettings.empty()) {
+        for (const auto& audioCompat : inOutData.settingsCompat.audioSettings) {
             notation::INotationSoloMuteState::SoloMuteState state = { audioCompat.second.mute, audioCompat.second.solo };
             INotationSoloMuteStatePtr soloMuteStatePtr = m_masterNotation->notation()->soloMuteState();
             soloMuteStatePtr->setTrackSoloMuteState(audioCompat.second.instrumentId, state);
@@ -294,7 +312,7 @@ Ret NotationProject::doImport(const muse::io::path_t& path, const OpenParams& op
     // Load style if present
     if (!stylePath.empty()) {
         muse::io::File styleFile(stylePath);
-        score->loadStyle(styleFile);
+        mu::engraving::EditStyle::loadStyle(score->transactionManager()->currentOrDummyTransaction(), score, styleFile);
     }
 
     // Init ChordList
@@ -329,7 +347,7 @@ Ret NotationProject::doImport(const muse::io::path_t& path, const OpenParams& op
     }
 
     // Set current if all success
-    m_masterNotation->setMasterScore(score);
+    m_masterNotation->setMasterScore(score, openParams.disablePlayback);
     setPath(path);
     setNeedSave(false);
     score->setMetaTag(u"originalFormat", QString::fromStdString(suffix));
@@ -430,7 +448,7 @@ QString NotationProject::displayName() const
 {
     if (isNewlyCreated()) {
         if (m_path.empty()) {
-            QString workTitle = m_masterNotation->notation()->workTitle();
+            QString workTitle = m_masterNotation->notation()->workTitle().toQString();
             if (workTitle.isEmpty()) {
                 return scoreDefaultTitle();
             }
@@ -514,6 +532,18 @@ Ret NotationProject::save(const muse::io::path_t& path, SaveMode saveMode, bool 
             if (saveMode != SaveMode::SaveCopy) {
                 markAsSaved(savePath);
             }
+
+            // Re-compute headers and footers on save, to force timestamps update (if any)
+            bool timestampsUpdated = false;
+            for (Score* s : m_engravingProject->masterScore()->scoreList()) {
+                if (renderer()->scoreHasTimestampHeadersFooters(s)) {
+                    renderer()->layoutHeadersFooters(s);
+                    timestampsUpdated = true;
+                }
+            }
+            if (timestampsUpdated) {
+                projectSession()->currentNotation()->notationChanged().send(muse::RectF());
+            }
         }
     } break;
     case SaveMode::AutoSave: {
@@ -561,7 +591,10 @@ muse::Ret NotationProject::savePage(const muse::io::path_t& path, const size_t p
     range.startStaffIdx = 0;
     range.endStaffIdx = score->nstaves();
     range.startMeasure = systems.front()->first();
-    range.endMeasure = systems.back()->last();
+    // StaffWrite::writeStaff stops before reaching endMeasure, so use the measure after
+    // the last one we want, otherwise the page's last measure/frame is dropped
+    MeasureBase* lastMeasure = systems.back()->last();
+    range.endMeasure = lastMeasure ? lastMeasure->next() : nullptr;
 
     write::WriteContext ctx(score);
     ctx.setRange(range);
@@ -587,8 +620,7 @@ Ret NotationProject::writeToDevice(QIODevice* device)
         return make_ret(notation::Err::UnknownError);
     }
 
-    Buffer buf;
-    buf.open(IODevice::OpenMode::WriteOnly);
+    auto buf = Buffer::opened(IODevice::WriteOnly);
 
     MscWriter::Params params;
     params.device = &buf;
@@ -620,7 +652,8 @@ Ret NotationProject::writeToDevice(QIODevice* device)
 }
 
 Ret NotationProject::saveScore(const muse::io::path_t& path, const std::string& fileSuffix,
-                               bool generateBackup, bool createThumbnail, bool isAutosave)
+                               bool generateBackup, bool createThumbnail, bool isAutosave,
+                               const write::WriteContext* ctx)
 {
     if (!isMuseScoreFile(fileSuffix) && !fileSuffix.empty()) {
         return exportProject(path, fileSuffix);
@@ -628,11 +661,12 @@ Ret NotationProject::saveScore(const muse::io::path_t& path, const std::string& 
 
     MscIoMode ioMode = mscIoModeBySuffix(fileSuffix);
 
-    return doSave(path, ioMode, generateBackup, createThumbnail, isAutosave);
+    return doSave(path, ioMode, generateBackup, createThumbnail, isAutosave, ctx);
 }
 
 Ret NotationProject::doSave(const muse::io::path_t& path, engraving::MscIoMode ioMode,
-                            bool generateBackup, bool createThumbnail, bool isAutosave)
+                            bool generateBackup, bool createThumbnail, bool isAutosave,
+                            const write::WriteContext* ctx)
 {
     TRACEFUNC;
 
@@ -675,20 +709,16 @@ Ret NotationProject::doSave(const muse::io::path_t& path, engraving::MscIoMode i
 
         std::unique_ptr<Buffer> maybeOutBuf;
         if (shouldCorrupt) {
-            // Create a corrupted file so devs/qa can simulate a saved corrupted file.
-            params.device = new AllZerosFileCorruptor(savePath);
+            // Create corrupted data so devs/qa can simulate a saved corrupted file.
+            maybeOutBuf = std::make_unique<AllZerosBufferCorruptor>();
         } else if (ioMode != engraving::MscIoMode::Dir) {
             maybeOutBuf = std::make_unique<Buffer>();
-            params.device = maybeOutBuf.get();
         }
+        params.device = maybeOutBuf.get();
 
         MscWriter msczWriter(params);
-        Ret ret = writeProject(msczWriter, createThumbnail);
+        Ret ret = writeProject(msczWriter, createThumbnail, ctx);
         msczWriter.close();
-        if (shouldCorrupt) {
-            delete params.device;
-            params.device = nullptr;
-        }
 
         if (!ret) {
             LOGE() << "failed write project to buffer: " << ret.toString();
@@ -701,6 +731,35 @@ Ret NotationProject::doSave(const muse::io::path_t& path, engraving::MscIoMode i
         }
 
         if (maybeOutBuf) {
+#ifdef MUSE_THREADS_SUPPORT
+            if (isAutosave) {
+                // For autosave, write to disk on a background thread to avoid stuttering.
+                // The buffer is fully serialized at this point so it's safe to move off the main thread.
+                muse::ByteArray data = maybeOutBuf->data();
+                QString savePathCopy = savePath;
+                QString targetContainerPathCopy = targetContainerPath;
+                muse::io::path_t targetMainFilePathCopy = targetMainFilePath;
+                auto fs = fileSystem();
+                Concurrent::run([fs, savePathCopy, targetContainerPathCopy, targetMainFilePathCopy, data]() {
+                    Ret writeRet = fs->writeFile(savePathCopy, data);
+                    if (!writeRet) {
+                        LOGE() << "Autosave: failed to write project file: " << writeRet.toString();
+                        return;
+                    }
+                    Ret copyRet = fs->copy(savePathCopy, targetContainerPathCopy, true);
+                    if (!copyRet) {
+                        LOGE() << "Autosave: failed to copy to target: " << copyRet.toString();
+                        return;
+                    }
+                    fs->remove(savePathCopy);
+                    QFile::setPermissions(targetMainFilePathCopy.toQString(),
+                                          QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::ReadGroup | QFile::ReadOther);
+                    LOGD() << "Autosave: background write complete: " << targetContainerPathCopy;
+                });
+                return make_ret(Ret::Code::Ok);
+            }
+#endif
+
             ret = fileSystem()->writeFile(savePath, maybeOutBuf->data());
             if (!ret) {
                 LOGE() << "Failed to write project file";
@@ -822,45 +881,13 @@ muse::Ret NotationProject::writeProject(const muse::io::path_t& path, const writ
         return make_ret(notation::Err::UnknownError);
     }
 
-    // Check writable
-    if (fileSystem()->exists(path) && !fileSystem()->isWritable(path)) {
-        LOGE() << "failed save, not writable path: " << path;
-        return make_ret(notation::Err::UnknownError);
-    }
-
-    // Write project
     std::string suffix = io::suffix(path);
-    MscWriter::Params params;
-    params.filePath = path;
-    params.mode = mscIoModeBySuffix(suffix);
-    IF_ASSERT_FAILED(params.mode != MscIoMode::Unknown) {
+
+    if (mscIoModeBySuffix(suffix) == MscIoMode::Unknown) {
         return make_ret(Ret::Code::InternalError);
     }
 
-    std::unique_ptr<Buffer> maybeOutBuf;
-    if (params.mode != MscIoMode::Dir) {
-        maybeOutBuf = std::make_unique<Buffer>();
-        params.device = maybeOutBuf.get();
-    }
-
-    MscWriter msczWriter(params);
-    Ret ret = writeProject(msczWriter, true, ctx);
-    if (!ret) {
-        return ret;
-    }
-
-    if (maybeOutBuf) {
-        ret = fileSystem()->writeFile(path, maybeOutBuf->data());
-        if (!ret) {
-            return ret;
-        }
-    }
-
-    QFile::setPermissions(path.toQString(),
-                          QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::ReadGroup | QFile::ReadOther);
-
-    LOGI() << "success save file: " << path;
-    return ret;
+    return saveScore(path, suffix, false /*generateBackup*/, true /*createThumbnail*/, false /*isAutosave*/, ctx);
 }
 
 Ret NotationProject::writeProject(MscWriter& msczWriter, bool createThumbnail, const write::WriteContext* ctx)
@@ -901,8 +928,7 @@ Ret NotationProject::writeProject(MscWriter& msczWriter, bool createThumbnail, c
         excerpt->notation()->viewState()->write(msczWriter, path);
 
         ByteArray soloMuteData;
-        Buffer soloMuteBuf(&soloMuteData);
-        soloMuteBuf.open(IODevice::WriteOnly);
+        auto soloMuteBuf = Buffer::opened(IODevice::WriteOnly, &soloMuteData);
         excerpt->notation()->soloMuteState()->write(&soloMuteBuf /*out*/);
         msczWriter.writeAudioSettingsJsonFile(soloMuteData, path);
     }
@@ -985,8 +1011,7 @@ Ret NotationProject::exportProject(const muse::io::path_t& path, const std::stri
 {
     TRACEFUNC;
 
-    File file(path);
-    file.open(File::WriteOnly);
+    Buffer outBuf = Buffer::opened(IODevice::WriteOnly);
 
     auto writer = writers()->writer(suffix);
     if (!writer) {
@@ -994,10 +1019,13 @@ Ret NotationProject::exportProject(const muse::io::path_t& path, const std::stri
         return false;
     }
 
-    Ret ret = writer->write(m_masterNotation->notation(), file);
-    file.close();
+    Ret ret = writer->writeSync(m_masterNotation->notation(), outBuf);
+    if (!ret) {
+        return ret;
+    }
+    outBuf.close();
 
-    return ret;
+    return File::writeFile(path, outBuf.data());
 }
 
 IMasterNotationPtr NotationProject::masterNotation() const
@@ -1036,6 +1064,11 @@ void NotationProject::markAsUnsaved()
 
 void NotationProject::listenIfNeedSaveChanges()
 {
+    if (isCloudProject()) {
+        //! NOTE: master is always open once loaded; set before listening so it doesn't count as a change
+        m_masterNotation->notation()->setIsOpen(true);
+    }
+
     m_masterNotation->notation()->undoStack()->changesChannel().onReceive(this, [this](const ScoreChanges&) {
         bool isStackClean = m_masterNotation && m_masterNotation->notation()->undoStack()->isStackClean();
 
@@ -1105,29 +1138,26 @@ void NotationProject::setNeedSave(bool needSave)
 
     setNeedAutoSave(needSave);
 
-    bool saved = !needSave;
-
-    if (saved) {
+    if (!needSave) {
         m_hasNonUndoStackChanges = false;
     }
 
-    if (score->saved() == saved) {
+    if (m_isNeedSave == needSave) {
         return;
     }
 
-    score->setSaved(saved);
-    m_needSaveNotification.notify();
+    m_isNeedSave = needSave;
+    m_needSaveChanged.notify();
 }
 
-ValNt<bool> NotationProject::needSave() const
+bool NotationProject::isNeedSave() const
 {
-    const mu::engraving::MasterScore* score = m_masterNotation->masterScore();
+    return m_isNeedSave;
+}
 
-    ValNt<bool> needSave;
-    needSave.val = score && !score->saved();
-    needSave.notification = m_needSaveNotification;
-
-    return needSave;
+muse::async::Notification NotationProject::needSaveChanged() const
+{
+    return m_needSaveChanged;
 }
 
 Ret NotationProject::canSave() const
@@ -1239,7 +1269,7 @@ void NotationProject::setMetaInfo(const ProjectMeta& meta, bool undoable)
         m_masterNotation->notation()->undoStack()->prepareChanges(TranslatableString("undoableAction", "Edit project properties"));
         score->undo(new mu::engraving::ChangeMetaTags(score, tags));
         m_masterNotation->notation()->undoStack()->commitChanges();
-        m_masterNotation->notation()->notationChanged().notify();
+        m_masterNotation->notation()->notationChanged().send(muse::RectF());
     } else {
         score->setMetaTags(tags);
     }

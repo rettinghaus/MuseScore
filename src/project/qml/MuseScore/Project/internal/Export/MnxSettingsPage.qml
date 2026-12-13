@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -49,7 +49,7 @@ ExportSettingsPage {
                 var list = []
                 list.push({ text: qsTrc("project/export", "No line breaks"), value: -1 })
                 for (var i = 0; i <= 8; ++i) {
-                    list.push({ text: qsTrc("project/export", "%1 spaces").arg(i), value: i })
+                    list.push({ text: qsTrc("project/export", "%n space(s)", "", i), value: i })
                 }
                 indentOptions = list
             }

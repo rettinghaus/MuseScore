@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,12 +21,10 @@
  */
 #include "notation.h"
 
-#include <QGuiApplication>
-#include <QScreen>
-
 #include "engraving/dom/masterscore.h"
 
 #include "imasternotation.h"
+#include "inotationnoteinput.h" // IWYU pragma: keep
 
 #include "masternotation.h"
 #include "notationpainting.h"
@@ -50,15 +48,15 @@ Notation::Notation(MasterNotation* master, const muse::modularity::ContextPtr& i
     : muse::Contextable(iocCtx)
     , m_masterNotation(master)
 {
-    m_painting = std::make_shared<NotationPainting>(this, iocCtx);
+    m_painting = std::make_shared<NotationPainting>(this);
     m_viewState = std::make_shared<NotationViewState>(this, iocCtx);
     m_soloMuteState = std::make_shared<NotationSoloMuteState>();
     m_undoStack = std::make_shared<NotationUndoStack>(this, m_notationChanged);
     m_interaction = std::make_shared<NotationInteraction>(this, m_undoStack);
     m_midiInput = std::make_shared<NotationMidiInput>(this, m_interaction, m_undoStack, iocContext());
     m_accessibility = std::make_shared<NotationAccessibility>(this);
-    m_parts = std::make_shared<NotationParts>(this, m_interaction, m_undoStack);
     m_style = std::make_shared<NotationStyle>(this, m_undoStack);
+    m_parts = std::make_shared<NotationParts>(this, m_interaction, m_undoStack, m_style);
     m_elements = std::make_shared<NotationElements>(this);
 
     m_interaction->noteInput()->noteAdded().onNotify(this, [this]() {
@@ -116,6 +114,11 @@ Notation::~Notation()
     m_score = nullptr;
 }
 
+const muse::modularity::ContextPtr& Notation::iocContext() const
+{
+    return muse::Contextable::iocContext();
+}
+
 mu::project::INotationProject* Notation::project() const
 {
     return m_masterNotation ? m_masterNotation->project() : nullptr;
@@ -141,37 +144,37 @@ muse::async::Notification Notation::scoreInited() const
     return m_scoreInited;
 }
 
-QString Notation::name() const
+String Notation::name() const
 {
-    return m_score ? m_score->name().toQString() : QString();
+    return m_score ? m_score->name() : String();
 }
 
-QString Notation::projectName() const
+String Notation::projectName() const
 {
-    return m_score ? m_score->masterScore()->name().toQString() : QString();
+    return m_score ? m_score->masterScore()->name() : String();
 }
 
-QString Notation::projectNameAndPartName() const
+String Notation::projectNameAndPartName() const
 {
     if (!m_score) {
-        return QString();
+        return String();
     }
 
-    QString result = m_score->masterScore()->name();
+    String result = m_score->masterScore()->name();
     if (!m_score->isMaster()) {
-        result += " - " + m_score->name().toQString();
+        result += u" - " + m_score->name();
     }
 
     return result;
 }
 
-QString Notation::workTitle() const
+String Notation::workTitle() const
 {
     if (!m_score) {
-        return QString();
+        return String();
     }
 
-    QString workTitle = m_score->metaTag(u"workTitle");
+    String workTitle = m_score->metaTag(u"workTitle");
     if (workTitle.isEmpty()) {
         return m_score->masterScore()->name();
     }
@@ -179,13 +182,13 @@ QString Notation::workTitle() const
     return workTitle;
 }
 
-QString Notation::projectWorkTitle() const
+String Notation::projectWorkTitle() const
 {
     if (!m_score) {
-        return QString();
+        return String();
     }
 
-    QString workTitle = m_score->masterScore()->metaTag(u"workTitle");
+    String workTitle = m_score->masterScore()->metaTag(u"workTitle");
     if (workTitle.isEmpty()) {
         return m_score->masterScore()->name();
     }
@@ -193,15 +196,15 @@ QString Notation::projectWorkTitle() const
     return workTitle;
 }
 
-QString Notation::projectWorkTitleAndPartName() const
+String Notation::projectWorkTitleAndPartName() const
 {
     if (!m_score) {
-        return QString();
+        return String();
     }
 
-    QString result = projectWorkTitle();
+    String result = projectWorkTitle();
     if (!m_score->isMaster()) {
-        result += " - " + name();
+        result += u" - " + name();
     }
 
     return result;
@@ -253,9 +256,9 @@ bool Notation::isMaster() const
     return m_score->isMaster();
 }
 
-void Notation::notifyAboutNotationChanged()
+void Notation::notifyAboutNotationChanged(const muse::RectF& updateRect)
 {
-    m_notationChanged.notify();
+    m_notationChanged.send(updateRect);
 }
 
 void Notation::setViewMode(const ViewMode& viewMode)
@@ -313,7 +316,7 @@ INotationStylePtr Notation::style() const
     return m_style;
 }
 
-muse::async::Notification Notation::notationChanged() const
+muse::async::Channel<muse::RectF> Notation::notationChanged() const
 {
     return m_notationChanged;
 }

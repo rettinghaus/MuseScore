@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -31,11 +31,11 @@
 #include "../types/types.h"
 
 #include "../dom/masterscore.h"
-#include "../dom/audio.h"
 #include "../dom/excerpt.h"
 #include "../dom/imageStore.h"
 
-#include "engraving/automation/iautomation.h"
+#include "engraving/automation/automationdata.h"
+#include "engraving/automation/internal/automationrw.h"
 
 #include "compat/compatutils.h"
 #include "compat/readstyle.h"
@@ -46,7 +46,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse;
 using namespace muse::io;
 using namespace mu::engraving;
@@ -71,8 +70,8 @@ static RetVal<IReaderPtr> makeReader(int version, bool ignoreVersionError)
     return RetVal<IReaderPtr>::make_ok(RWRegister::reader(version));
 }
 
-Ret MscLoader::loadMscz(MasterScore* masterScore, const MscReader& mscReader, SettingsCompat& settingsCompat,
-                        bool ignoreVersionError, rw::ReadInOutData* inOut)
+Ret MscLoader::loadMscz(MasterScore* masterScore, const MscReader& mscReader, rw::ReadInOutData* inOut,
+                        bool ignoreVersionError)
 {
     TRACEFUNC;
 
@@ -89,8 +88,7 @@ Ret MscLoader::loadMscz(MasterScore* masterScore, const MscReader& mscReader, Se
         {
             ByteArray styleData = mscReader.readStyleFile();
             if (!styleData.empty()) {
-                Buffer buf(&styleData);
-                buf.open(IODevice::ReadOnly);
+                auto buf = Buffer::opened(IODevice::ReadOnly, &styleData);
                 masterScore->style().read(&buf);
                 if (inOut) {
                     inOut->originalSpatium = masterScore->style().spatium();
@@ -103,8 +101,7 @@ Ret MscLoader::loadMscz(MasterScore* masterScore, const MscReader& mscReader, Se
             bool chordListOk = false;
             ByteArray chordListData = mscReader.readChordListFile();
             if (!chordListData.empty()) {
-                Buffer buf(&chordListData);
-                buf.open(IODevice::ReadOnly);
+                auto buf = Buffer::opened(IODevice::ReadOnly, &chordListData);
 
                 chordListOk = masterScore->chordList()->read(&buf);
             }
@@ -168,8 +165,7 @@ Ret MscLoader::loadMscz(MasterScore* masterScore, const MscReader& mscReader, Se
             ex->setFileName(excerptFileName);
 
             ByteArray excerptStyleData = mscReader.readExcerptStyleFile(excerptFileName);
-            Buffer excerptStyleBuf(&excerptStyleData);
-            excerptStyleBuf.open(IODevice::ReadOnly);
+            auto excerptStyleBuf = Buffer::opened(IODevice::ReadOnly, &excerptStyleData);
             partScore->style().read(&excerptStyleBuf);
 
             ByteArray excerptData = mscReader.readExcerptFile(excerptFileName);
@@ -191,7 +187,7 @@ Ret MscLoader::loadMscz(MasterScore* masterScore, const MscReader& mscReader, Se
                 break;
             }
 
-            partScore->linkMeasures(masterScore);
+            Excerpt::linkMeasures(partScore, masterScore);
 
             if (ex->name().empty()) {
                 // If no excerpt name tag was found while reading, try the "partName" meta tag
@@ -213,23 +209,13 @@ Ret MscLoader::loadMscz(MasterScore* masterScore, const MscReader& mscReader, Se
     // NOTE: must be done after all score and parts have been read
     compat::CompatUtils::doCompatibilityConversions(masterScore);
 
-    //  Read audio
-    {
-        if (masterScore->audio()) {
-            ByteArray dbuf1 = mscReader.readAudioFile();
-            masterScore->audio()->setData(dbuf1);
-        }
-    }
-
     // Read automation
     {
-        if (masterScore->automation()) {
-            ByteArray ba = mscReader.readAutomationJsonFile();
-            masterScore->automation()->read(ba);
-        }
+        ByteArray ba = mscReader.readAutomationJsonFile();
+        AutomationDataPtr automationData = std::make_shared<AutomationData>();
+        AutomationRW::read(*automationData, ba);
+        masterScore->setAutomationData(automationData);
     }
-
-    settingsCompat = std::move(inOut->settingsCompat);
 
     return ret;
 }

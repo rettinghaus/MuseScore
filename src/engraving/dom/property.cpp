@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -33,7 +33,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 namespace mu::engraving {
@@ -69,8 +68,12 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::SHOW_IF_ENTIRE_SYSTEM_EMPTY,         P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "showIfEntireSystemEmpty",         QT_TRANSLATE_NOOP("engraving/propertyName", "show if entire system empty") },
     { Pid::SHOW_COURTESY,                       P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "showCourtesySig",                 QT_TRANSLATE_NOOP("engraving/propertyName", "show courtesy") },
     { Pid::KEYSIG_MODE,                         P_TYPE::KEY_MODE,                  PropertyGroup::APPEARANCE, false, "keysig_mode",                     QT_TRANSLATE_NOOP("engraving/propertyName", "key signature mode") },
+    { Pid::JIANPU_NUMBERING,                    P_TYPE::JIANPU_NUMBERING,          PropertyGroup::APPEARANCE, false, "jianpuNumbering",                 QT_TRANSLATE_NOOP("engraving/propertyName", "Jianpu numbering") },
+    { Pid::JIANPU_TONIC_KEY,                    P_TYPE::KEY,                       PropertyGroup::APPEARANCE, false, "jianpuTonicKey",                  QT_TRANSLATE_NOOP("engraving/propertyName", "Jianpu tonal center") },
+    { Pid::JIANPU_TONIC_MODE,                   P_TYPE::KEY_MODE,                  PropertyGroup::APPEARANCE, false, "jianpuTonicMode",                 QT_TRANSLATE_NOOP("engraving/propertyName", "Jianpu tonic mode") },
     { Pid::SLUR_STYLE_TYPE,                     P_TYPE::SLUR_STYLE_TYPE,           PropertyGroup::APPEARANCE, false, "lineType",                        QT_TRANSLATE_NOOP("engraving/propertyName", "line type") },
     { Pid::PITCH,                               P_TYPE::INT,                       PropertyGroup::NONE,       true,  "pitch",                           QT_TRANSLATE_NOOP("engraving/propertyName", "pitch") },
+    { Pid::CENT_OFFSET,                         P_TYPE::REAL,                      PropertyGroup::NONE,       true,  "centOffset",                      QT_TRANSLATE_NOOP("engraving/propertyName", "cent offset") },
 
     { Pid::TPC1,                                P_TYPE::INT,                       PropertyGroup::NONE,       true,  "tpc",                             QT_TRANSLATE_NOOP("engraving/propertyName", "tonal pitch class") },
     { Pid::TPC2,                                P_TYPE::INT,                       PropertyGroup::NONE,       true,  "tpc2",                            QT_TRANSLATE_NOOP("engraving/propertyName", "transposed tonal pitch class") },
@@ -89,9 +92,10 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::NO_STEM,                             P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "noStem",                          QT_TRANSLATE_NOOP("engraving/propertyName", "stemless") },
     { Pid::SLUR_DIRECTION,                      P_TYPE::DIRECTION_V,               PropertyGroup::POSITION,   false, "up",                              QT_TRANSLATE_NOOP("engraving/propertyName", "up") },
     { Pid::LEADING_SPACE,                       P_TYPE::SPATIUM,                   PropertyGroup::POSITION,   false, "leadingSpace",                    QT_TRANSLATE_NOOP("engraving/propertyName", "leading space") },
+    { Pid::END_OF_MEASURE_CHANGE,               P_TYPE::BOOL,                      PropertyGroup::NONE,       false, "endOfMeasureChange",              QT_TRANSLATE_NOOP("engraving/propertyName", "end of measure change") },
     { Pid::MIRROR_HEAD,                         P_TYPE::DIRECTION_H,               PropertyGroup::POSITION,   false, "mirror",                          QT_TRANSLATE_NOOP("engraving/propertyName", "mirror") },
-    { Pid::HAS_PARENTHESES,                     P_TYPE::PARENTHESES_MODE,          PropertyGroup::APPEARANCE, false, "parentheses",                     QT_TRANSLATE_NOOP("engraving/propertyName", "parentheses") },
-    { Pid::HIDE_GENERATED_PARENTHESES,          P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, true , "hideGeneratedParentheses",        QT_TRANSLATE_NOOP("engraving/propertyName", "hide generated parentheses") },
+    { Pid::HAS_PARENTHESES,                     P_TYPE::PARENTHESES_MODE,          PropertyGroup::NONE,       true,  "parentheses",                     QT_TRANSLATE_NOOP("engraving/propertyName", "parentheses") },
+    { Pid::HIDE_GENERATED_PARENTHESES,          P_TYPE::BOOL,                      PropertyGroup::NONE,       false, "hideGeneratedParentheses",        QT_TRANSLATE_NOOP("engraving/propertyName", "hide generated parentheses") },
     { Pid::DOT_POSITION,                        P_TYPE::DIRECTION_V,               PropertyGroup::POSITION,   false, "dotPosition",                     QT_TRANSLATE_NOOP("engraving/propertyName", "dot position") },
     { Pid::COMBINE_VOICE,                       P_TYPE::AUTO_ON_OFF,               PropertyGroup::POSITION,   true,  "combineVoice",                    QT_TRANSLATE_NOOP("engraving/propertyName", "combine voice") },
     { Pid::TUNING,                              P_TYPE::REAL,                      PropertyGroup::APPEARANCE, false, "tuning",                          QT_TRANSLATE_NOOP("engraving/propertyName", "tuning") },
@@ -247,17 +251,17 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::MMREST_NUMBER_OFFSET,                P_TYPE::SPATIUM,                   PropertyGroup::APPEARANCE, false, "mmRestNumberOffset",              QT_TRANSLATE_NOOP("engraving/propertyName", "vertical offset of multimeasure rest number") },
     { Pid::MMREST_NUMBER_VISIBLE,               P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "mmRestNumberVisible",             QT_TRANSLATE_NOOP("engraving/propertyName", "visibility of multimeasure rest number") },
 
-    { Pid::MEASURE_REPEAT_NUMBER_POS,           P_TYPE::SPATIUM,                   PropertyGroup::APPEARANCE, false, "measureRepeatNumberPos",          QT_TRANSLATE_NOOP("engraving/propertyName", "vertical position of measure repeat number") },
+    { Pid::MEASURE_REPEAT_NUMBER_POS,           P_TYPE::SPATIUM,                   PropertyGroup::APPEARANCE, false, "measureRepeatNumberPos",          QT_TRANSLATE_NOOP("engraving/propertyName", "vertical position of measure repeat number") }, // Deprecated
+    { Pid::MEASURE_REPEAT_NUMBER_OFFSET,        P_TYPE::SPATIUM,                   PropertyGroup::APPEARANCE, false, "measureRepeatNumberOffset",       QT_TRANSLATE_NOOP("engraving/propertyName", "vertical offset of measure repeat number") },
     { Pid::REPEAT_COUNT,                        P_TYPE::INT,                       PropertyGroup::APPEARANCE, true,  "repeatCount",                     QT_TRANSLATE_NOOP("engraving/propertyName", "repeat count") },
 
     { Pid::USER_STRETCH,                        P_TYPE::REAL,                      PropertyGroup::NONE,       false, "stretch",                         QT_TRANSLATE_NOOP("engraving/propertyName", "stretch") },
-    { Pid::NO_OFFSET,                           P_TYPE::INT,                       PropertyGroup::APPEARANCE, true,  "noOffset",                        QT_TRANSLATE_NOOP("engraving/propertyName", "numbering offset") },
-    { Pid::IRREGULAR,                           P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, true,  "irregular",                       QT_TRANSLATE_NOOP("engraving/propertyName", "irregular") },
-    { Pid::ANCHOR,                              P_TYPE::INT,                       PropertyGroup::APPEARANCE, false, "anchor",                          QT_TRANSLATE_NOOP("engraving/propertyName", "anchor") },
-    { Pid::SLUR_UOFF1,                          P_TYPE::POINT,                     PropertyGroup::POSITION,   false, "o1",                              QT_TRANSLATE_NOOP("engraving/propertyName", "start offset") },
-    { Pid::SLUR_UOFF2,                          P_TYPE::POINT,                     PropertyGroup::POSITION,   false, "o2",                              QT_TRANSLATE_NOOP("engraving/propertyName", "left shoulder offset") },
-    { Pid::SLUR_UOFF3,                          P_TYPE::POINT,                     PropertyGroup::POSITION,   false, "o3",                              QT_TRANSLATE_NOOP("engraving/propertyName", "right shoulder offset") },
-    { Pid::SLUR_UOFF4,                          P_TYPE::POINT,                     PropertyGroup::POSITION,   false, "o4",                              QT_TRANSLATE_NOOP("engraving/propertyName", "end offset") },
+    { Pid::MEASURE_NUMBER_OFFSET,               P_TYPE::INT,                       PropertyGroup::APPEARANCE, true,  "noOffset",                        QT_TRANSLATE_NOOP("engraving/propertyName", "measure number offset") },
+    { Pid::EXCLUDE_FROM_NUMBERING,              P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, true,  "irregular",                       QT_TRANSLATE_NOOP("engraving/propertyName", "exclude from numbering") },
+    { Pid::BEZIER_OFFSET1,                      P_TYPE::POINT,                     PropertyGroup::POSITION,   false, "o1",                              QT_TRANSLATE_NOOP("engraving/propertyName", "start offset") },
+    { Pid::BEZIER_OFFSET2,                      P_TYPE::POINT,                     PropertyGroup::POSITION,   false, "o2",                              QT_TRANSLATE_NOOP("engraving/propertyName", "first control point offset") },
+    { Pid::BEZIER_OFFSET3,                      P_TYPE::POINT,                     PropertyGroup::POSITION,   false, "o3",                              QT_TRANSLATE_NOOP("engraving/propertyName", "second control point offset") },
+    { Pid::BEZIER_OFFSET4,                      P_TYPE::POINT,                     PropertyGroup::POSITION,   false, "o4",                              QT_TRANSLATE_NOOP("engraving/propertyName", "end offset") },
     { Pid::STAFF_MOVE,                          P_TYPE::INT,                       PropertyGroup::APPEARANCE, true,  "staffMove",                       QT_TRANSLATE_NOOP("engraving/propertyName", "staff move") },
     { Pid::VERSE,                               P_TYPE::INT,                       PropertyGroup::APPEARANCE, true,  "no",                              QT_TRANSLATE_NOOP("engraving/propertyName", "verse") },
 
@@ -309,11 +313,14 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::STAFF_STEMLESS,                      P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "",                                QT_TRANSLATE_NOOP("engraving/propertyName", "stemless") },
     { Pid::STAFF_INVISIBLE,                     P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "",                                QT_TRANSLATE_NOOP("engraving/propertyName", "invisible") },
     { Pid::STAFF_COLOR,                         P_TYPE::COLOR,                     PropertyGroup::APPEARANCE, false, "color",                           QT_TRANSLATE_NOOP("engraving/propertyName", "color") },
+    { Pid::STAFF_LONG_NAME,                     P_TYPE::STRING,                    PropertyGroup::APPEARANCE, false, "staffLongName",                   QT_TRANSLATE_NOOP("engraving/propertyName", "staff long name") },
+    { Pid::STAFF_SHORT_NAME,                    P_TYPE::STRING,                    PropertyGroup::APPEARANCE, false, "staffShortName",                  QT_TRANSLATE_NOOP("engraving/propertyName", "staff short name") },
 
     { Pid::HEAD_SCHEME,                         P_TYPE::NOTEHEAD_SCHEME,           PropertyGroup::APPEARANCE, false, "headScheme",                      QT_TRANSLATE_NOOP("engraving/propertyName", "notehead scheme") },
     { Pid::STAFF_GEN_CLEF,                      P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "",                                QT_TRANSLATE_NOOP("engraving/propertyName", "generating clefs") },
     { Pid::STAFF_GEN_TIMESIG,                   P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "",                                QT_TRANSLATE_NOOP("engraving/propertyName", "generating time signature") },
     { Pid::STAFF_GEN_KEYSIG,                    P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "",                                QT_TRANSLATE_NOOP("engraving/propertyName", "generating key signature") },
+    { Pid::STAFF_INSTRUMENT_LABEL_VISIBILITY,   P_TYPE::INSTRUMENT_LABEL_VISIBILITY, PropertyGroup::APPEARANCE, false, "",                              QT_TRANSLATE_NOOP("engraving/propertyName", "instrument label visibility") },
     { Pid::STAFF_YOFFSET,                       P_TYPE::SPATIUM,                   PropertyGroup::APPEARANCE, false, "",                                QT_TRANSLATE_NOOP("engraving/propertyName", "y-offset") },
     { Pid::STAFF_USERDIST,                      P_TYPE::SPATIUM,                   PropertyGroup::APPEARANCE, false, "distOffset",                      QT_TRANSLATE_NOOP("engraving/propertyName", "distance offset") },
     { Pid::STAFF_BARLINE_SPAN,                  P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "barLineSpan",                     QT_TRANSLATE_NOOP("engraving/propertyName", "barline span") },
@@ -323,6 +330,10 @@ static constexpr PropertyMetaData propertyList[] = {
 
     { Pid::BRACKET_COLUMN,                      P_TYPE::SIZE_T,                    PropertyGroup::APPEARANCE, false, "level",                           QT_TRANSLATE_NOOP("engraving/propertyName", "level") },
     { Pid::INAME_LAYOUT_POSITION,               P_TYPE::INT,                       PropertyGroup::APPEARANCE, false, "layoutPosition",                  QT_TRANSLATE_NOOP("engraving/propertyName", "layout position") },
+
+    { Pid::GROUP_BRACKET_SHOW_TEXT,             P_TYPE::BOOL,                      PropertyGroup::NONE,       false, "groupBracketShowText",            QT_TRANSLATE_NOOP("engraving/propertyName", "group bracket show text") },
+    { Pid::GROUP_BRACKET_SHOW_BRACKET,          P_TYPE::BOOL,                      PropertyGroup::NONE,       false, "groupBracketShowBracket",         QT_TRANSLATE_NOOP("engraving/propertyName", "group bracket show bracket") },
+
     { Pid::TEXT_STYLE,                          P_TYPE::TEXT_STYLE,                PropertyGroup::TEXT,       false, "style",                           QT_TRANSLATE_NOOP("engraving/propertyName", "style") },
     { Pid::FONT_FACE,                           P_TYPE::STRING,                    PropertyGroup::TEXT,       false, "family",                          QT_TRANSLATE_NOOP("engraving/propertyName", "family") },
     { Pid::FONT_SIZE,                           P_TYPE::REAL,                      PropertyGroup::TEXT,       false, "size",                            QT_TRANSLATE_NOOP("engraving/propertyName", "size") },
@@ -332,7 +343,7 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::FRAME_TYPE,                          P_TYPE::INT,                       PropertyGroup::APPEARANCE, false, "frameType",                       QT_TRANSLATE_NOOP("engraving/propertyName", "frame type") },
     { Pid::FRAME_WIDTH,                         P_TYPE::SPATIUM,                   PropertyGroup::APPEARANCE, false, "frameWidth",                      QT_TRANSLATE_NOOP("engraving/propertyName", "frame width") },
     { Pid::FRAME_PADDING,                       P_TYPE::SPATIUM,                   PropertyGroup::APPEARANCE, false, "framePadding",                    QT_TRANSLATE_NOOP("engraving/propertyName", "frame padding") },
-    { Pid::FRAME_ROUND,                         P_TYPE::INT,                       PropertyGroup::APPEARANCE, false, "frameRound",                      QT_TRANSLATE_NOOP("engraving/propertyName", "frame round") },
+    { Pid::FRAME_ROUND,                         P_TYPE::SPATIUM,                   PropertyGroup::APPEARANCE, false, "frameRound",                      QT_TRANSLATE_NOOP("engraving/propertyName", "frame round") },
     { Pid::FRAME_FG_COLOR,                      P_TYPE::COLOR,                     PropertyGroup::APPEARANCE, false, "frameFgColor",                    QT_TRANSLATE_NOOP("engraving/propertyName", "frame foreground color") },
     { Pid::FRAME_BG_COLOR,                      P_TYPE::COLOR,                     PropertyGroup::APPEARANCE, false, "frameBgColor",                    QT_TRANSLATE_NOOP("engraving/propertyName", "frame background color") },
     { Pid::SIZE_SPATIUM_DEPENDENT,              P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "sizeIsSpatiumDependent",          QT_TRANSLATE_NOOP("engraving/propertyName", "spatium dependent size") },
@@ -355,6 +366,12 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::BEGIN_FONT_FACE,                     P_TYPE::STRING,                    PropertyGroup::APPEARANCE, false, "beginFontFace",                   QT_TRANSLATE_NOOP("engraving/propertyName", "begin font face") },
     { Pid::BEGIN_FONT_SIZE,                     P_TYPE::REAL,                      PropertyGroup::APPEARANCE, false, "beginFontSize",                   QT_TRANSLATE_NOOP("engraving/propertyName", "begin font size") },
     { Pid::BEGIN_FONT_STYLE,                    P_TYPE::INT,                       PropertyGroup::APPEARANCE, false, "beginFontStyle",                  QT_TRANSLATE_NOOP("engraving/propertyName", "begin font style") },
+    { Pid::BEGIN_TEXT_MUSICAL_SYMBOLS_SCALE,    P_TYPE::REAL,                      PropertyGroup::APPEARANCE, false, "beginTextMusicalSymbolsScale",    QT_TRANSLATE_NOOP("engraving/propertyName", "begin text musical symbols scale") },
+    { Pid::CONTINUE_TEXT_MUSICAL_SYMBOLS_SCALE, P_TYPE::REAL,                      PropertyGroup::APPEARANCE, false, "continueTextMusicalSymbolsScale", QT_TRANSLATE_NOOP("engraving/propertyName", "continue text musical symbols scale") },
+    { Pid::END_TEXT_MUSICAL_SYMBOLS_SCALE,      P_TYPE::REAL,                      PropertyGroup::APPEARANCE, false, "endTextMusicalSymbolsScale",      QT_TRANSLATE_NOOP("engraving/propertyName", "end text musical symbols scale") },
+    { Pid::BEGIN_TEXT_MUSIC_SYMBOLS_SIZE,       P_TYPE::REAL,                      PropertyGroup::APPEARANCE, false, "beginTextMusicSymbolsSize",       QT_TRANSLATE_NOOP("engraving/propertyName", "begin text music symbols size") },
+    { Pid::CONTINUE_TEXT_MUSIC_SYMBOLS_SIZE,    P_TYPE::REAL,                      PropertyGroup::APPEARANCE, false, "continueTextMusicSymbolsSize",    QT_TRANSLATE_NOOP("engraving/propertyName", "continue text music symbols size") },
+    { Pid::END_TEXT_MUSIC_SYMBOLS_SIZE,         P_TYPE::REAL,                      PropertyGroup::APPEARANCE, false, "endTextMusicSymbolsSize",         QT_TRANSLATE_NOOP("engraving/propertyName", "end text music symbols size") },
     { Pid::BEGIN_TEXT_OFFSET,                   P_TYPE::POINT,                     PropertyGroup::POSITION,   false, "beginTextOffset",                 QT_TRANSLATE_NOOP("engraving/propertyName", "begin text offset") },
     { Pid::GAP_BETWEEN_TEXT_AND_LINE,           P_TYPE::SPATIUM,                   PropertyGroup::APPEARANCE, false, "gapBetweenTextAndLine",           QT_TRANSLATE_NOOP("engraving/propertyName", "gap between text and line") },
 
@@ -382,6 +399,9 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::END_FONT_STYLE,                      P_TYPE::INT,                       PropertyGroup::APPEARANCE, false, "endFontStyle",                    QT_TRANSLATE_NOOP("engraving/propertyName", "end font style") },
     { Pid::END_TEXT_OFFSET,                     P_TYPE::POINT,                     PropertyGroup::POSITION,   false, "endTextOffset",                   QT_TRANSLATE_NOOP("engraving/propertyName", "end text offset") },
 
+    { Pid::BOXLINE_HEIGHT,                      P_TYPE::SPATIUM,                   PropertyGroup::POSITION,   false, "boxLineHeight",                   QT_TRANSLATE_NOOP("engraving/propertyName", "box line height") },
+    { Pid::BOXLINE_CENTER_ON_STAFF,             P_TYPE::BOOL,                      PropertyGroup::POSITION,   false, "centerOnStaff",                   QT_TRANSLATE_NOOP("engraving/propertyName", "center on staff") },
+
     { Pid::NOTELINE_PLACEMENT,                  P_TYPE::NOTELINE_PLACEMENT_TYPE,   PropertyGroup::APPEARANCE, false, "noteLinePlacement",               QT_TRANSLATE_NOOP("engraving/propertyName", "note-anchored line placement") },
 
     { Pid::AVOID_BARLINES,                      P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "avoidBarLines",                   QT_TRANSLATE_NOOP("engraving/propertyName", "avoid barlines") },
@@ -396,7 +416,7 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::VOICE_ASSIGNMENT,                    P_TYPE::VOICE_ASSIGNMENT,          PropertyGroup::NONE,       true,  "voiceAssignment",                 QT_TRANSLATE_NOOP("engraving/propertyName", "voice assignment") },
     { Pid::CENTER_BETWEEN_STAVES,               P_TYPE::AUTO_ON_OFF,               PropertyGroup::POSITION,   false, "centerBetweenStaves",             QT_TRANSLATE_NOOP("engraving/propertyName", "center between staves") },
 
-    { Pid::POS_ABOVE,                           P_TYPE::MILLIMETRE,                PropertyGroup::POSITION,   false, "posAbove",                        QT_TRANSLATE_NOOP("engraving/propertyName", "position above") },
+    { Pid::POS_ABOVE,                           P_TYPE::ABSOLUTE,                PropertyGroup::POSITION,   false, "posAbove",                        QT_TRANSLATE_NOOP("engraving/propertyName", "position above") },
 
     { Pid::LOCATION_STAVES,                     P_TYPE::INT,                       PropertyGroup::APPEARANCE, false, "staves",                          QT_TRANSLATE_NOOP("engraving/propertyName", "staves distance") },
     { Pid::LOCATION_VOICES,                     P_TYPE::INT,                       PropertyGroup::APPEARANCE, false, "voices",                          QT_TRANSLATE_NOOP("engraving/propertyName", "voices distance") },
@@ -411,10 +431,9 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::CLEF_TYPE_CONCERT,                   P_TYPE::CLEF_TYPE,                 PropertyGroup::APPEARANCE, true,  "concertClefType",                 QT_TRANSLATE_NOOP("engraving/propertyName", "concert clef type") },
     { Pid::CLEF_TYPE_TRANSPOSING,               P_TYPE::CLEF_TYPE,                 PropertyGroup::APPEARANCE, true,  "transposingClefType",             QT_TRANSLATE_NOOP("engraving/propertyName", "transposing clef type") },
     { Pid::CLEF_TO_BARLINE_POS,                 P_TYPE::CLEF_TO_BARLINE_POS,       PropertyGroup::APPEARANCE, true,  "clefToBarlinePos",                QT_TRANSLATE_NOOP("engraving/propertyName", "clef to barline position") },
-    { Pid::IS_HEADER,                           P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, true,  "isHeader",                        QT_TRANSLATE_NOOP("engraving/propertyName", "is header") },
     { Pid::KEY_CONCERT,                         P_TYPE::INT,                       PropertyGroup::APPEARANCE, true,  "concertKey",                      QT_TRANSLATE_NOOP("engraving/propertyName", "concert key") },
     { Pid::KEY,                                 P_TYPE::INT,                       PropertyGroup::APPEARANCE, true,  "actualKey",                       QT_TRANSLATE_NOOP("engraving/propertyName", "key") },
-    { Pid::ACTION,                              P_TYPE::STRING,                    PropertyGroup::APPEARANCE, false, "action",                          nullptr },
+    { Pid::ACTION,                              P_TYPE::ACTION_TYPE,               PropertyGroup::APPEARANCE, false, "action",                          nullptr },
     { Pid::MIN_DISTANCE,                        P_TYPE::SPATIUM,                   PropertyGroup::POSITION,   false, "minDistance",                     QT_TRANSLATE_NOOP("engraving/propertyName", "autoplace minimum distance") },
 
     { Pid::ARPEGGIO_TYPE,                       P_TYPE::INT,                       PropertyGroup::APPEARANCE, true,  "subtype",                         QT_TRANSLATE_NOOP("engraving/propertyName", "arpeggio type") },
@@ -437,6 +456,7 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::BEND_VERTEX_OFF,                     P_TYPE::POINT,                     PropertyGroup::POSITION  , false, "bendVertexOffset",                QT_TRANSLATE_NOOP("engraving/propertyName", "bend vertex offset") },
     { Pid::BEND_SHOW_HOLD_LINE,                 P_TYPE::INT,                       PropertyGroup::APPEARANCE, false, "bendShowHoldLine",                QT_TRANSLATE_NOOP("engraving/propertyName", "bend show hold line") },
     { Pid::BEND_START_TIME_FACTOR,              P_TYPE::REAL,                      PropertyGroup::APPEARANCE, true,  "bendStartTimeFactor",             QT_TRANSLATE_NOOP("engraving/propertyName", "bend start time factor") },
+    { Pid::BEND_TARGET_TIME_FACTOR,             P_TYPE::REAL,                      PropertyGroup::APPEARANCE, true,  "bendTargetTimeFactor",            QT_TRANSLATE_NOOP("engraving/propertyName", "bend target time factor") },
     { Pid::BEND_END_TIME_FACTOR,                P_TYPE::REAL,                      PropertyGroup::APPEARANCE, true,  "bendEndTimeFactor",               QT_TRANSLATE_NOOP("engraving/propertyName", "bend end time factor") },
     { Pid::GUITAR_DIVE_TAB_POS ,                P_TYPE::DIRECTION_V,               PropertyGroup::POSITION,   true,  "guitarDiveTabPos",                QT_TRANSLATE_NOOP("engraving/propertyName", "guitar dive tab pos") },
     { Pid::GUITAR_BEND_AMOUNT ,                 P_TYPE::INT,                       PropertyGroup::NONE,       true,  "guitarBendAmount",                QT_TRANSLATE_NOOP("engraving/propertyName", "guitar bend amount") },
@@ -450,11 +470,10 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::START_WITH_MEASURE_ONE,              P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, true,  "startWithMeasureOne",             QT_TRANSLATE_NOOP("engraving/propertyName", "start with measure one") },
     { Pid::FIRST_SYSTEM_INDENTATION,            P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, true,  "firstSystemIndentation",          QT_TRANSLATE_NOOP("engraving/propertyName", "first system indentation") },
 
-    { Pid::PATH,                                P_TYPE::DRAW_PATH,                 PropertyGroup::APPEARANCE, false, "path",                            QT_TRANSLATE_NOOP("engraving/propertyName", "path") },
-
     { Pid::PREFER_SHARP_FLAT,                   P_TYPE::INT,                       PropertyGroup::APPEARANCE, true,  "preferSharpFlat",                 QT_TRANSLATE_NOOP("engraving/propertyName", "prefer sharps or flats") },
 
     { Pid::PLAY_TECH_TYPE,                      P_TYPE::PLAYTECH_TYPE,             PropertyGroup::APPEARANCE, true,  "playTechType",                    QT_TRANSLATE_NOOP("engraving/propertyName", "playing technique type") },
+    { Pid::FERMATA_TYPE,                        P_TYPE::FERMATA_TYPE,              PropertyGroup::APPEARANCE, true,  "fermataType",                     QT_TRANSLATE_NOOP("engraving/propertyName", "fermata type") },
 
     { Pid::TEMPO_CHANGE_TYPE,                   P_TYPE::TEMPOCHANGE_TYPE,          PropertyGroup::APPEARANCE, true,  "tempoChangeType",                 QT_TRANSLATE_NOOP("engraving/propertyName", "gradual tempo change type") },
     { Pid::TEMPO_EASING_METHOD,                 P_TYPE::CHANGE_METHOD,             PropertyGroup::APPEARANCE, true,  "tempoEasingMethod",               QT_TRANSLATE_NOOP("engraving/propertyName", "tempo easing method") },
@@ -471,6 +490,8 @@ static constexpr PropertyMetaData propertyList[] = {
 
     { Pid::TIE_PLACEMENT,                       P_TYPE::TIE_PLACEMENT,             PropertyGroup::APPEARANCE, true,  "tiePlacement",                    QT_TRANSLATE_NOOP("engraving/propertyName", "tie placement") },
     { Pid::MIN_LENGTH,                          P_TYPE::SPATIUM,                   PropertyGroup::APPEARANCE, true,  "minLength",                       QT_TRANSLATE_NOOP("engraving/propertyName", "minimum length") },
+    { Pid::MASK_SLURTIE_SIGNATURES,             P_TYPE::AUTO_ON_OFF,               PropertyGroup::APPEARANCE, true,  "maskSlurTieSignatures",           QT_TRANSLATE_NOOP("engraving/propertyName", "mask slur/tie over clefs, key and time signatures") },
+    { Pid::MASK_SLURTIE_MEASURE_NUMBERS,        P_TYPE::AUTO_ON_OFF,               PropertyGroup::APPEARANCE, true,  "maskSlurTieMeasureNumbers",       QT_TRANSLATE_NOOP("engraving/propertyName", "mask slur/tie over measure numbers") },
     { Pid::PARTIAL_SPANNER_DIRECTION,           P_TYPE::PARTIAL_SPANNER_DIRECTION, PropertyGroup::NONE,       true,  "partialSpannerDirection",         QT_TRANSLATE_NOOP("engraving/propertyName", "partial spanner direction") },
 
     { Pid::POSITION_LINKED_TO_MASTER,           P_TYPE::BOOL,                      PropertyGroup::NONE,       false, "positionLinkedToMaster",          QT_TRANSLATE_NOOP("engraving/propertyName", "position linked to main score") },
@@ -485,6 +506,7 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::SCORE_FONT,                          P_TYPE::STRING,                    PropertyGroup::APPEARANCE, true,  "scoreFont",                       QT_TRANSLATE_NOOP("engraving/propertyName", "score font") },
     { Pid::SYMBOLS_SIZE,                        P_TYPE::REAL,                      PropertyGroup::APPEARANCE, false, "symbolsSize",                     QT_TRANSLATE_NOOP("engraving/propertyName", "symbols size") },
     { Pid::SYMBOL_ANGLE,                        P_TYPE::REAL,                      PropertyGroup::APPEARANCE, false, "symbolAngle",                     QT_TRANSLATE_NOOP("engraving/propertyName", "symbol angle") },
+    { Pid::TEXT_ANGLE,                          P_TYPE::REAL,                      PropertyGroup::APPEARANCE, false, "textAngle",                       QT_TRANSLATE_NOOP("engraving/propertyName", "text angle") },
 
     { Pid::APPLY_TO_ALL_STAVES,                 P_TYPE::BOOL,                      PropertyGroup::NONE,       false, "applyToAllStaves",                QT_TRANSLATE_NOOP("engraving/propertyName", "apply to all staves") },
     { Pid::IS_COURTESY,                         P_TYPE::BOOL,                      PropertyGroup::NONE,       false, "isCourtesy",                      QT_TRANSLATE_NOOP("engraving/propertyName", "is courtesy") },
@@ -495,6 +517,13 @@ static constexpr PropertyMetaData propertyList[] = {
     { Pid::PLAY_COUNT_TEXT,                     P_TYPE::STRING,                    PropertyGroup::APPEARANCE, false, "playCountCustomText",             QT_TRANSLATE_NOOP("engraving/propertyName", "play count text") },
 
     { Pid::ALIGN_WITH_OTHER_RESTS,              P_TYPE::BOOL,                      PropertyGroup::POSITION,   false, "alignWithOtherRests",             QT_TRANSLATE_NOOP("engraving/propertyName", "align with other rests in the same voice") },
+
+    { Pid::STAFF_CUTAWAY,                       P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "",                                QT_TRANSLATE_NOOP("engraving/propertyName", "cutaway") },
+    { Pid::STAFF_HIDE_SYSTEM_BARLINE,           P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "",                                QT_TRANSLATE_NOOP("engraving/propertyName", "hide system barline") },
+    { Pid::STAFF_MERGE_MATCHING_RESTS,          P_TYPE::INT,                       PropertyGroup::APPEARANCE, false, "",                                QT_TRANSLATE_NOOP("engraving/propertyName", "merge matching rests") },
+    { Pid::STAFF_REFLECT_TRANSPOSITION,         P_TYPE::BOOL,                      PropertyGroup::APPEARANCE, false, "",                                QT_TRANSLATE_NOOP("engraving/propertyName", "reflect transposition") },
+
+    { Pid::SHARED_PART_ENABLED,                 P_TYPE::BOOL,                      PropertyGroup::NONE,       false, "sharedPartEnabled",               QT_TRANSLATE_NOOP("engraving/propertyName", "shared part enabled") },
 
     { Pid::END,                                 P_TYPE::INT,                       PropertyGroup::NONE,       false, "++end++",                         nullptr }
 };
@@ -557,6 +586,9 @@ bool propertyLinkSameScore(Pid id)
 {
     assert(id < Pid::END);
     switch (id) {
+    case Pid::JIANPU_NUMBERING:
+    case Pid::JIANPU_TONIC_KEY:
+    case Pid::JIANPU_TONIC_MODE:
     case Pid::STAFF_BARLINE_SPAN:
     case Pid::STAFF_BARLINE_SPAN_FROM:
     case Pid::STAFF_BARLINE_SPAN_TO:

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,7 +27,8 @@
 #include "uicomponents/view/topleveldialog.h"
 
 #include "modularity/ioc.h"
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
+#include "engraving/ipalettescoreprovider.h"
 
 class QListWidget;
 
@@ -42,8 +43,8 @@ class SpecialCharactersDialog : public muse::uicomponents::TopLevelDialog, publi
 {
     Q_OBJECT
 
-    muse::ContextInject<mu::context::IGlobalContext> globalContext = { this };
-
+    muse::ContextInject<mu::project::IProjectSession> projectSession = { this };
+    muse::ContextInject<engraving::IPaletteScoreProvider> paletteScoreProvider = { this };
 public:
     SpecialCharactersDialog(QWidget* parent = nullptr);
 
@@ -52,6 +53,8 @@ private slots:
     void populateUnicode();
 
 private:
+    void classBegin() override;
+
     void showEvent(QShowEvent*) override;
     void hideEvent(QHideEvent*) override;
 

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,7 +27,7 @@
 #include <QObject>
 
 #include "modularity/ioc.h"
-#include "notation/inotationconfiguration.h"
+#include "notationscene/inotationsceneconfiguration.h"
 
 #include "async/asyncable.h"
 
@@ -43,15 +43,13 @@ class PercussionPreferencesModel : public QObject, public muse::Contextable, pub
     Q_PROPERTY(bool autoClosePercussionPanel READ autoClosePercussionPanel
                WRITE setAutoClosePercussionPanel NOTIFY autoClosePercussionPanelChanged)
 
-    Q_PROPERTY(bool useNewPercussionPanel READ useNewPercussionPanel WRITE setUseNewPercussionPanel NOTIFY useNewPercussionPanelChanged)
-
     Q_PROPERTY(bool showPercussionPanelPadSwapDialog READ showPercussionPanelPadSwapDialog
                WRITE setShowPercussionPanelPadSwapDialog NOTIFY showPercussionPanelPadSwapDialogChanged)
 
     Q_PROPERTY(bool percussionPanelMoveMidiNotesAndShortcuts READ percussionPanelMoveMidiNotesAndShortcuts
                WRITE setPercussionPanelMoveMidiNotesAndShortcuts NOTIFY percussionPanelMoveMidiNotesAndShortcutsChanged)
 
-    muse::GlobalInject<mu::notation::INotationConfiguration> configuration;
+    muse::GlobalInject<mu::notation::INotationSceneConfiguration> configuration;
 
 public:
     explicit PercussionPreferencesModel(QObject* parent = nullptr);
@@ -67,9 +65,6 @@ public:
     bool autoClosePercussionPanel() const;
     void setAutoClosePercussionPanel(bool autoClose);
 
-    bool useNewPercussionPanel() const;
-    void setUseNewPercussionPanel(bool use);
-
     bool showPercussionPanelPadSwapDialog() const;
     void setShowPercussionPanelPadSwapDialog(bool show);
 
@@ -77,7 +72,6 @@ public:
     void setPercussionPanelMoveMidiNotesAndShortcuts(bool move);
 
 signals:
-    void useNewPercussionPanelChanged();
     void percussionPanelAutoShowModeChanged();
     void autoClosePercussionPanelChanged();
     void showPercussionPanelPadSwapDialogChanged();

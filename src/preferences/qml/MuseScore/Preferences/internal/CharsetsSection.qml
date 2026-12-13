@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -37,12 +37,12 @@ BaseSection {
         title: qsTrc("preferences", "Overture import character set")
         columnWidth: root.columnWidth
 
-        currentIndex: control.indexOfValue(root.currentOvertureCharset)
+        currentIndex: indexOfValue(root.currentOvertureCharset)
         model: root.charsets
 
-        navigation.name: "OvertureBox"
-        navigation.panel: root.navigation
-        navigation.row: 1
+        navigationName: "OvertureBox"
+        navigationPanel: root.navigation
+        navigationRow: 1
 
         onValueEdited: function(newIndex, newValue) {
             root.overtureCharsetChangeRequested(newValue)

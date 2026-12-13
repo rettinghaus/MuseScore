@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,6 +29,7 @@
 #include "../imasternotation.h"
 
 namespace mu::engraving {
+class Excerpt;
 class MasterScore;
 }
 
@@ -40,6 +41,7 @@ namespace mu::notation {
 class MasterNotation : public IMasterNotation, public Notation, public std::enable_shared_from_this<MasterNotation>
 {
 public:
+    explicit MasterNotation(project::INotationProject* project, const muse::modularity::ContextPtr& iocCtx);
     ~MasterNotation();
 
     project::INotationProject* project() const override;
@@ -47,12 +49,12 @@ public:
     muse::Ret setupNewScore(engraving::MasterScore* score, const ScoreCreateOptions& options) override;
     void applyOptions(engraving::MasterScore* score, const ScoreCreateOptions& options, bool createdFromTemplate = false) override;
     engraving::MasterScore* masterScore() const override;
-    void setMasterScore(engraving::MasterScore* masterScore) override;
+    void setMasterScore(engraving::MasterScore* masterScore, bool disablePlayback = false) override;
 
     INotationPtr notation() override;
     int mscVersion() const override;
 
-    IExcerptNotationPtr createEmptyExcerpt(const QString& name = QString()) const override;
+    IExcerptNotationPtr createEmptyExcerpt(const muse::String& name = muse::String()) const override;
 
     const ExcerptNotationList& excerpts() const override;
     muse::async::Notification excerptsChanged() const override;
@@ -60,7 +62,7 @@ public:
 
     void initExcerpts(const ExcerptNotationList& excerpts) override;
     void setExcerpts(const ExcerptNotationList& excerpts) override;
-    void resetExcerpt(IExcerptNotationPtr excerptNotation) override;
+    void resetExcerpt(IExcerptNotationPtr& excerptNotation) override;
     void sortExcerpts(ExcerptNotationList& excerpts) override;
 
     void setExcerptIsOpen(const INotationPtr excerptNotation, bool open) override;
@@ -72,11 +74,11 @@ public:
     INotationPlaybackPtr playback() const override;
     void initNotationSoloMuteState(const INotationPtr notation) override;
 
-private:
-    friend class project::NotationProject;
-    explicit MasterNotation(project::INotationProject* project, const muse::modularity::ContextPtr& iocCtx);
+    INotationAutomationPtr automation() const override;
 
-    void initAfterSettingScore(const engraving::MasterScore* score);
+private:
+
+    void initAfterSettingScore(const engraving::MasterScore* score, bool disablePlayback = false);
 
     void initExcerptNotations(const std::vector<engraving::Excerpt*>& excerpts);
     void addExcerptsToMasterScore(const std::vector<engraving::Excerpt*>& excerpts);
@@ -98,6 +100,7 @@ private:
     ExcerptNotationList m_excerpts;
     muse::async::Notification m_excerptsChanged;
     INotationPlaybackPtr m_notationPlayback = nullptr;
+    INotationAutomationPtr m_notationAutomation = nullptr;
     muse::async::Notification m_hasPartsChanged;
 
     mutable ExcerptNotationList m_potentialExcerpts;

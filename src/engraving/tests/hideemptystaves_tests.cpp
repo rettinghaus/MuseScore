@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -31,7 +31,7 @@
 
 using namespace mu::engraving;
 
-static const String HIDEEMPTYSTAVES_DATA_DIR("hideemptystaves_data/");
+static const muse::io::path_t HIDEEMPTYSTAVES_DATA_DIR("hideemptystaves_data/");
 
 class Engraving_HideEmptyStavesTests : public ::testing::Test
 {

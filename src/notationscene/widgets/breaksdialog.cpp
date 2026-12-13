@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,6 +22,11 @@
 
 #include "breaksdialog.h"
 
+#include "notation/inotation.h"
+#include "notation/inotationinteraction.h"
+#include "notation/inotationselection.h"
+#include "notation/notationcommands.h"
+
 using namespace mu::notation;
 
 static constexpr int DEFAULT_INTERVAL = 4;
@@ -31,9 +36,11 @@ static constexpr int DEFAULT_INTERVAL = 4;
 //---------------------------------------------------------
 
 BreaksDialog::BreaksDialog(QWidget* parent)
-    : QDialog(parent), muse::Contextable(muse::iocCtxForQWidget(this))
+    : muse::ui::WidgetDialog(parent)
 {
     setupUi(this);
+    const muse::rcommand::CommandInfo& cmdInfo = commandsRegister()->commandInfo(OpenBreaksCommand::id);
+    setWindowTitle(cmdInfo.description.qTranslated());
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
     intervalButton->setChecked(true);
     intervalBox->setValue(DEFAULT_INTERVAL);
@@ -51,6 +58,10 @@ BreaksDialog::BreaksDialog(QWidget* parent)
     QString part2 = pieces[1].trimmed();
     intervalButton->setText(part1);
     intervalLabel2->setText(part2);
+}
+
+void BreaksDialog::componentComplete()
+{
 }
 
 //---------------------------------------------------------
@@ -99,7 +110,7 @@ void BreaksDialog::showEvent(QShowEvent* ev)
     INotationSelectionPtr selection = interaction->selection();
 
     if (!selection->isRange()) {
-        interaction->selectAll();
+        interaction->select(SelectionTarget::All);
         _allSelected = true;
     } else {
         _allSelected = false;

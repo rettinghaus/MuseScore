@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -43,7 +43,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse::io;
 using namespace mu::engraving;
 
@@ -229,9 +228,9 @@ void InstrumentTemplate::init(const InstrumentTemplate& t)
     id = t.id;
     soundId = t.soundId;
     trackName = t.trackName;
-    longNames = t.longNames;
-    shortNames = t.shortNames;
+    instrumentName = t.instrumentName;
     description = t.description;
+    initId = t.initId;
     musicXmlId = t.musicXmlId;
     staffCount = t.staffCount;
     extended = t.extended;
@@ -294,11 +293,10 @@ void InstrumentTemplate::write(XmlWriter& xml) const
         xml.tag("soundId", soundId);
     }
 
-    write::TWrite::write(longNames, xml, "longName");
-    write::TWrite::write(shortNames, xml, "shortName");
+    write::TWrite::write(instrumentName, xml);
 
-    if (longNames.size() > 1) {
-        xml.tag("trackName", trackName);
+    if (!instrumentName.longName().empty()) {
+        xml.tag("trackName", instrumentName.longName());
     }
     xml.tag("description", description);
     xml.tag("musicXMLid", musicXmlId);
@@ -433,22 +431,12 @@ void InstrumentTemplate::read(XmlReader& e)
             soundId = e.readText();
         } else if (tag == "longName" || tag == "name") {                   // "name" is obsolete
             int pos = e.intAttribute("pos", 0);
-            for (StaffNameList::iterator i = longNames.begin(); i != longNames.end(); ++i) {
-                if ((*i).pos() == pos) {
-                    longNames.erase(i);
-                    break;
-                }
-            }
-            longNames.push_back(StaffName(translateInstrumentName(id, u"longName", e.readText()), pos));
+            UNUSED(pos);
+            instrumentName.setLongName(translateInstrumentName(id, u"longName", e.readText()));
         } else if (tag == "shortName" || tag == "short-name") {     // "short-name" is obsolete
             int pos = e.intAttribute("pos", 0);
-            for (StaffNameList::iterator i = shortNames.begin(); i != shortNames.end(); ++i) {
-                if ((*i).pos() == pos) {
-                    shortNames.erase(i);
-                    break;
-                }
-            }
-            shortNames.push_back(StaffName(translateInstrumentName(id, u"shortName", e.readText()), pos));
+            UNUSED(pos);
+            instrumentName.setShortName(translateInstrumentName(id, u"shortName", e.readText()));
         } else if (tag == "trackName") {
             trackName = translateInstrumentName(id, u"trackName", e.readText());
         } else if (tag == "description") {
@@ -577,6 +565,7 @@ void InstrumentTemplate::read(XmlReader& e)
                 String id_ = id;
                 init(*ttt);
                 id = id_;
+                initId = val; // init() copied the base template's own
             } else {
                 LOGD("InstrumentTemplate:: init instrument <%s> not found", muPrintable(val));
             }
@@ -607,11 +596,11 @@ void InstrumentTemplate::read(XmlReader& e)
         channel.push_back(a);
     }
 
-    if (trackName.isEmpty() && !longNames.empty()) {
-        trackName = longNames.front().name();
+    if (trackName.isEmpty() && !instrumentName.longName().isEmpty()) {
+        trackName = instrumentName.longName();
     }
-    if (description.isEmpty() && !longNames.empty()) {
-        description = longNames.front().name();
+    if (description.isEmpty() && !instrumentName.shortName().isEmpty()) {
+        description = instrumentName.shortName();
     }
     if (id.empty()) {
         id = trackName.toLower().replace(u' ', u'-');
@@ -730,6 +719,24 @@ const InstrumentTemplate* searchTemplate(const String& name)
     return 0;
 }
 
+const InstrumentTemplate* searchTablatureTemplate(const String& templateId)
+{
+    if (templateId.empty()) {
+        return nullptr;
+    }
+
+    // Some templates are based on others without being their tablature version
+    for (const InstrumentGroup* g : instrumentGroups) {
+        for (const InstrumentTemplate* it : g->instrumentTemplates) {
+            if (it->initId == templateId && it->staffTypePreset && it->staffTypePreset->isTabStaff()) {
+                return it;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
 // Given an unknown instrument (i.e. one that lacks a valid MuseScore ID),
 // compare it to each of our built-in instruments and return the strongest
 // available match, or `nullptr` if no match is found.
@@ -809,18 +816,12 @@ const InstrumentTemplate* combinedTemplateSearch(const Instrument& instrument)
                 matchStrength += TRACK_NAME_WEIGHT;
             }
 
-            for (const StaffName& longStaffName : instrument.longNames()) {
-                if (!longStaffName.toString().isEmpty() && muse::contains(templ->longNames, longStaffName)) {
-                    matchStrength += LONG_NAME_WEIGHT;
-                    break;
-                }
+            if (!instrument.longName().empty() && instrument.longName() == templ->instrumentName.longName()) {
+                matchStrength += LONG_NAME_WEIGHT;
             }
 
-            for (const StaffName& shortStaffName : instrument.shortNames()) {
-                if (!shortStaffName.toString().isEmpty() && muse::contains(templ->shortNames, shortStaffName)) {
-                    matchStrength += SHORT_NAME_WEIGHT;
-                    break;
-                }
+            if (!instrument.shortName().empty() && instrument.shortName() == templ->instrumentName.shortName()) {
+                matchStrength += SHORT_NAME_WEIGHT;
             }
 
             if (!traitName.isEmpty() && traitName == templ->trait.name) {
@@ -868,22 +869,10 @@ const InstrumentTemplate* combinedTemplateSearch(const Instrument& instrument)
                     );
             }
 
-            for (const StaffName& longStaffName: instrument.longNames()) {
-                const std::string& longName = longStaffName.toString().toStdString();
-                if (longName.empty()) {
-                    continue;
-                }
-                for (const StaffName& templLongStaffName : templ->longNames) {
-                    const std::string& templLongName = templLongStaffName.toString().toStdString();
-                    if (templLongName.empty()) {
-                        continue;
-                    }
-                    levDist = std::min(
-                        levDist,
-                        muse::strings::levenshteinDistance(longName, templLongName)
-                        );
-                }
-            }
+            levDist
+                = std::min(levDist,
+                           muse::strings::levenshteinDistance(instrument.longName().toStdString(),
+                                                              templ->instrumentName.longName().toStdString()));
 
             if (levDist < bestMatchLevDist) {
                 bestMatch = templ;
@@ -922,8 +911,8 @@ const InstrumentTemplate* searchTemplateForInstrNameList(const std::vector<Strin
                                 : std::function([&name](const String& s) { return s.isEqualIgnoreCase(name); });
 
         auto staffNameEqualsName = caseSensitive
-                                   ? std::function([&name](const StaffName& sn) { return sn.name() == name; })
-                                   : std::function([&name](const StaffName& sn) { return sn.name().isEqualIgnoreCase(name); });
+                                   ? std::function([&name](const String& sn) { return sn == name; })
+                                   : std::function([&name](const String& sn) { return sn.isEqualIgnoreCase(name); });
 
         for (const InstrumentGroup* g : instrumentGroups) {
             for (const InstrumentTemplate* it : g->instrumentTemplates) {
@@ -934,8 +923,8 @@ const InstrumentTemplate* searchTemplateForInstrNameList(const std::vector<Strin
                 int matchStrength
                     = 0
                       + (4 * (stringEqualsName(it->trackName) ? 1 : 0)) // most weight to track name since there are fewer duplicates
-                      + (2 * (muse::contains_if(it->longNames, staffNameEqualsName) ? 1 : 0))
-                      + (1 * (muse::contains_if(it->shortNames, staffNameEqualsName) ? 1 : 0)); // least weight to short name
+                      + (2 * (staffNameEqualsName(it->instrumentName.longName()) ? 1 : 0))
+                      + (1 * (staffNameEqualsName(it->instrumentName.shortName()) ? 1 : 0)); // least weight to short name
                 const int perfectMatchStrength = 7;
                 assert(matchStrength <= perfectMatchStrength);
                 if (matchStrength > bestMatchStrength) {

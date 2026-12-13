@@ -1,13 +1,8 @@
 {
-    "mnx": {
-        "version": 1,
-        "support": {
-            "useBeams": true
-        }
-    },
     "global": {
         "measures": [
             {
+                "id": "m1",
                 "key": {
                     "fifths": 0
                 },
@@ -18,10 +13,79 @@
             }
         ]
     },
+    "layouts": [
+        {
+            "content": [
+                {
+                    "sources": [
+                        {
+                            "labelref": "name",
+                            "part": "P1",
+                            "staff": 1
+                        }
+                    ],
+                    "type": "staff"
+                }
+            ],
+            "id": "S0-ScrVw"
+        },
+        {
+            "content": [
+                {
+                    "sources": [
+                        {
+                            "labelref": "name",
+                            "part": "P1",
+                            "staff": 1
+                        }
+                    ],
+                    "type": "staff"
+                }
+            ],
+            "id": "S0-Sys1"
+        }
+    ],
+    "mnx": {
+        "_x": {
+            "mnxdom": {
+                "client": {
+                    "commit": "cb7c616c47a7",
+                    "name": "denigma",
+                    "version": "4.0.0"
+                },
+                "createdAt": "2026-07-31T22:16:13Z",
+                "mnxSchema": "https://w3c-cg.github.io/mnx/docs/mnx-schema.json/version/27",
+                "mnxdom": {
+                    "commit": "45bf462",
+                    "version": "3.1.0"
+                },
+                "provenanceSchemaVersion": 1,
+                "source": {
+                    "filename": "multinoteTremolos.enigmaxml",
+                    "format": "enigmaxml"
+                }
+            }
+        },
+        "support": {
+            "useBeams": true
+        },
+        "version": 27
+    },
     "parts": [
         {
+            "id": "P1",
             "measures": [
                 {
+                    "clefs": [
+                        {
+                            "clef": {
+                                "glyph": "gClef",
+                                "sign": "G",
+                                "staffPosition": -2
+                            }
+                        }
+                    ],
+                    "id": "P1.m1",
                     "sequences": [
                         {
                             "content": [
@@ -34,11 +98,11 @@
                                             "id": "ev5",
                                             "notes": [
                                                 {
+                                                    "id": "ev5n1",
                                                     "pitch": {
-                                                        "step": "F",
-                                                        "octave": 4
-                                                    },
-                                                    "id": "ev5n1"
+                                                        "octave": 4,
+                                                        "step": "F"
+                                                    }
                                                 }
                                             ]
                                         },
@@ -49,21 +113,21 @@
                                             "id": "ev6",
                                             "notes": [
                                                 {
+                                                    "id": "ev6n1",
                                                     "pitch": {
-                                                        "step": "A",
-                                                        "octave": 4
-                                                    },
-                                                    "id": "ev6n1"
+                                                        "octave": 4,
+                                                        "step": "A"
+                                                    }
                                                 }
                                             ]
                                         }
                                     ],
                                     "marks": 2,
                                     "outer": {
-                                        "multiple": 2,
                                         "duration": {
                                             "base": "16th"
-                                        }
+                                        },
+                                        "multiple": 2
                                     },
                                     "type": "tremolo"
                                 },
@@ -76,11 +140,11 @@
                                             "id": "ev7",
                                             "notes": [
                                                 {
+                                                    "id": "ev7n1",
                                                     "pitch": {
-                                                        "step": "G",
-                                                        "octave": 4
-                                                    },
-                                                    "id": "ev7n1"
+                                                        "octave": 4,
+                                                        "step": "G"
+                                                    }
                                                 }
                                             ]
                                         },
@@ -91,21 +155,21 @@
                                             "id": "ev8",
                                             "notes": [
                                                 {
+                                                    "id": "ev8n1",
                                                     "pitch": {
-                                                        "step": "B",
-                                                        "octave": 4
-                                                    },
-                                                    "id": "ev8n1"
+                                                        "octave": 4,
+                                                        "step": "B"
+                                                    }
                                                 }
                                             ]
                                         }
                                     ],
                                     "marks": 3,
                                     "outer": {
-                                        "multiple": 2,
                                         "duration": {
                                             "base": "16th"
-                                        }
+                                        },
+                                        "multiple": 2
                                     },
                                     "type": "tremolo"
                                 },
@@ -124,65 +188,24 @@
                                     "rest": {}
                                 }
                             ],
+                            "staff": 1,
                             "voice": "s1layer1"
-                        }
-                    ],
-                    "clefs": [
-                        {
-                            "clef": {
-                                "sign": "G",
-                                "staffPosition": -2,
-                                "glyph": "gClef"
-                            }
                         }
                     ]
                 }
-            ],
-            "id": "P1"
-        }
-    ],
-    "layouts": [
-        {
-            "content": [
-                {
-                    "sources": [
-                        {
-                            "part": "P1",
-                            "staff": 1,
-                            "labelref": "name"
-                        }
-                    ],
-                    "type": "staff"
-                }
-            ],
-            "id": "S0-ScrVw"
-        },
-        {
-            "content": [
-                {
-                    "sources": [
-                        {
-                            "part": "P1",
-                            "staff": 1,
-                            "labelref": "name"
-                        }
-                    ],
-                    "type": "staff"
-                }
-            ],
-            "id": "S0-Sys1"
+            ]
         }
     ],
     "scores": [
         {
-            "name": "Score",
             "layout": "S0-ScrVw",
+            "name": "Score",
             "pages": [
                 {
                     "systems": [
                         {
-                            "measure": 1,
-                            "layout": "S0-Sys1"
+                            "layout": "S0-Sys1",
+                            "measure": "m1"
                         }
                     ]
                 }

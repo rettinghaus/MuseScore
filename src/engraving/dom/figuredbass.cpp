@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -24,7 +24,9 @@
 
 #include "io/file.h"
 
-#include "../editing/undo.h"
+#include "editing/editerror.h"
+#include "editing/transaction/transaction.h"
+#include "rendering/iscorerenderer.h"
 #include "rw/xmlreader.h"
 #include "style/textstyle.h"
 
@@ -39,7 +41,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse::io;
 using namespace mu::engraving;
 
@@ -644,7 +645,7 @@ bool FiguredBassItem::startsWithParenthesis() const
 //   F I G U R E D   B A S S
 //---------------------------------------------------------
 
-FiguredBass::FiguredBass(Segment* parent)
+FiguredBass::FiguredBass(DummyParentOr<Segment> parent)
     : TextBase(ElementType::FIGURED_BASS, parent, ElementFlag::MOVABLE | ElementFlag::ON_STAFF)
 {
     initElementStyle(&figuredBassStyle);
@@ -672,7 +673,7 @@ FiguredBass::FiguredBass(const FiguredBass& fb)
     setTicks(fb.ticks());
     for (auto i : fb.m_items) {       // deep copy is needed
         FiguredBassItem* fbi = new FiguredBassItem(*i);
-        fbi->setParent(this);
+        fbi->setOwnershipParent(this);
         m_items.push_back(fbi);
     }
 //      items = fb.items;
@@ -917,7 +918,7 @@ void FiguredBass::addItemToLinked(FiguredBassItem* item)
         Score* linkedScore = linkedObject->score();
         if (linkedObject == this) {
             item->setTrack(track());
-            item->setParent(this);
+            item->setOwnershipParent(this);
             m_items.push_back(item);
             score()->doUndoAddElement(item);
         } else {
@@ -932,7 +933,7 @@ void FiguredBass::addItemToLinked(FiguredBassItem* item)
 
             itemClone->linkTo(item);
             itemClone->setTrack(linkedFb->track());
-            itemClone->setParent(linkedFb);
+            itemClone->setOwnershipParent(linkedFb);
             itemClone->setScore(linkedFb->score());
             linkedFb->appendItem(itemClone);
             linkedScore->doUndoAddElement(itemClone);
@@ -973,7 +974,6 @@ FiguredBass* FiguredBass::addFiguredBassToSegment(Segment* seg, track_idx_t trac
     if (fb == 0) {                            // no FB at segment: create new
         fb = Factory::createFiguredBass(seg);
         fb->setTrack(track);
-        fb->setParent(seg);
 
         // locate next SegChordRest in the same staff to estimate presumed duration of element
         endTick = Fraction::max();
@@ -1006,8 +1006,8 @@ FiguredBass* FiguredBass::addFiguredBassToSegment(Segment* seg, track_idx_t trac
         // locate previous FB for same staff
         Segment* prevSegm;
         FiguredBass* prevFB = 0;
-        for (prevSegm = seg->prev1(Segment::CHORD_REST_OR_TIME_TICK_TYPE); prevSegm;
-             prevSegm = prevSegm->prev1(Segment::CHORD_REST_OR_TIME_TICK_TYPE)) {
+        for (prevSegm = seg->prev1(SegmentType::Duration); prevSegm;
+             prevSegm = prevSegm->prev1(SegmentType::Duration)) {
             for (EngravingItem* e : prevSegm->annotations()) {
                 if (e->isFiguredBass() && (e->track()) == track) {
                     prevFB = toFiguredBass(e);             // previous FB found
@@ -1120,12 +1120,12 @@ bool FiguredBassFont::read(XmlReader& e)
 //    resets everything and reads the built-in config file if fileName is null or empty
 //---------------------------------------------------------
 
-bool FiguredBass::readConfigFile(const String& fileName)
+bool FiguredBass::readConfigFile(const muse::io::path_t& fileName)
 {
-    String path;
+    muse::io::path_t path;
 
-    if (fileName.isEmpty()) {         // defaults to built-in xml
-        path = u":/fonts/fonts_figuredbass.xml";
+    if (fileName.empty()) {         // defaults to built-in xml
+        path = ":/fonts/fonts_figuredbass.xml";
         g_FBFonts.clear();
     } else {
         path = fileName;
@@ -1139,7 +1139,7 @@ bool FiguredBass::readConfigFile(const String& fileName)
     XmlReader e(&fi);
     while (e.readNextStartElement()) {
         if (e.name() == "museScore") {
-            // String version = e.attribute(String("version"));
+            // String version = e.attribute("version");
             // StringList sl = version.split('.');
             // int _mscVersion = sl[0].toInt() * 100 + sl[1].toInt();
 
@@ -1171,6 +1171,7 @@ bool FiguredBass::readConfigFile(const String& fileName)
 std::vector<String> FiguredBass::fontNames()
 {
     std::vector<String> names;
+    names.reserve(g_FBFonts.size());
     for (const FiguredBassFont& f : g_FBFonts) {
         names.push_back(f.displayName);
     }
@@ -1237,11 +1238,11 @@ bool FiguredBass::parenthesesMode() const
 //    called from Keyboard Accelerator & menus
 //---------------------------------------------------------
 
-FiguredBass* Score::addFiguredBass()
+FiguredBass* Score::addFiguredBass(Transaction& tx)
 {
     EngravingItem* el = selection().element();
     if (!el || (!(el->isNote()) && !(el->isRest()) && !(el->isFiguredBass()))) {
-        MScore::setError(MsError::NO_NOTE_FIGUREDBASS_SELECTED);
+        tx.fail(EditError::NO_NOTE_FIGUREDBASS_SELECTED);
         return 0;
     }
 

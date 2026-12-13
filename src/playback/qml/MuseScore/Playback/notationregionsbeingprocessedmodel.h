@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,11 +29,16 @@
 #include "async/asyncable.h"
 #include "modularity/ioc.h"
 
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
 #include "audio/main/iplayback.h"
 #include "iplaybackcontroller.h"
 #include "iplaybackconfiguration.h"
-#include "notation/inotationconfiguration.h"
+#include "notation/view/inotationviewconfiguration.h"
+
+namespace mu::engraving {
+class Part;
+class System;
+}
 
 namespace mu::playback {
 class NotationRegionsBeingProcessedModel : public QAbstractListModel, public muse::async::Asyncable, public muse::Contextable
@@ -50,9 +55,9 @@ class NotationRegionsBeingProcessedModel : public QAbstractListModel, public mus
     QML_ELEMENT
 
     muse::GlobalInject<IPlaybackConfiguration> configuration;
-    muse::GlobalInject<notation::INotationConfiguration> notationConfiguration;
-    muse::ContextInject<mu::context::IGlobalContext> globalContext = { this };
+    muse::GlobalInject<notation::INotationViewConfiguration> notationViewConfiguration;
     muse::ContextInject<muse::audio::IPlayback> playback = { this };
+    muse::ContextInject<mu::project::IProjectSession> projectSession = { this };
     muse::ContextInject<IPlaybackController> playbackController = { this };
 
 public:

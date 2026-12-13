@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -28,12 +28,14 @@
 #include "modularity/ioc.h"
 #include "async/asyncable.h"
 
-#include "context/iglobalcontext.h"
-#include "actions/iactionsdispatcher.h"
-#include "playback/iplaybackcontroller.h"
+#include "rcommand/icommanddispatcher.h"
+#include "project/iprojectsession.h"
 #include "musesampler/imusesamplerinfo.h"
 #include "notation/iinstrumentsrepository.h"
 #include "notation/inotationconfiguration.h"
+#include "playback/iplaybackcontroller.h"
+
+#include "inotationsceneconfiguration.h"
 
 #include "percussionpanelpadlistmodel.h"
 
@@ -70,13 +72,14 @@ class PercussionPanelModel : public QObject, public muse::Contextable, public mu
 
     QML_ELEMENT
 
+    muse::GlobalInject<INotationSceneConfiguration> configuration;
     muse::GlobalInject<INotationConfiguration> notationConfiguration;
     muse::GlobalInject<engraving::IEngravingConfiguration> engravingConfiguration;
-    muse::ContextInject<mu::context::IGlobalContext> globalContext = { this };
-    muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher = { this };
+    muse::GlobalInject<muse::musesampler::IMuseSamplerInfo> museSampler;
+    muse::GlobalInject<IInstrumentsRepository> instrumentsRepository;
+    muse::ContextInject<mu::project::IProjectSession> projectSession = { this };
+    muse::ContextInject<muse::rcommand::ICommandDispatcher> commandDispatcher = { this };
     muse::ContextInject<mu::playback::IPlaybackController> playbackController = { this };
-    muse::ContextInject<muse::musesampler::IMuseSamplerInfo> museSampler = { this };
-    muse::ContextInject<IInstrumentsRepository> instrumentsRepository = { this };
 
 public:
     explicit PercussionPanelModel(QObject* parent = nullptr);

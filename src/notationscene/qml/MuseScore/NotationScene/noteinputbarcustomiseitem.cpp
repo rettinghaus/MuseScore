@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,10 +22,9 @@
 #include "noteinputbarcustomiseitem.h"
 
 using namespace mu::notation;
-using namespace muse::uicomponents;
 
 NoteInputBarCustomiseItem::NoteInputBarCustomiseItem(const ItemType& type, QObject* parent)
-    : Item(parent), m_type(type)
+    : QObject(parent), m_type(type)
 {
 }
 

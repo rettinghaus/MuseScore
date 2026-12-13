@@ -5,7 +5,7 @@
 # MuseScore Studio
 # Music Composition & Notation
 #
-# Copyright (C) 2021 MuseScore Limited
+# Copyright (C) 2021 MuseScore Limited and others
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License version 3 as
@@ -36,8 +36,6 @@ while [[ "$#" -gt 0 ]]; do
     shift
 done
 
-export MUSESCORE_BUILD_CRASHPAD_CLIENT=OFF
-
 if [ -z "$BUILD_NUMBER" ]; then echo "error: not set BUILD_NUMBER"; exit 1; fi
 
 BUILD_MODE=$(cat $ARTIFACTS_DIR/env/build_mode.env)
@@ -53,7 +51,6 @@ echo "CRASH_REPORT_URL: $CRASH_REPORT_URL"
 
 MUSESCORE_REVISION=$(git rev-parse --short=7 HEAD)
 
-MUSESCORE_MACOS_DEPS_PATH="$HOME/musescore_deps_macos" \
 CMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
 MUSESCORE_INSTALL_DIR="../applebuild" \
 MUSE_APP_BUILD_MODE=$MUSE_APP_BUILD_MODE \

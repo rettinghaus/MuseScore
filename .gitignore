@@ -5,11 +5,13 @@
 .qped
 .directory
 .idea
+.qtcreator
 .vscode/
 /builds
 build
 /build_overrides.cmake
 build.release
+build.web
 build.debug
 build.install
 build.tooldata
@@ -64,6 +66,7 @@ VERSION
 
 temp_*
 
+*.local
 *.local.cmake
 
 # Python
@@ -76,6 +79,10 @@ __pycache__/
 
 # Stuff from 3.x builds
 /share/sound/MuseScore_General*
+
+# Stuff from 4.x builds
+src/braille/thirdparty/liblouis/liblouis/config.h
+src/braille/thirdparty/liblouis/liblouis/liblouis.h
 
 # User overrides of SetupBuildEnvironment
 /buildscripts/cmake/SetupBuildEnvironment.user.cmake

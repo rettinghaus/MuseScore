@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,6 +29,8 @@
 #include "global/io/path.h"
 
 #include "project/internal/mscmetareader.h"
+#include "project/types/projectmeta.h"
+#include "project/types/projecttypes.h"
 
 namespace stdfs = std::filesystem;
 using namespace Qt::StringLiterals;
@@ -65,7 +67,7 @@ TEST(ProjectMscMetaReaderTests, testReadFromMeta)
     EXPECT_TRUE(meta.platform.isEmpty());
     EXPECT_TRUE(meta.musescoreVersion.isEmpty());
     EXPECT_EQ(meta.musescoreRevision, 0);
-    EXPECT_EQ(meta.mscVersion, 0);
+    EXPECT_EQ(meta.mscVersion, 460);
 }
 
 TEST(ProjectMscMetaReaderTests, testReadFromMetaAndBox)
@@ -91,7 +93,7 @@ TEST(ProjectMscMetaReaderTests, testReadFromMetaAndBox)
     EXPECT_TRUE(meta.platform.isEmpty());
     EXPECT_TRUE(meta.musescoreVersion.isEmpty());
     EXPECT_EQ(meta.musescoreRevision, 0);
-    EXPECT_EQ(meta.mscVersion, 0);
+    EXPECT_EQ(meta.mscVersion, 460);
 }
 
 TEST(ProjectMscMetaReaderTests, testReadCloudInfo)

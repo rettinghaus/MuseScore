@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -30,12 +30,12 @@
 #include "engraving/dom/actionicon.h"
 #include "engraving/dom/beam.h"
 #include "engraving/dom/chordrest.h"
+#include "engraving/dom/note.h"
 #include "engraving/dom/select.h"
 
 #include "modularity/ioc.h"
 #include "translation.h"
 
-using namespace mu;
 using namespace mu::palette;
 using namespace mu::engraving;
 
@@ -337,7 +337,7 @@ QVariant PaletteTreeModel::data(const QModelIndex& index, int role) const
             if (const Palette* pp = iptrToPalette(index.internalPointer())) {
                 extraMag = pp->mag();
             }
-            return QIcon(new PaletteCellIconEngine(cell, iocContext(), extraMag * configuration()->paletteScaling()));
+            return QIcon(new PaletteCellIconEngine(cell, extraMag * configuration()->paletteScaling()));
         }
         case PaletteCellRole:
             return QVariant::fromValue(cell.get());
@@ -887,7 +887,7 @@ void PaletteTreeModel::updateCellsState(const Selection& sel)
 
     for (EngravingItem* e : sel.elements()) {
         if (e->isNote()) {
-            e = e->parentItem();
+            e = toNote(e)->chord();
         }
         if (e->isChordRest()) {
             if (toChordRest(e)->beamMode() != bm) {

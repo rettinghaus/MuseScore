@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,11 +27,13 @@
 #include "../../dom/articulation.h"
 
 namespace mu::engraving {
+class ChordLine;
 class Dynamic;
 class Excerpt;
 class HarmonyInfo;
 class MasterScore;
 class Score;
+class XmlReader;
 enum class DynamicType : unsigned char;
 enum class SymId;
 }
@@ -47,12 +49,20 @@ public:
     static void setHarmonyRootTpcFromFunction(HarmonyInfo* info, const Harmony* h, const muse::String& s);
     static const std::set<SymId> ORNAMENT_IDS;
     static const std::map<Sid, Sid> ALIGN_VALS_TO_CONVERT;
-    static Sid positionStyleFromAlign(Sid align);
+    static void setPositionStylesFromAlign(MStyle* style, std::vector<Sid> ignoreSids = {});
     static void setTextLineTextPositionFromAlign(TextLineBase* tl);
+    static void resetHookHeightSign(TextLineBase* tl);
     static void setMusicSymbolSize470(MStyle& style);
+    static Spatium convertPre470FrameRadius(double frameRadius);
+    static void convertPre470ImageSize(Image* image);
     static void doMigrateNoteParens(EngravingItem* item);
+    static PointF getAdjustedOffset(EngravingItem* item, PointF offset);
+    static void migrateOffset500(EngravingItem* item, PropertyValue& offset);
+    static void migrateOffsetPre302(EngravingItem* item, int mscVersion);
+    static void readChordLinePath(ChordLine* chordLine, XmlReader& e);
 
 private:
+    static Sid positionStyleFromAlign(Sid align);
     static void replaceStaffTextWithPlayTechniqueAnnotation(MasterScore* score);
     static void replaceOldWithNewOrnaments(MasterScore* score);
     static void replaceOldWithNewExpressions(MasterScore* score);
@@ -69,5 +79,6 @@ private:
     static NoteLine* createNoteLineFromTextLine(TextLine* textLine);
     static void convertTextLineToNoteAnchoredLine(MasterScore* masterScore);
     static void convertLaissezVibArticToTie(MasterScore* masterScore);
+    static void removeMMRestElements(MasterScore* masterScore);
 };
 }

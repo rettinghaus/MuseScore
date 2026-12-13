@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -24,6 +24,8 @@
 
 #include <vector>
 
+#include "types/string.h"
+
 #include "notationtypes.h"
 
 namespace mu::notation {
@@ -34,7 +36,7 @@ public:
 
     virtual mu::engraving::Score* msScore() const = 0;
 
-    virtual std::vector<EngravingItem*> search(const QString& searchText) const = 0;
+    virtual std::vector<EngravingItem*> search(const muse::String& searchText) const = 0;
     virtual std::vector<EngravingItem*> elements(const FilterElementsOptions& elementOptions = FilterElementsOptions()) const = 0;
 
     virtual Measure* measure(const int measureIndex) const = 0;

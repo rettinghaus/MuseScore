@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -45,12 +45,6 @@ enum class GuitarBendShowHoldLine : unsigned char {
     HIDE,
 };
 
-enum class QuarterOffset : unsigned char {
-    QUARTER_FLAT,
-    NONE,
-    QUARTER_SHARP
-};
-
 enum class ActionIconType : signed char;
 
 class GuitarBend final : public SLine
@@ -65,17 +59,16 @@ class GuitarBend final : public SLine
     M_PROPERTY2(float, endTimeFactor, setEndTimeFactor, 1.f)
 
 public:
-    static constexpr float GRACE_NOTE_BEND_DEFAULT_END_TIME_FACTOR = 0.25f;
-    static constexpr float DIP_DEFAULT_START_TIME_FACTOR = 0.25;
-    static constexpr float DIP_DEFAULT_END_TIME_FACTOR = 0.5;
-
-    GuitarBend(EngravingItem* parent);
+    GuitarBend(DummyParentOr<Note> parent);
     GuitarBend(const GuitarBend&);
     ~GuitarBend() override;
 
     GuitarBend* clone() const override { return new GuitarBend(*this); }
+    void setOwnershipParent(DummyParentOr<Note> parent) { EngravingItem::setOwnershipParent(parent); }
 
-    LineSegment* createLineSegment(System* parent) override;
+    LineSegment* createLineSegment() override;
+
+    Anchor anchor() const override { return Anchor::NOTE; }
 
     bool allowTimeAnchor() const override { return false; }
 
@@ -84,7 +77,7 @@ public:
 
     Note* endNote() const;
     void changeBendAmount(int bendAmount, int startBendAmount);
-    void setEndNotePitch(int pitch, QuarterOffset quarterOff = QuarterOffset::NONE);
+    void setEndNotePitch(int pitch, int quarterToneOffset);
 
     bool isReleaseBend() const;
     bool isFullRelease() const;
@@ -136,6 +129,9 @@ public:
     bool isSlack() const { return m_isSlack; }
     void setIsSlack(bool v) { m_isSlack = v; }
 
+    std::optional<float> targetTimeFactor() const { return m_targetTimeFactor; }
+    void setTargetTimeFactor(float v);
+
     struct LayoutData : public SLine::LayoutData
     {
     public:
@@ -164,6 +160,9 @@ public:
     };
     DECLARE_LAYOUTDATA_METHODS(GuitarBend)
 
+protected:
+    bool isInSpannerMap() const override { return false; }
+
 private:
     GuitarBendType m_bendType = GuitarBendType::BEND;
     GuitarBendHold* m_holdLine = nullptr;
@@ -172,6 +171,7 @@ private:
     DirectionV m_diveTabPos = DirectionV::AUTO;
     VibratoType m_dipVibratoType = VibratoType::NONE;
     bool m_isSlack = false;
+    std::optional<float> m_targetTimeFactor;
 };
 
 class GuitarBendText; // forward decl
@@ -181,7 +181,7 @@ class GuitarBendSegment final : public LineSegment
     DECLARE_CLASSOF(ElementType::GUITAR_BEND_SEGMENT)
 
 public:
-    GuitarBendSegment(GuitarBend* sp, System* parent);
+    GuitarBendSegment(GuitarBend* sp);
     GuitarBendSegment(const GuitarBendSegment&);
     ~GuitarBendSegment() override;
 
@@ -195,7 +195,7 @@ public:
     PropertyValue getProperty(Pid id) const override;
     bool setProperty(Pid propertyId, const PropertyValue& v) override;
     PropertyValue propertyDefault(Pid id) const override;
-    EngravingObject* propertyDelegate(Pid id) const override;
+    PropertyDelegate resolvePropertyDelegate(Pid id) const override;
 
     PointF vertexPointOff() const { return m_vertexPointOff; }
     void setVertexPointOff(PointF p) { m_vertexPointOff = p; }
@@ -257,7 +257,9 @@ public:
 
     GuitarBendHold* clone() const override { return new GuitarBendHold(*this); }
 
-    LineSegment* createLineSegment(System* parent) override;
+    Anchor anchor() const override { return Anchor::NOTE; }
+
+    LineSegment* createLineSegment() override;
 
     PropertyValue propertyDefault(Pid id) const override;
 
@@ -266,9 +268,12 @@ public:
     Note* startNote() const;
     Note* endNote() const;
 
-    GuitarBend* guitarBend() const { return toGuitarBend(explicitParent()); }
+    GuitarBend* guitarBend() const { return toGuitarBend(ownershipParent()); }
 
     double lineWidth() const;
+
+protected:
+    bool isInSpannerMap() const override { return false; }
 };
 
 class GuitarBendHoldSegment final : public LineSegment
@@ -277,7 +282,7 @@ class GuitarBendHoldSegment final : public LineSegment
     DECLARE_CLASSOF(ElementType::GUITAR_BEND_HOLD_SEGMENT)
 
 public:
-    GuitarBendHoldSegment(GuitarBendHold* sp, System* parent);
+    GuitarBendHoldSegment(GuitarBendHold* sp);
 
     GuitarBendHold* guitarBendHold() const { return toGuitarBendHold(spanner()); }
 

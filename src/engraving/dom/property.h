@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -81,8 +81,12 @@ enum class Pid : short {
     SHOW_IF_ENTIRE_SYSTEM_EMPTY,
     SHOW_COURTESY,
     KEYSIG_MODE,
+    JIANPU_NUMBERING,
+    JIANPU_TONIC_KEY,
+    JIANPU_TONIC_MODE,
     SLUR_STYLE_TYPE,
     PITCH,
+    CENT_OFFSET,
 
     TPC1,
     TPC2,
@@ -101,6 +105,7 @@ enum class Pid : short {
     NO_STEM,
     SLUR_DIRECTION,
     LEADING_SPACE,
+    END_OF_MEASURE_CHANGE,
     MIRROR_HEAD,
     HAS_PARENTHESES,
     HIDE_GENERATED_PARENTHESES,
@@ -254,16 +259,16 @@ enum class Pid : short {
     MMREST_NUMBER_OFFSET,
     MMREST_NUMBER_VISIBLE,
     MEASURE_REPEAT_NUMBER_POS,
+    MEASURE_REPEAT_NUMBER_OFFSET,
     REPEAT_COUNT,
 
     USER_STRETCH,
-    NO_OFFSET,
-    IRREGULAR,
-    ANCHOR,
-    SLUR_UOFF1,
-    SLUR_UOFF2,
-    SLUR_UOFF3,
-    SLUR_UOFF4,
+    MEASURE_NUMBER_OFFSET,
+    EXCLUDE_FROM_NUMBERING,
+    BEZIER_OFFSET1,
+    BEZIER_OFFSET2,
+    BEZIER_OFFSET3,
+    BEZIER_OFFSET4,
     STAFF_MOVE,
     VERSE,
 
@@ -315,11 +320,14 @@ enum class Pid : short {
     STAFF_STEMLESS,
     STAFF_INVISIBLE,
     STAFF_COLOR,
+    STAFF_LONG_NAME,
+    STAFF_SHORT_NAME,
 
     HEAD_SCHEME,
     STAFF_GEN_CLEF,
     STAFF_GEN_TIMESIG,
     STAFF_GEN_KEYSIG,
+    STAFF_INSTRUMENT_LABEL_VISIBILITY,
     STAFF_YOFFSET,
     STAFF_USERDIST,
     STAFF_BARLINE_SPAN,
@@ -329,6 +337,9 @@ enum class Pid : short {
 
     BRACKET_COLUMN,
     INAME_LAYOUT_POSITION,
+
+    GROUP_BRACKET_SHOW_TEXT,
+    GROUP_BRACKET_SHOW_BRACKET,
 
     TEXT_STYLE,
 
@@ -364,6 +375,12 @@ enum class Pid : short {
     BEGIN_FONT_FACE,
     BEGIN_FONT_SIZE,
     BEGIN_FONT_STYLE,
+    BEGIN_TEXT_MUSICAL_SYMBOLS_SCALE,
+    CONTINUE_TEXT_MUSICAL_SYMBOLS_SCALE,
+    END_TEXT_MUSICAL_SYMBOLS_SCALE,
+    BEGIN_TEXT_MUSIC_SYMBOLS_SIZE,
+    CONTINUE_TEXT_MUSIC_SYMBOLS_SIZE,
+    END_TEXT_MUSIC_SYMBOLS_SIZE,
     BEGIN_TEXT_OFFSET,
     GAP_BETWEEN_TEXT_AND_LINE,
 
@@ -390,6 +407,9 @@ enum class Pid : short {
     END_FONT_SIZE,
     END_FONT_STYLE,
     END_TEXT_OFFSET,
+
+    BOXLINE_HEIGHT,
+    BOXLINE_CENTER_ON_STAFF,
 
     NOTELINE_PLACEMENT,
 
@@ -420,7 +440,6 @@ enum class Pid : short {
     CLEF_TYPE_CONCERT,
     CLEF_TYPE_TRANSPOSING,
     CLEF_TO_BARLINE_POS,
-    IS_HEADER, // for clefs
     KEY_CONCERT,
     KEY,
     ACTION,   // for ActionIcon
@@ -445,6 +464,7 @@ enum class Pid : short {
     BEND_VERTEX_OFF,
     BEND_SHOW_HOLD_LINE,
     BEND_START_TIME_FACTOR,
+    BEND_TARGET_TIME_FACTOR,
     BEND_END_TIME_FACTOR,
     GUITAR_DIVE_TAB_POS,
     GUITAR_BEND_AMOUNT,
@@ -458,10 +478,9 @@ enum class Pid : short {
     START_WITH_MEASURE_ONE,
     FIRST_SYSTEM_INDENTATION,
 
-    PATH,   // for ChordLine to make its shape changes undoable
-
     PREFER_SHARP_FLAT,
     PLAY_TECH_TYPE,
+    FERMATA_TYPE,
     TEMPO_CHANGE_TYPE,
     TEMPO_EASING_METHOD,
     TEMPO_CHANGE_FACTOR,
@@ -477,6 +496,8 @@ enum class Pid : short {
 
     TIE_PLACEMENT,
     MIN_LENGTH,
+    MASK_SLURTIE_SIGNATURES,
+    MASK_SLURTIE_MEASURE_NUMBERS,
 
     PARTIAL_SPANNER_DIRECTION,
 
@@ -492,6 +513,7 @@ enum class Pid : short {
     SCORE_FONT,
     SYMBOLS_SIZE,
     SYMBOL_ANGLE,
+    TEXT_ANGLE,
 
     APPLY_TO_ALL_STAVES,
 
@@ -505,6 +527,13 @@ enum class Pid : short {
     PLAY_COUNT_TEXT,
 
     ALIGN_WITH_OTHER_RESTS,
+
+    STAFF_CUTAWAY,
+    STAFF_HIDE_SYSTEM_BARLINE,
+    STAFF_MERGE_MATCHING_RESTS,
+    STAFF_REFLECT_TRANSPOSITION,
+
+    SHARED_PART_ENABLED,
 
     END
 };

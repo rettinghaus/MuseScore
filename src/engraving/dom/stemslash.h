@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -40,11 +40,12 @@ class StemSlash final : public EngravingItem
 
 public:
 
-    double mag() const override { return parentItem()->mag(); }
+    double mag() const override { return layoutParent()->mag(); }
 
     StemSlash* clone() const override { return new StemSlash(*this); }
+    void setOwnershipParent(DummyParentOr<Chord> parent) { EngravingItem::setOwnershipParent(parent); }
 
-    Chord* chord() const { return (Chord*)explicitParent(); }
+    Chord* chord() const { return (Chord*)ownershipParent(); }
 
     struct LayoutData : public EngravingItem::LayoutData {
         LineF line;
@@ -55,7 +56,7 @@ public:
 private:
 
     friend class Factory;
-    StemSlash(Chord* parent = 0);
+    StemSlash(DummyParentOr<Chord> parent);
 };
 } // namespace mu::engraving
 #endif

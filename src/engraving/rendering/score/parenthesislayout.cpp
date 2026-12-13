@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -28,7 +28,6 @@
 #include "dom/parenthesis.h"
 #include "dom/score.h"
 #include "dom/segment.h"
-#include "dom/slurtie.h"
 #include "dom/staff.h"
 #include "dom/timesig.h"
 #include "horizontalspacing.h"
@@ -36,6 +35,8 @@
 
 using namespace mu::engraving;
 using namespace mu::engraving::rendering::score;
+
+static constexpr Spatium MAX_MID_THICKNESS = 0.2_sp;
 
 void ParenthesisLayout::layoutParentheses(const EngravingItem* parent, const LayoutContext& ctx)
 {
@@ -62,9 +63,9 @@ void ParenthesisLayout::layoutParentheses(const EngravingItem* parent, const Lay
 
 void ParenthesisLayout::layoutChordParentheses(const Chord* chord, const LayoutContext& ctx)
 {
-    for (auto& parenNotesInfo : chord->noteParens()) {
-        Parenthesis* leftParen = parenNotesInfo.leftParen;
-        Parenthesis* rightParen = parenNotesInfo.rightParen;
+    for (const NoteParenthesisInfo* parenNotesInfo : chord->noteParentheses()) {
+        Parenthesis* leftParen = parenNotesInfo->leftParen();
+        Parenthesis* rightParen = parenNotesInfo->rightParen();
 
         if (!(leftParen || rightParen)) {
             return;
@@ -87,6 +88,7 @@ void ParenthesisLayout::layoutChordParentheses(const Chord* chord, const LayoutC
 void ParenthesisLayout::layoutParentheses(Parenthesis* leftParen, Parenthesis* rightParen, Shape& dummyItemShape, bool itemAddToSkyline,
                                           const LayoutContext& ctx)
 {
+    UNUSED(ctx);
     if (!leftParen || !rightParen) {
         // 1 parenthesis
         Parenthesis* paren = leftParen ? leftParen : rightParen;
@@ -134,8 +136,7 @@ void ParenthesisLayout::layoutParentheses(Parenthesis* leftParen, Parenthesis* r
     // is larger than the width of the item the parentheses surrounds. In this case, the result is visually unbalanced.  Move both parens
     // to the left (relative to the segment) in order to centre the item: (b  ) -> ( b )
     const double itemWidth = parentWidth;
-    double parenPadding = ctx.dom().paddingTable().at(ElementType::PARENTHESIS).at(ElementType::PARENTHESIS);
-    parenPadding *= leftParen->ldata()->mag();
+    double parenPadding = computeInternalParenthesisPadding(leftParen, rightParen);
 
     if (itemWidth >= parenPadding) {
         return;
@@ -161,7 +162,7 @@ void ParenthesisLayout::layoutParenthesis(Parenthesis* item, Parenthesis::Layout
     if (ldata->symId == SymId::noSym) {
         createPathAndShape(item, ldata);
     } else {
-        ldata->setShape(Shape(item->symBbox(ldata->symId), item));
+        createSmuflShape(item, ldata);
     }
 }
 
@@ -169,8 +170,8 @@ bool ParenthesisLayout::isInternalParenPadding(const EngravingItem* item1, const
 {
     const Chord* chord1 = toChord(item1->findAncestor(ElementType::CHORD));
     const Chord* chord2 = toChord(item2->findAncestor(ElementType::CHORD));
-    const EngravingItem* parent1 = item1->parentItem();
-    const EngravingItem* parent2 = item2->parentItem();
+    const EngravingObject* parent1 = item1->ownershipParent();
+    const EngravingObject* parent2 = item2->ownershipParent();
 
     bool internalPadding = (item1->isParenthesis() && parent1 == item2)
                            || (item2->isParenthesis() && parent2 == item1)
@@ -182,14 +183,14 @@ bool ParenthesisLayout::isInternalParenPadding(const EngravingItem* item1, const
 
 double ParenthesisLayout::computeExternalParenthesisPadding(const EngravingItem* item1, const EngravingItem* item2)
 {
-    EngravingItem* parent = item1->isParenthesis() ? item1->parentItem() : item2->parentItem();
+    EngravingItem* parent = item1->isParenthesis() ? item1->ownershipParentItem() : item2->ownershipParentItem();
 
     ElementType type1 = item1->type();
     ElementType type2 = item2->type();
 
-    ParenPaddingTablePtr paddingTable = ParenPaddingTable::getPaddingTable(parent);
+    const ParenPaddingTable& paddingTable = parent->score()->paddingTables().parenthesisPaddingTableFor(parent);
 
-    double padding = paddingTable->padding(type1, type2);
+    double padding = paddingTable.padding(type1, type2);
 
     double scaling = (item1->mag() + item2->mag()) / 2;
     padding *= scaling;
@@ -209,7 +210,7 @@ double ParenthesisLayout::computeInternalParenthesisPadding(const EngravingItem*
 {
     bool parenFirst = item1->isParenthesis();
     const EngravingItem* other = item1->isParenthesis() ? item2 : item1;
-    const double spatium = item1->spatium();
+    const double spatium = item1->style().spatium();
     double padding = 0.0;
 
     switch (other->type()) {
@@ -246,6 +247,9 @@ double ParenthesisLayout::computeInternalParenthesisPadding(const EngravingItem*
     case ElementType::HARMONY:
         padding = 0.2 * spatium;
         break;
+    case ElementType::PARENTHESIS:
+        padding = spatium;
+        break;
     default:
         padding = 0.1 * spatium;
         break;
@@ -265,7 +269,7 @@ void ParenthesisLayout::createPathAndShape(Parenthesis* item, Parenthesis::Layou
     const double height = ldata->height;
     const double xPos = ldata->pos().x();
     const double mag = ldata->mag();
-    const double maxMidPointThickness = 0.2 * spatium;
+    const double maxMidPointThickness = MAX_MID_THICKNESS.toAbsolute(spatium);
     const double midPointThickness = std::min(ldata->midPointThickness.value(), maxMidPointThickness);
 
     const double heightInSpatium = height / spatium;
@@ -280,7 +284,7 @@ void ParenthesisLayout::createPathAndShape(Parenthesis* item, Parenthesis::Layou
     double shoulderX = !muse::RealIsNull(ldata->shoulderWidth()) ? ldata->shoulderWidth() : 0.2
                        * std::pow(height, 0.95) * std::pow(mag, 0.1);
 
-    const double minShoulderX = 0.25 * spatium;
+    const double minShoulderX = 0.25 * spatium * ldata->intrinsicMag();
     shoulderX = std::max(shoulderX, minShoulderX);
 
     PointF start = PointF(xPos, startY);
@@ -308,14 +312,14 @@ void ParenthesisLayout::createPathAndShape(Parenthesis* item, Parenthesis::Layou
 
     PointF startPoint = PointF();
     double midThickness = 2 * midPointThickness;
-    int nbShapes = round(5.0 * heightInSpatium);
-    nbShapes = std::clamp(nbShapes, 20, 50);
+    int nbShapes = round(2.0 * heightInSpatium);
+    nbShapes = std::clamp(nbShapes, 3, 10);
     PointF bezier1mid = bezier1for - PointF(midPointThickness * direction, 0.0);
     PointF bezier2mid = bezier2for - PointF(midPointThickness * direction, 0.0);
-    const CubicBezier b(startPoint, bezier1mid, bezier2mid, endNormalised);
+    const Bezier b = Bezier::fromPoints(startPoint, bezier1mid, bezier2mid, endNormalised);
     for (int i = 1; i <= nbShapes; i++) {
         double percent = pow(sin(0.5 * M_PI * (double(i) / double(nbShapes))), 2);
-        const PointF point = b.pointAtPercent(percent);
+        const PointF point = b.pointAt(percent);
         RectF re = RectF(startPoint, point).normalized();
         double approxThicknessAtPercent = (1 - 2 * std::abs(0.5 - percent)) * midThickness;
         if (re.width() < approxThicknessAtPercent) {
@@ -331,9 +335,17 @@ void ParenthesisLayout::createPathAndShape(Parenthesis* item, Parenthesis::Layou
     item->setPos(start);
 }
 
+void ParenthesisLayout::createSmuflShape(Parenthesis* item, Parenthesis::LayoutData* ldata)
+{
+    Shape bbox = Shape(item->symBbox(ldata->symId), item);
+    double scale = item->ldata()->symScale;
+    bbox.scale(SizeF(scale, scale));
+    ldata->setShape(bbox);
+}
+
 void ParenthesisLayout::setLayoutValues(Parenthesis* item, Parenthesis::LayoutData* ldata, const LayoutContext& ctx)
 {
-    if (!item->parentItem()) {
+    if (!item->ownershipParent()) {
         return;
     }
 
@@ -343,7 +355,7 @@ void ParenthesisLayout::setLayoutValues(Parenthesis* item, Parenthesis::LayoutDa
     ldata->symId.reset();
 
     // Set ldata values based on parent
-    switch (item->parentItem()->type()) {
+    switch (item->ownershipParent()->type()) {
     case ElementType::CHORD:
         setChordValues(item, ldata);
         break;
@@ -358,7 +370,7 @@ void ParenthesisLayout::setLayoutValues(Parenthesis* item, Parenthesis::LayoutDa
     case ElementType::KEYSIG:
         break;
     case ElementType::HARMONY:
-        setHarmonyValues(item, ldata);
+        setHarmonyValues(item, ldata, ctx);
         break;
     default:
         setDefaultValues(item, ldata);
@@ -368,7 +380,7 @@ void ParenthesisLayout::setLayoutValues(Parenthesis* item, Parenthesis::LayoutDa
 
 void ParenthesisLayout::setClefValues(Parenthesis* item, Parenthesis::LayoutData* ldata)
 {
-    const EngravingItem* parent = item->parentItem();
+    const EngravingItem* parent = item->ownershipParentItem();
     const Fraction tick = parent->tick();
     const Measure* measure = item->findMeasure();
 
@@ -391,7 +403,7 @@ void ParenthesisLayout::setClefValues(Parenthesis* item, Parenthesis::LayoutData
 
 void ParenthesisLayout::setTimeSigValues(Parenthesis* item, Parenthesis::LayoutData* ldata, const LayoutContext& ctx)
 {
-    const TimeSig* parentTs = toTimeSig(item->parentItem());
+    const TimeSig* parentTs = toTimeSig(item->ownershipParent());
     if (ctx.conf().styleV(Sid::timeSigPlacement).value<TimeSigPlacement>() == TimeSigPlacement::NORMAL) {
         return;
     }
@@ -402,20 +414,20 @@ void ParenthesisLayout::setTimeSigValues(Parenthesis* item, Parenthesis::LayoutD
 
 void ParenthesisLayout::setChordValues(Parenthesis* item, Parenthesis::LayoutData* ldata)
 {
-    Chord* chord = toChord(item->parentItem());
+    Chord* chord = toChord(item->ownershipParent());
 
     ldata->setMag(chord->mag());
+    ldata->intrinsicMag = chord->intrinsicMag();    // Scaling information not linked to staff size. item->spatium is NOT scaled by this
 
     Shape notesShape;
 
-    std::vector<Note*> notes;
-
-    for (const auto& p : chord->noteParens()) {
-        if (p.leftParen == item || p.rightParen == item) {
-            notes = p.notes;
-            break;
-        }
+    const NoteParenthesisInfo* parenInfo = chord->findNoteParenthesisInfo(item);
+    IF_ASSERT_FAILED(parenInfo) {
+        LOGD() << "No parenthesis info found for this chord";
+        return;
     }
+
+    const std::vector<Note*>& notes = parenInfo->notes();
 
     assert(!notes.empty());
 
@@ -424,23 +436,47 @@ void ParenthesisLayout::setChordValues(Parenthesis* item, Parenthesis::LayoutDat
     }
 
     const StaffType* st = chord->staffType();
-    if (st->isTabStaff()) {
+    const bool isTab = st->isTabStaff();
+
+    auto calculateMidPointThickness = [item, ldata, isTab]() -> double {
+        const double sp = item->spatium();
+        const double sp0 = item->defaultSpatium();
+
+        IF_ASSERT_FAILED(sp > 0.0 && sp0 > 0.0) {
+            LOGE() << "spatium or default spatium is 0";
+            return 0.0;
+        }
+
+        const double exponent = isTab ? 0.36 : 0.33;
+        const double exponentComplement = 1.0 - exponent;
+
+        const double normalizedHeight = ldata->height / sp;
+
+        // Scale factor that keeps the normalized formula compatible with the
+        // original formula at the default spatium.
+        const double scaleNormalization = sp / std::pow(sp0, exponentComplement);
+        const double normalizedThickness = std::pow(normalizedHeight, exponent)
+                                           * scaleNormalization
+                                           * ldata->intrinsicMag();
+
+        return normalizedThickness;
+    };
+
+    if (isTab) {
         ldata->startY = notesShape.top();
         ldata->height = notesShape.bbox().height();
-        ldata->midPointThickness.set_value(std::pow(ldata->height, 0.36) * ldata->mag());
-        ldata->endPointThickness.set_value(0.05);
     } else {
-        ldata->startY = notesShape.top() - 0.25 * item->spatium();
-        ldata->height = notesShape.bbox().height() + 0.5 * item->spatium();
-        ldata->midPointThickness.set_value(std::pow(ldata->height, 0.33) * ldata->mag());
-        ldata->endPointThickness.set_value(0.05);
+        ldata->startY = notesShape.top() - 0.25 * item->spatium() * ldata->intrinsicMag();
+        ldata->height = notesShape.bbox().height() + 0.5 * item->spatium() * ldata->intrinsicMag();
     }
+    ldata->midPointThickness.set_value(calculateMidPointThickness());
+    ldata->endPointThickness.set_value(0.05);
 }
 
-void ParenthesisLayout::setHarmonyValues(Parenthesis* item, Parenthesis::LayoutData* ldata)
+void ParenthesisLayout::setHarmonyValues(Parenthesis* item, Parenthesis::LayoutData* ldata, const LayoutContext& ctx)
 {
     const double spatium = item->spatium();
-    Harmony* parent = toHarmony(item->parentItem());
+    Harmony* parent = toHarmony(item->ownershipParent());
     RectF bbox = parent->ldata()->bbox();
 
     double endPointThickness = 0.03;
@@ -466,6 +502,14 @@ void ParenthesisLayout::setHarmonyValues(Parenthesis* item, Parenthesis::LayoutD
     double top = topCapHeight - extension;
     double height = bottom - top;
 
+    if (ctx.conf().styleB(Sid::harmonyParenUseSmuflSym)) {
+        ldata->symId = item->direction() == DirectionH::LEFT ? SymId::csymParensLeftTall : SymId::csymParensRightTall;
+        double symHeight = item->symHeight(ldata->symId);
+        ldata->symScale = height / symHeight;
+
+        return;
+    }
+
     double rootCapHeight = rootTextSeg ? rootTextSeg->capHeight() : defaultCapHeight;
     double scale = (height - 2 * extension) / rootCapHeight;
 
@@ -486,10 +530,10 @@ void ParenthesisLayout::setHarmonyValues(Parenthesis* item, Parenthesis::LayoutD
 void ParenthesisLayout::setDefaultValues(Parenthesis* item, Parenthesis::LayoutData* ldata)
 {
     const double spatium = item->spatium();
-    EngravingItem* parent = item->parentItem();
+    EngravingItem* parent = item->layoutParent();
     RectF bbox = parent->ldata()->bbox();
 
-    ldata->setMag(item->parentItem()->mag());
+    ldata->setMag(parent->mag());
     ldata->startY = bbox.top() - 0.25 * spatium;
     ldata->height = bbox.height() + 0.5 * spatium;
     ldata->midPointThickness.set_value(ldata->height / 60 * ldata->mag());  // 0.1sp for a height of 6sp
@@ -507,7 +551,9 @@ Shape ParenthesisLayout::getParentShape(const EngravingItem* parent)
         return !s.item() || s.item()->isParenthesis()
                || (s.item()->isLaissezVibSegment() && isChord)
                || (s.item()->isHook() && isChord)
-               || (s.item()->isStem() && isChord);
+               || (s.item()->isStem() && isChord)
+               || (s.item()->isArpeggio() && isChord)
+               || (s.item()->isChordBracket() && isChord);
     });
 
     return parentShape;
@@ -515,6 +561,9 @@ Shape ParenthesisLayout::getParentShape(const EngravingItem* parent)
 
 Shape ParenthesisLayout::getNoteShape(const Note* note, Parenthesis* paren)
 {
+    IF_ASSERT_FAILED(note && paren) {
+        return Shape();
+    }
     Shape noteShape = note->shape();
     noteShape.remove_if([paren](ShapeElement& s) {
         return s.item() == paren || s.item()->isBend() || s.item()->isParenthesis() || s.item()->isAccidental() || s.item()->isNoteDot() || s.item()->isLaissezVibSegment();

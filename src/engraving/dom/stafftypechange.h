@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -41,13 +41,14 @@ public:
     ~StaffTypeChange() override;
 
     StaffTypeChange* clone() const override { return new StaffTypeChange(*this); }
+    void setOwnershipParent(DummyParentOr<MeasureBase> parent) { EngravingItem::setOwnershipParent(parent); }
 
     const StaffType* staffType() const { return m_staffType; }
     void setStaffType(StaffType* st, bool owned);
 
     double lw() const { return m_lw; }
 
-    Measure* measure() const { return toMeasure(explicitParent()); }
+    Measure* measure() const { return toMeasure(ownershipParent()); }
 
     PropertyValue getProperty(Pid propertyId) const override;
     bool setProperty(Pid propertyId, const PropertyValue&) override;
@@ -56,7 +57,7 @@ public:
 private:
 
     friend class Factory;
-    StaffTypeChange(MeasureBase* parent = 0);
+    StaffTypeChange(DummyParentOr<MeasureBase> parent);
     StaffTypeChange(const StaffTypeChange&);
 
     void spatiumChanged(double oldValue, double newValue) override;

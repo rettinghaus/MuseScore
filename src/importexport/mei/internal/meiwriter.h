@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -24,6 +24,10 @@
 #include "project/inotationwriter.h"
 #include "engraving/engravingerrors.h"
 
+namespace mu::engraving {
+class Score;
+}
+
 namespace mu::iex::mei {
 class MeiWriter : public project::INotationWriter
 {
@@ -31,9 +35,9 @@ public:
     std::vector<UnitType> supportedUnitTypes() const override;
     bool supportsUnitType(UnitType unitType) const override;
 
-    muse::Ret write(notation::INotationPtr notation, muse::io::IODevice& dstDevice, const Options& options = Options()) override;
-    muse::Ret writeList(const notation::INotationPtrList& notations, muse::io::IODevice& dstDevice,
-                        const Options& options = Options()) override;
+    muse::Ret writeSync(notation::INotationPtr notation, muse::io::IODevice& dstDevice, const Options& options = Options()) override;
+    muse::Ret writeListSync(const notation::INotationPtrList& notations, muse::io::IODevice& dstDevice,
+                            const Options& options = Options()) override;
     mu::engraving::Err writeScore(mu::engraving::Score* score, const muse::io::path_t& path);
 };
 } // namespace

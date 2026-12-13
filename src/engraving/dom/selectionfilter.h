@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,10 +22,14 @@
 
 #pragma once
 
-#include "mscore.h"
-#include "chord.h"
+#include <variant>
+
+#include "../types/types.h"
 
 namespace mu::engraving {
+class EngravingItem;
+class Tuplet;
+
 static constexpr size_t NUM_VOICES_SELECTION_FILTER_TYPES = 4;
 enum class VoicesSelectionFilterTypes : unsigned int {
     NONE                    = 0,

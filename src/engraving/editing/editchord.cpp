@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -23,26 +23,101 @@
 #include "editchord.h"
 
 #include "../dom/arpeggio.h"
+#include "../dom/articulation.h"
 #include "../dom/chord.h"
 #include "../dom/chordrest.h"
 #include "../dom/factory.h"
 #include "../dom/note.h"
 #include "../dom/score.h"
 #include "../dom/segment.h"
+#include "../dom/tapping.h"
 #include "../dom/tremolotwochord.h"
 #include "../dom/utils.h"
 
 using namespace mu::engraving;
 
-void mu::engraving::EditChord::addChordParentheses(Chord* chord, std::vector<Note*> notes, bool addToLinked, bool generated)
+void EditChord::addChordParentheses(Chord* chord, std::vector<Note*> notes, bool addToLinked, bool generated)
 {
     if (notes.empty()) {
         return;
     }
-    undoAddParensToNotes(chord, notes, addToLinked, generated);
+    undoAddParenthesesToNotes(chord, notes, addToLinked, generated);
 }
 
-void mu::engraving::EditChord::removeChordParentheses(Chord* chord, std::vector<Note*> notes, bool addToLinked, bool generated)
+//---------------------------------------------------------
+//   toggleArticulation
+///   Toggle attribute \a attr for all selected notes/rests.
+//---------------------------------------------------------
+
+void EditChord::toggleArticulation(Score* score, SymId attr)
+{
+    std::set<Chord*> set;
+    for (EngravingItem* el : score->selection().elements()) {
+        if (el->isNote() || el->isChord()) {
+            Chord* cr = nullptr;
+            if (el->isNote()) {
+                cr = toNote(el)->chord();
+                if (muse::contains(set, cr)) {
+                    continue;
+                }
+            }
+            Articulation* na = Factory::createArticulation(score->dummy());
+            na->setSymId(attr);
+            if (!EditChord::toggleArticulation(score, el, na)) {
+                delete na;
+            }
+            if (cr) {
+                set.insert(cr);
+            }
+        }
+    }
+}
+
+bool EditChord::toggleArticulation(Score* score, EngravingItem* el, Articulation* a)
+{
+    Chord* c;
+    if (el->isNote()) {
+        c = toNote(el)->chord();
+    } else if (el->isChord()) {
+        c = toChord(el);
+    } else {
+        return false;
+    }
+    Articulation* oa = c->hasArticulation(a);
+    if (oa) {
+        score->undoRemoveElement(oa);
+        return false;
+    }
+
+    Tapping* tap = c->tapping();
+    if (tap) {
+        score->undoRemoveElement(tap);
+    }
+
+    if (!a->isDouble()) {
+        a->setOwnershipParent(c);
+        a->setTrack(c->track());
+        score->undoAddElement(a);
+        return true;
+    }
+
+    std::set<SymId> newSubComponentIds = splitArticulations({ a->symId() });
+    for (const SymId& id : newSubComponentIds) {
+        Articulation* articCopy = a->clone();
+        articCopy->setSymId(id);
+
+        if (!c->hasArticulation(articCopy)) {
+            articCopy->setOwnershipParent(c);
+            articCopy->setTrack(c->track());
+            score->undoAddElement(articCopy);
+            continue;
+        }
+        delete articCopy;
+    }
+    return true;
+}
+
+void EditChord::removeChordParentheses(Chord* chord, std::vector<Note*> notes, bool addToLinked, bool generated)
 {
     if (notes.empty()) {
         return;
@@ -51,7 +126,7 @@ void mu::engraving::EditChord::removeChordParentheses(Chord* chord, std::vector<
     std::map<const NoteParenthesisInfo*, std::vector<Note*> > notesByGroup;
 
     for (Note* n : notes) {
-        const NoteParenthesisInfo* noteParenInfo = chord->findNoteParenInfo(n);
+        const NoteParenthesisInfo* noteParenInfo = chord->findNoteParenthesisInfo(n);
         if (!noteParenInfo) {
             continue;
         }
@@ -70,19 +145,21 @@ void mu::engraving::EditChord::removeChordParentheses(Chord* chord, std::vector<
     for (auto pairIterator = notesByGroup.rbegin(); pairIterator != notesByGroup.rend(); pairIterator = std::next(pairIterator)) {
         auto groupNotesPair = *pairIterator;
         const NoteParenthesisInfo* parenInfo = groupNotesPair.first;
-        if (parenInfo->notes.size() == groupNotesPair.second.size()) {
+        if (parenInfo->notes().size() == groupNotesPair.second.size()) {
             // All notes marked for paren removal, clear parentheses group
-            undoClearParenGroup(chord, parenInfo->notes, parenInfo->leftParen, parenInfo->rightParen, addToLinked);
+            undoClearParenthesisGroup(chord, parenInfo->notes(), parenInfo->leftParen(), parenInfo->rightParen(), addToLinked);
             continue;
         }
 
-        // Only some notes marked for removal. Remove from bottom up. This keeps the paren group splitting logic safe
-        for (auto noteIterator = groupNotesPair.second.rbegin(); noteIterator != groupNotesPair.second.rend();
+        // Only some notes marked for removal. Remove from lowest note up. This keeps the paren group splitting logic safe
+        for (auto noteIterator = groupNotesPair.second.begin(); noteIterator != groupNotesPair.second.end();
              noteIterator = std::next(noteIterator)) {
             // Remove paren from single note and create new paren group for all notes below
             Note* note = *noteIterator;
-            const std::vector<Note*> notesList = parenInfo->notes;
-            Parenthesis* leftParen = parenInfo->leftParen;
+            const NoteParenthesisInfo* curParenInfo = note->parenthesisInfo();
+            const std::vector<Note*> notesList = curParenInfo->notes();
+            Parenthesis* leftParen = curParenInfo->leftParen();
+            Parenthesis* rightParen = curParenInfo->rightParen();
             auto notePos = std::find(notesList.begin(), notesList.end(), note);
 
             if (notePos != notesList.end() && std::next(notePos) != notesList.end() && notePos != notesList.begin()) {
@@ -90,26 +167,32 @@ void mu::engraving::EditChord::removeChordParentheses(Chord* chord, std::vector<
                 std::vector<Note*> newNoteGroup(notePos + 1, notesList.end());
 
                 for (Note* noteToRemove : newNoteGroup) {
-                    undoRemoveParenFromNote(chord, noteToRemove, leftParen, addToLinked);
+                    if (curParenInfo->notes().size() == 1) {
+                        undoClearParenthesisGroup(chord, { noteToRemove }, leftParen, rightParen, addToLinked);
+                    } else {
+                        undoRemoveParenthesesFromNote(chord, noteToRemove, leftParen, addToLinked);
+                    }
                 }
 
-                undoAddParensToNotes(chord, newNoteGroup, addToLinked, generated);
+                undoAddParenthesesToNotes(chord, newNoteGroup, addToLinked, generated);
             }
-            undoRemoveParenFromNote(chord, note, leftParen, addToLinked);
+            if (curParenInfo->notes().size() == 1) {
+                undoClearParenthesisGroup(chord, { note }, leftParen, rightParen, addToLinked);
+            } else {
+                undoRemoveParenthesesFromNote(chord, note, leftParen, addToLinked);
+            }
         }
     }
 }
 
-void EditChord::undoAddParensToNotes(Chord* chord, std::vector<Note*> notes, bool addToLinked, bool generated)
+void EditChord::undoAddParenthesesToNotes(Chord* chord, std::vector<Note*> notes, bool addToLinked, bool generated)
 {
     track_idx_t track = chord->track();
     Parenthesis* leftParen = Factory::createParenthesis(chord);
-    leftParen->setParent(chord);
     leftParen->setTrack(track);
     leftParen->setDirection(DirectionH::LEFT);
     leftParen->setGenerated(generated);
     Parenthesis* rightParen = Factory::createParenthesis(chord);
-    rightParen->setParent(chord);
     rightParen->setTrack(track);
     rightParen->setDirection(DirectionH::RIGHT);
     rightParen->setGenerated(generated);
@@ -128,35 +211,43 @@ void EditChord::undoAddParensToNotes(Chord* chord, std::vector<Note*> notes, boo
         Chord* linkedChord = toChord(linkedObject);
         Score* linkedScore = linkedChord->score();
         Staff* linkedStaff = linkedChord->staff();
+
+        std::vector<Note*> linkedNotes;
+        linkedNotes.reserve(notes.size());
+        for (Note* note : notes) {
+            Note* linkedNote = toNote(note->findLinkedInStaff(linkedStaff));
+            if (!linkedNote) {
+                continue;
+            }
+            linkedNotes.push_back(linkedNote);
+        }
+        if (linkedNotes.empty()) {
+            continue;
+        }
+
         Parenthesis* linkedParenLeft = toParenthesis(leftParen->linkedClone());
         linkedParenLeft->setScore(linkedScore);
-        linkedParenLeft->setParent(linkedChord);
+        linkedParenLeft->setOwnershipParent(linkedChord);
         linkedParenLeft->setTrack(linkedChord->track());
         Parenthesis* linkedParenRight = toParenthesis(rightParen->linkedClone());
         linkedParenRight->setScore(linkedScore);
-        linkedParenRight->setParent(linkedChord);
+        linkedParenRight->setOwnershipParent(linkedChord);
         linkedParenRight->setTrack(linkedChord->track());
-
-        std::vector<Note*> linkedNotes;
-        for (Note* note : notes) {
-            Note* linkedNote = toNote(note->findLinkedInStaff(linkedStaff));
-            linkedNotes.push_back(linkedNote);
-        }
 
         doAddNoteParentheses(linkedChord, linkedNotes, linkedParenLeft, linkedParenRight);
     }
 }
 
-void EditChord::undoRemoveParenFromNote(Chord* chord, Note* note, Parenthesis* leftParen, bool removeFromLinked)
+void EditChord::undoRemoveParenthesesFromNote(Chord* chord, Note* note, Parenthesis* leftParen, bool removeFromLinked)
 {
     if (!removeFromLinked) {
-        doRemoveSingleNoteParen(chord, note, leftParen);
+        doRemoveSingleNoteParenthesis(chord, note, leftParen);
         return;
     }
 
     for (EngravingObject* linkedObject : chord->linkList()) {
         if (linkedObject == chord) {
-            doRemoveSingleNoteParen(chord, note, leftParen);
+            doRemoveSingleNoteParenthesis(chord, note, leftParen);
             continue;
         }
 
@@ -166,26 +257,30 @@ void EditChord::undoRemoveParenFromNote(Chord* chord, Note* note, Parenthesis* l
         if (!linkedLeftParen) {
             continue;
         }
-        Note* linkedNote = toNote(note->findLinkedInStaff(linkedStaff));
 
-        const NoteParenthesisInfo* noteParenInfo = linkedChord->findNoteParenInfo(linkedNote);
+        Note* linkedNote = toNote(note->findLinkedInStaff(linkedStaff));
+        if (!linkedNote) {
+            continue;
+        }
+
+        const NoteParenthesisInfo* noteParenInfo = linkedChord->findNoteParenthesisInfo(linkedNote);
         if (noteParenInfo) {
-            doRemoveSingleNoteParen(linkedChord, linkedNote, linkedLeftParen);
+            doRemoveSingleNoteParenthesis(linkedChord, linkedNote, linkedLeftParen);
         }
     }
 }
 
-void EditChord::undoClearParenGroup(Chord* chord, std::vector<Note*> notes, Parenthesis* leftParen, Parenthesis* rightParen,
-                                    bool removeFromLinked)
+void EditChord::undoClearParenthesisGroup(Chord* chord, std::vector<Note*> notes, Parenthesis* leftParen, Parenthesis* rightParen,
+                                          bool removeFromLinked)
 {
     if (!removeFromLinked) {
-        doRemoveAllNoteParens(chord, notes, leftParen, rightParen);
+        doRemoveAllNoteParentheses(chord, leftParen);
         return;
     }
 
     for (EngravingObject* linkedObject : chord->linkList()) {
         if (linkedObject == chord) {
-            doRemoveAllNoteParens(chord, notes, leftParen, rightParen);
+            doRemoveAllNoteParentheses(chord, leftParen);
             continue;
         }
 
@@ -199,29 +294,34 @@ void EditChord::undoClearParenGroup(Chord* chord, std::vector<Note*> notes, Pare
         }
 
         std::vector<Note*> linkedNotes;
+        linkedNotes.reserve(notes.size());
         for (Note* note : notes) {
             Note* linkedNote = toNote(note->findLinkedInStaff(linkedStaff));
+            if (!linkedNote) {
+                continue;
+            }
             linkedNotes.push_back(linkedNote);
         }
 
-        doRemoveAllNoteParens(linkedChord, linkedNotes, linkedLeftParen, linkedRightParen);
+        doRemoveAllNoteParentheses(linkedChord, linkedLeftParen);
     }
 }
 
 void EditChord::doAddNoteParentheses(Chord* chord, std::vector<Note*> notes, Parenthesis* leftParen, Parenthesis* rightParen)
 {
+    NoteParenthesisInfo* parenInfo = new NoteParenthesisInfo(leftParen, rightParen, notes);
     if (leftParen->generated()) {
-        chord->addNoteParenInfo(leftParen, rightParen, notes);
+        chord->addNoteParenthesisInfo(parenInfo);
     } else {
         Score* score = chord->score();
-        score->undo(new AddNoteParentheses(chord, notes, leftParen, rightParen));
+        score->undo(new AddNoteParenthesisInfo(chord, parenInfo));
     }
 }
 
-void EditChord::doRemoveSingleNoteParen(Chord* chord, Note* note, Parenthesis* leftParen)
+void EditChord::doRemoveSingleNoteParenthesis(Chord* chord, Note* note, Parenthesis* leftParen)
 {
     if (leftParen->generated()) {
-        chord->removeNoteFromParenInfo(note, leftParen);
+        chord->removeNoteFromParenthesisInfo(note, leftParen);
 
         chord->triggerLayout();
     } else {
@@ -230,17 +330,21 @@ void EditChord::doRemoveSingleNoteParen(Chord* chord, Note* note, Parenthesis* l
     }
 }
 
-void EditChord::doRemoveAllNoteParens(Chord* chord, std::vector<Note*> notes, Parenthesis* leftParen, Parenthesis* rightParen)
+void EditChord::doRemoveAllNoteParentheses(Chord* chord, Parenthesis* leftParen)
 {
     if (leftParen->generated()) {
-        const NoteParenthesisInfo* noteParenInfo = chord->findNoteParenInfo(leftParen);
+        const NoteParenthesisInfo* noteParenInfo = chord->findNoteParenthesisInfo(leftParen);
 
-        chord->removeNoteParenInfo(noteParenInfo);
+        chord->removeNoteParenthesisInfo(noteParenInfo);
+        //! HACK: don't delete as it may still be used in PropertiesPanel - see Score::doUndoRemoveElement
+        // delete noteParenInfo
 
         chord->triggerLayout();
     } else {
         Score* score = chord->score();
-        score->undo(new RemoveNoteParentheses(chord, notes, leftParen, rightParen));
+        NoteParenthesisInfo* noteParenInfo = chord->findNoteParenthesisInfo(leftParen);
+
+        score->undo(new RemoveNoteParenthesisInfo(chord, noteParenInfo));
     }
 }
 
@@ -248,7 +352,7 @@ void EditChord::doRemoveAllNoteParens(Chord* chord, std::vector<Note*> notes, Pa
 //   ChangeChordStaffMove
 //---------------------------------------------------------
 
-void ChangeChordStaffMove::flip(EditData*)
+void ChangeChordStaffMove::flip()
 {
     int v = chordRest->staffMove();
     staff_idx_t oldStaff = chordRest->vStaffIdx();
@@ -276,7 +380,7 @@ void ChangeChordStaffMove::flip(EditData*)
 //   SwapCR
 //---------------------------------------------------------
 
-void SwapCR::flip(EditData*)
+void SwapCR::flip()
 {
     Segment* s1 = cr1->segment();
     Segment* s2 = cr2->segment();
@@ -287,7 +391,7 @@ void SwapCR::flip(EditData*)
         TremoloTwoChord* t = toChord(cr1)->tremoloTwoChord();
         Chord* c1 = t->chord1();
         Chord* c2 = t->chord2();
-        t->setParent(toChord(c2));
+        t->setOwnershipParent(toChord(c2));
         t->setChords(toChord(c2), toChord(c1));
     }
 
@@ -302,7 +406,7 @@ void SwapCR::flip(EditData*)
 //   ChangeSpanArpeggio
 //---------------------------------------------------------
 
-void ChangeSpanArpeggio::flip(EditData*)
+void ChangeSpanArpeggio::flip()
 {
     Arpeggio* f_spanArp = m_chord->spanArpeggio();
 
@@ -310,46 +414,60 @@ void ChangeSpanArpeggio::flip(EditData*)
     m_spanArpeggio = f_spanArp;
 }
 
-void AddNoteParentheses::redo(EditData*)
+void AddNoteParenthesisInfo::redo()
 {
-    m_chord->addNoteParenInfo(m_leftParen, m_rightParen, m_notes);
-}
-
-void AddNoteParentheses::undo(EditData*)
-{
-    const NoteParenthesisInfo* noteParenInfo = m_chord->findNoteParenInfo(m_leftParen);
-
-    m_chord->removeNoteParenInfo(noteParenInfo);
+    m_chord->addNoteParenthesisInfo(m_noteParenInfo);
 
     m_chord->triggerLayout();
 }
 
-void RemoveNoteParentheses::redo(EditData*)
+void mu::engraving::AddNoteParenthesisInfo::undo()
 {
-    const NoteParenthesisInfo* noteParenInfo = m_chord->findNoteParenInfo(m_leftParen);
-
-    m_chord->removeNoteParenInfo(noteParenInfo);
+    m_chord->removeNoteParenthesisInfo(m_noteParenInfo);
 
     m_chord->triggerLayout();
 }
 
-void RemoveNoteParentheses::undo(EditData*)
+void AddNoteParenthesisInfo::cleanup(bool wasDone)
 {
-    m_chord->addNoteParenInfo(m_leftParen, m_rightParen, m_notes);
+    if (!wasDone) {
+        delete m_noteParenInfo;
+        m_noteParenInfo = nullptr;
+    }
+}
+
+void RemoveNoteParenthesisInfo::redo()
+{
+    m_chord->removeNoteParenthesisInfo(m_noteParenInfo);
 
     m_chord->triggerLayout();
 }
 
-void RemoveSingleNoteParentheses::redo(EditData*)
+void RemoveNoteParenthesisInfo::undo()
 {
-    m_chord->removeNoteFromParenInfo(m_note, m_paren);
+    m_chord->addNoteParenthesisInfo(m_noteParenInfo);
 
     m_chord->triggerLayout();
 }
 
-void RemoveSingleNoteParentheses::undo(EditData*)
+void RemoveNoteParenthesisInfo::cleanup(bool wasDone)
 {
-    m_chord->addNoteToParenInfo(m_note, m_paren);
+    if (wasDone) {
+        delete m_noteParenInfo;
+        m_noteParenInfo = nullptr;
+    }
+}
+
+void RemoveSingleNoteParentheses::redo()
+{
+    m_chord->removeNoteFromParenthesisInfo(m_note, m_paren);
+
+    m_chord->triggerLayout();
+}
+
+void RemoveSingleNoteParentheses::undo()
+{
+    m_chord->addNoteToParenthesisInfo(m_note, m_paren);
 
     m_chord->triggerLayout();
 }

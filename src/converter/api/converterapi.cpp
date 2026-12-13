@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2024 MuseScore Limited
+ * Copyright (C) 2024 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -31,10 +31,19 @@ using namespace mu::converter::api;
 ConverterApi::ConverterApi(muse::api::IApiEngine* e)
     : muse::api::ApiObject(e) {}
 
-QString ConverterApi::selectDir(const QString& title, const QString& dir) const
+QJSValue ConverterApi::selectDir(const QString& title, const QString& dir)
 {
-    io::path_t path = interactive()->selectDirectory(title.toStdString(), dir);
-    return path.toQString();
+    muse::api::JsPromise promise = engine()->newPromise();
+
+    interactive()->selectDirectory(title.toStdString(), dir)
+    .onResolve(this, [resolve = promise.resolve](const io::path_t& path) {
+        resolve.call({ QJSValue(path.toQString()) });
+    })
+    .onReject(this, [resolve = promise.resolve](int, const std::string&) {
+        resolve.call({ QJSValue(QString()) });
+    });
+
+    return promise.promise;
 }
 
 QStringList ConverterApi::scanDir(const QString& dir, const QStringList& filters) const

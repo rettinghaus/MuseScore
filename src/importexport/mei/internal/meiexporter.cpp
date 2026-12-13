@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -35,6 +35,7 @@
 #include "engraving/dom/bracket.h"
 #include "engraving/dom/breath.h"
 #include "engraving/dom/chord.h"
+#include "engraving/dom/chordline.h"
 #include "engraving/dom/clef.h"
 #include "engraving/dom/dynamic.h"
 #include "engraving/dom/fermata.h"
@@ -615,25 +616,29 @@ bool MeiExporter::writeStaffGrpStart(const Staff* staff, std::vector<int>& ends,
     IF_ASSERT_FAILED(staff) {
         return false;
     }
+    const staff_idx_t staffIdx = staff->idx();
 
-    for (size_t j = 0; j < staff->bracketLevels() + 1; j++) {
-        if (staff->bracketType(j) != BracketType::NO_BRACKET) {
-            libmei::StaffGrp meiStaffGrp = Convert::staffGrpToMEI(staff->bracketType(j), staff->barLineSpan());
-            // mark at which staff we will need to close the staffGrp
-            int end = static_cast<int>(staff->idx() + staff->bracketSpan(j)) - 1;
-            // Something is wrong, maybe a staff was delete in the MuseScore file?
-            if (end >= static_cast<int>(ends.size())) {
-                continue;
-            }
-            ends.at(end)++;
-            //
-            m_currentNode = m_currentNode.append_child();
-            meiStaffGrp.Write(m_currentNode);
-            // If we have a part and reached the latest level, write the label and labelAbbr
-            if (staffGrpPart && j == staff->bracketLevels()) {
-                this->writeLabel(m_currentNode, staffGrpPart);
-                this->writeInstrDef(m_currentNode, staffGrpPart);
-            }
+    for (size_t j = 0; j < m_score->bracketLevels(staffIdx) + 1; j++) {
+        BracketType bracketType = m_score->bracketType(staffIdx, j);
+        if (bracketType == BracketType::NO_BRACKET) {
+            continue;
+        }
+
+        libmei::StaffGrp meiStaffGrp = Convert::staffGrpToMEI(bracketType, staff->barLineSpan());
+        // mark at which staff we will need to close the staffGrp
+        int end = static_cast<int>(staffIdx + m_score->bracketSpan(staffIdx, j)) - 1;
+        // Something is wrong, maybe a staff was delete in the MuseScore file?
+        if (end >= static_cast<int>(ends.size())) {
+            continue;
+        }
+        ends.at(end)++;
+        //
+        m_currentNode = m_currentNode.append_child();
+        meiStaffGrp.Write(m_currentNode);
+        // If we have a part and reached the latest level, write the label and labelAbbr
+        if (staffGrpPart && j == m_score->bracketLevels(staffIdx)) {
+            this->writeLabel(m_currentNode, staffGrpPart);
+            this->writeInstrDef(m_currentNode, staffGrpPart);
         }
     }
     return true;
@@ -741,14 +746,14 @@ bool MeiExporter::writeLabel(pugi::xml_node node, const Part* part)
 
     StringList lines;
     const Instrument* instrument = part->instrument();
-    if (instrument && instrument->longNames().size() > 0) {
+    if (instrument && !instrument->longName().empty()) {
         libmei::Label meiLabel;
         pugi::xml_node labelNode = node.append_child();
         meiLabel.Write(labelNode);
         lines = instrument->nameAsPlainText().split(u"\n");
         this->writeLines(labelNode, lines);
     }
-    if (instrument && instrument->shortNames().size() > 0) {
+    if (instrument && !instrument->shortName().empty()) {
         libmei::LabelAbbr meiLabelAbbr;
         pugi::xml_node labelAbbrNode = node.append_child();
         meiLabelAbbr.Write(labelAbbrNode);
@@ -1064,6 +1069,19 @@ bool MeiExporter::writeArtic(const Articulation* articulation)
     return true;
 }
 
+bool MeiExporter::writeArtic(const ChordLine* chordline)
+{
+    IF_ASSERT_FAILED(chordline) {
+        return false;
+    }
+
+    pugi::xml_node articNode = m_currentNode.append_child();
+    libmei::Artic meiArtic = Convert::articToMEI(chordline);
+    meiArtic.Write(articNode, this->getXmlIdFor(chordline, 'a'));
+
+    return true;
+}
+
 /**
  * Open and close beam and tuplet elements for a ChordRest.
  * When both a beam and a tuplet is opening and closing, check which is the appropriate nesting order.
@@ -1235,6 +1253,10 @@ bool MeiExporter::writeChord(const Chord* chord, const Staff* staff)
     bool closingBeamInTuplet = false;
     this->writeBeamAndTuplet(chord, closingBeam, closingTuplet, closingBeamInTuplet);
 
+    if (chord->tremoloChordType() == TremoloChordType::TremoloFirstChord) {
+        this->writeFTrem(chord->tremoloTwoChord());
+    }
+
     bool isBTrem = (chord->tremoloChordType() == TremoloChordType::TremoloSingle);
     if (isBTrem) {
         this->writeBTrem(chord->tremoloSingleChord());
@@ -1275,11 +1297,35 @@ bool MeiExporter::writeChord(const Chord* chord, const Staff* staff)
         m_currentNode = m_currentNode.parent();
     }
 
+    if (chord->tremoloChordType() == TremoloChordType::TremoloSecondChord) {
+        // This is the end of the <fTrem> - non critical assert
+        assert(isCurrentNode(libmei::FTrem()));
+        m_currentNode = m_currentNode.parent();
+    }
+
     this->writeBeamAndTupletEnd(closingBeam, closingTuplet, closingBeamInTuplet);
 
     if (chord->graceNotes().size() > 0) {
         this->writeGraceGrp(chord, staff, true);
     }
+
+    return true;
+}
+
+/**
+ * Write a fTrem.
+ */
+
+bool MeiExporter::writeFTrem(const TremoloTwoChord* tremolo)
+{
+    IF_ASSERT_FAILED(tremolo) {
+        return false;
+    }
+
+    m_currentNode = m_currentNode.append_child();
+    libmei::FTrem meiFTrem;
+    meiFTrem.SetUnitdur(Convert::unitdurToMEI(tremolo));
+    meiFTrem.Write(m_currentNode, this->getXmlIdFor(tremolo, 'f'));
 
     return true;
 }
@@ -1344,6 +1390,13 @@ bool MeiExporter::writeNote(const Note* note, const Chord* chord, const Staff* s
         this->writeStemAtt(chord, meiNote);
         this->writeArtics(chord);
         this->writeVerses(chord);
+    }
+    for (const EngravingItem* item : chord->el()) {
+        // add chordlines always to notes
+        if (item->isChordLine() && toChordLine(item)->note() && toChordLine(item)->note() == note) {
+            const ChordLine* chordline = toChordLine(item);
+            this->writeArtic(chordline);
+        }
     }
     const int velocity = note->userVelocity();
     if (velocity != 0) {
@@ -2678,7 +2731,7 @@ void MeiExporter::resetLayerIDs()
 
 std::string MeiExporter::getSectionXmlId()
 {
-    return String("s%1").arg(++m_sectionCounter).toStdString();
+    return String(u"s%1").arg(++m_sectionCounter).toStdString();
 }
 
 /**
@@ -2704,7 +2757,7 @@ std::string MeiExporter::getStaffXmlId()
 {
     // Reset the layer counter when a new staff starts
     m_layerCounter = 0;
-    return String("m%1s%2").arg(m_measureCounter).arg(++m_staffCounter).toStdString();
+    return String(u"m%1s%2").arg(m_measureCounter).arg(++m_staffCounter).toStdString();
 }
 
 /**
@@ -2716,7 +2769,7 @@ std::string MeiExporter::getLayerXmlId()
 {
     // Reset the layer sub-counters when a new layer starts
     this->resetLayerIDs();
-    return String("m%1s%2l%3").arg(m_measureCounter).arg(m_staffCounter).arg(++m_layerCounter).toStdString();
+    return String(u"m%1s%2l%3").arg(m_measureCounter).arg(m_staffCounter).arg(++m_layerCounter).toStdString();
 }
 
 /**
@@ -2729,11 +2782,11 @@ std::string MeiExporter::getLayerXmlIdFor(layerElementCounter elementType)
     if (MEI_COUNTER_BASED_IDS) {
         // m (Measure) / s (Staff) / l (Layer) / ? Layer element type
         // The layer element abbreviation is given in the MeiExporter::s_layerXmlIdMap
-        id = String("m%1s%2l%3%4%5").arg(m_measureCounter).arg(m_staffCounter).arg(m_layerCounter).arg(MeiExporter::s_layerXmlIdMap.at(
-                                                                                                           elementType)).arg(++(
-                                                                                                                                 m_layerCounterFor
-                                                                                                                                 .at(
-                                                                                                                                     elementType)));
+        id = String(u"m%1s%2l%3%4%5").arg(m_measureCounter).arg(m_staffCounter).arg(m_layerCounter).arg(MeiExporter::s_layerXmlIdMap.at(
+                                                                                                            elementType)).arg(++(
+                                                                                                                                  m_layerCounterFor
+                                                                                                                                  .at(
+                                                                                                                                      elementType)));
     }
     return id.toStdString();
 }

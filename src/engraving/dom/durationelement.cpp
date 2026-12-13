@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,14 +22,13 @@
 
 #include "durationelement.h"
 
-#include "../editing/undo.h"
-
 #include "property.h"
 #include "score.h"
 #include "staff.h"
 #include "tuplet.h"
 
-using namespace mu;
+#include "editing/transaction/undostack.h"
+
 using namespace mu::engraving;
 
 namespace mu::engraving {
@@ -37,7 +36,7 @@ namespace mu::engraving {
 //   DurationElement
 //---------------------------------------------------------
 
-DurationElement::DurationElement(const ElementType& type, EngravingItem* parent, ElementFlags f)
+DurationElement::DurationElement(const ElementType& type, EngravingObject* parent, ElementFlags f)
     : EngravingItem(type, parent, f)
 {
     m_tuplet = 0;
@@ -123,7 +122,7 @@ Fraction DurationElement::actualTicks() const
 void DurationElement::readAddTuplet(Tuplet* t)
 {
     setTuplet(t);
-    if (!score()->undoStack()->hasActiveCommand()) { // HACK, also added in Undo::AddElement()
+    if (!score()->undoStack()->hasActiveTransaction()) { // HACK, also added in Undo::AddElement()
         t->add(this);
     }
 }

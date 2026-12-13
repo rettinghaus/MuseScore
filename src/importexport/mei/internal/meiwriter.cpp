@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -30,7 +30,9 @@
 #include "engraving/engravingerrors.h"
 #include "engraving/dom/score.h"
 
-using namespace mu;
+#include "notation/inotation.h"
+#include "notation/inotationelements.h" // IWYU pragma: keep
+
 using namespace muse;
 using namespace mu::iex::mei;
 using namespace mu::project;
@@ -46,7 +48,7 @@ bool MeiWriter::supportsUnitType(UnitType unitType) const
     return std::find(unitTypes.cbegin(), unitTypes.cend(), unitType) != unitTypes.cend();
 }
 
-Ret MeiWriter::write(notation::INotationPtr notation, io::IODevice& destinationDevice, const Options&)
+Ret MeiWriter::writeSync(notation::INotationPtr notation, io::IODevice& destinationDevice, const Options&)
 {
     IF_ASSERT_FAILED(notation) {
         return make_ret(Ret::Code::UnknownError);
@@ -81,7 +83,7 @@ mu::engraving::Err MeiWriter::writeScore(mu::engraving::Score* score, const muse
     }
 }
 
-Ret MeiWriter::writeList(const notation::INotationPtrList&, io::IODevice&, const Options&)
+Ret MeiWriter::writeListSync(const notation::INotationPtrList&, io::IODevice&, const Options&)
 {
     NOT_SUPPORTED;
     return Ret(Ret::Code::NotSupported);

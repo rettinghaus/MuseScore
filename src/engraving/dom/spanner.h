@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -20,8 +20,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef MU_ENGRAVING_SPANNER_H
-#define MU_ENGRAVING_SPANNER_H
+#pragma once
 
 #include <deque>
 
@@ -36,7 +35,7 @@ class Spanner;
 
 //---------------------------------------------------------
 //   @@ SpannerSegment
-//!    parent: System
+//!    parent: the Spanner it belongs to; placed on a System during layout
 //---------------------------------------------------------
 
 class SpannerSegment : public EngravingItem
@@ -45,11 +44,15 @@ class SpannerSegment : public EngravingItem
 
 public:
 
+    ~SpannerSegment() override;
+
     virtual double mag() const override;
     virtual Fraction tick() const override;
 
-    Spanner* spanner() const { return m_spanner; }
-    Spanner* setSpanner(Spanner* val) { return m_spanner = val; }
+    //! The spanner that owns this segment - derived from the ownership parent,
+    //! so that it can never go stale.
+    Spanner* spanner() const { return toSpanner(ownershipParent()); }
+    void setSpanner(Spanner* val);
 
     void setSpannerSegmentType(SpannerSegmentType s) { m_spannerSegmentType = s; }
     SpannerSegmentType spannerSegmentType() const { return m_spannerSegmentType; }
@@ -63,8 +66,22 @@ public:
     int subtype() const override;
     TranslatableString subtypeUserName() const override;
 
-    void setSystem(System* s);
-    System* system() const { return toSystem(explicitParent()); }
+    //! The system this segment is currently laid out on; null if not placed.
+    System* system() const { return m_system; }
+    //! Records the placement only. Reserved for System itself, which maintains its own
+    //! segment list; everyone else must use moveToSystem(), so that a non-null system()
+    //! always implies that the segment is in that system's segment list - otherwise the
+    //! pointer is left dangling when the system is destroyed.
+    void setSystem(System* s) { m_system = s; }
+    //! Detach from the current system's segment list and attach to the given one.
+    void moveToSystem(System* s);
+    EngravingItem* layoutParent() const override;
+    EngravingItem* accessibleParentItem() const override;
+
+    //! A segment is owned by its spanner; a system merely places it, see
+    //! setSystem()/moveToSystem(). This overload hides EngravingItem::setOwnershipParent,
+    //! so that no other parent can be set by accident.
+    void setOwnershipParent(Spanner* spanner);
 
     const PointF& userOff2() const { return m_offset2; }
     void setUserOff2(const PointF& o) { m_offset2 = o; }
@@ -91,9 +108,11 @@ public:
     PropertyValue getProperty(Pid id) const override;
     bool setProperty(Pid id, const PropertyValue& v) override;
     PropertyValue propertyDefault(Pid id) const override;
-    virtual EngravingObject* propertyDelegate(Pid) const override;
+    PropertyDelegate resolvePropertyDelegate(Pid) const override;
     void undoChangeProperty(Pid id, const PropertyValue&, PropertyFlags ps) override;
     using EngravingObject::undoChangeProperty;
+
+    PointF defaultPos() const override;
 
     Sid getPropertyStyle(Pid id) const override;
     void resetProperty(Pid id) override;
@@ -103,6 +122,7 @@ public:
     void setSelected(bool f) override;
     void setVisible(bool f) override;
     void setColor(const Color& col) override;
+    void setZ(int val) override;
 
     bool collectForDrawing() const override;
 
@@ -120,8 +140,7 @@ public:
 
 protected:
 
-    SpannerSegment(const ElementType& type, Spanner*, System* parent, ElementFlags f = ElementFlag::ON_STAFF | ElementFlag::MOVABLE);
-    SpannerSegment(const ElementType& type, System* parent, ElementFlags f = ElementFlag::ON_STAFF | ElementFlag::MOVABLE);
+    SpannerSegment(const ElementType& type, Spanner*, ElementFlags f = ElementFlag::ON_STAFF | ElementFlag::MOVABLE);
     SpannerSegment(const SpannerSegment&);
 
     PointF m_p2;
@@ -132,7 +151,7 @@ private:
     String formatStartBarsAndBeats(const Segment* segment) const;
     String formatEndBarsAndBeats(const Segment* segment) const;
 
-    Spanner* m_spanner = nullptr;
+    System* m_system = nullptr;   // current layout placement; not owned, not copied
     SpannerSegmentType m_spannerSegmentType = SpannerSegmentType::SINGLE;
 };
 
@@ -152,8 +171,10 @@ class Spanner : public EngravingItem
     OBJECT_ALLOCATOR(engraving, Spanner)
 public:
     enum class Anchor : unsigned char {
-        SEGMENT, MEASURE, CHORD, NOTE
+        SEGMENT, MEASURE, CHORDREST, NOTE
     };
+
+    ~Spanner() override;
 
     virtual double mag() const override;
 
@@ -168,18 +189,15 @@ public:
     void setTicks(const Fraction&);
 
     bool isVoiceSpecific() const;
+    bool canBeCrossStaff() const;
     track_idx_t track2() const;
     void setTrack2(track_idx_t v);
     track_idx_t effectiveTrack2() const;
 
-    bool broken() const { return m_broken; }
-    void setBroken(bool v) { m_broken = v; }
-
     bool playSpanner() const { return m_playSpanner; }
     void setPlaySpanner(bool p) { m_playSpanner = p; }
 
-    Anchor anchor() const { return m_anchor; }
-    void setAnchor(Anchor a) { m_anchor = a; }
+    virtual Anchor anchor() const = 0;
 
     const std::vector<SpannerSegment*>& spannerSegments() const { return m_segments; }
     void setSpannerSegments(const std::vector<SpannerSegment*>& s) { m_segments = s; }
@@ -197,6 +215,8 @@ public:
     virtual void triggerLayout() const override;
     virtual void add(EngravingItem*) override;
     virtual void remove(EngravingItem*) override;
+    virtual void removed() override;
+    EngravingItemList accessibleChildren() const override;
     virtual void scanElements(std::function<void(EngravingItem*)>) override {}
     bool removeSpannerBack();
     virtual void removeUnmanaged();
@@ -205,7 +225,6 @@ public:
     PropertyValue getProperty(Pid propertyId) const override;
     bool setProperty(Pid propertyId, const PropertyValue& v) override;
     PropertyValue propertyDefault(Pid propertyId) const override;
-    virtual void undoChangeProperty(Pid id, const PropertyValue&, PropertyFlags ps) override;
 
     virtual void computeStartElement();
     void computeEndElement();
@@ -247,6 +266,7 @@ public:
     virtual void setVisible(bool f) override;
     virtual void setAutoplace(bool f) override;
     virtual void setColor(const Color& col) override;
+    virtual void setZ(int val) override;
     Spanner* nextSpanner(EngravingItem* e, staff_idx_t activeStaff);
     Spanner* prevSpanner(EngravingItem* e, staff_idx_t activeStaff);
     virtual EngravingItem* nextSegmentElement() override;
@@ -259,7 +279,7 @@ public:
     void reuse(SpannerSegment* seg);              // called when segment from unusedSegments
                                                   // is added back to the spanner.
     int reuseSegments(int number);
-    void fixupSegments(unsigned int targetNumber, std::function<SpannerSegment* (System*)> createSegment);
+    void fixupSegments(unsigned int targetNumber, std::function<SpannerSegment* ()> createSegment);
 
     bool isUserModified() const override;
 
@@ -267,15 +287,15 @@ public:
 
 protected:
 
-    Spanner(const ElementType& type, EngravingItem* parent, ElementFlags = ElementFlag::NOTHING);
+    Spanner(const ElementType& type, EngravingObject* parent, ElementFlags = ElementFlag::NOTHING);
     Spanner(const Spanner&);
 
     virtual void doComputeStartElement();
     virtual void doComputeEndElement();
 
-private:
-    bool canBeCrossStaff() const;
+    virtual bool isInSpannerMap() const { return true; }
 
+private:
     friend class SpannerSegment;
 
     EngravingItem* m_startElement = nullptr;
@@ -283,11 +303,9 @@ private:
 
     bool m_playSpanner = true;
 
-    Anchor m_anchor = Anchor::SEGMENT;
     Fraction m_tick = Fraction(-1, 1);
     Fraction m_ticks = Fraction(0, 1);
     track_idx_t m_track2 = muse::nidx;
-    bool m_broken = false;
 
     std::vector<SpannerSegment*> m_segments;
     std::deque<SpannerSegment*> m_unusedSegments;   // Currently unused segments which can be reused later.
@@ -295,4 +313,3 @@ private:
                                                     // in undo stack or other places already.
 };
 } // namespace mu::engraving
-#endif

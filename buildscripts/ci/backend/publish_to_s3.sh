@@ -5,7 +5,7 @@
 # MuseScore Studio
 # Music Composition & Notation
 #
-# Copyright (C) 2021 MuseScore Limited
+# Copyright (C) 2021 MuseScore Limited and others
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License version 3 as
@@ -35,7 +35,7 @@ while [[ "$#" -gt 0 ]]; do
     shift
 done
 
-bash ./buildscripts/ci/tools/s3_install.sh --s3_key ${S3_KEY} --s3_secret ${S3_SECRET}
+bash ./muse/buildscripts/ci/tools/s3_install.sh --s3_key ${S3_KEY} --s3_secret ${S3_SECRET}
 
 if [ -z "$ARTIFACT_PATH" ]; then 
     ARTIFACT_NAME=$(cat $ARTIFACTS_DIR/env/artifact_name.env)

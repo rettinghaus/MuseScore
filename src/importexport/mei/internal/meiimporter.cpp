@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,6 +29,7 @@
 #include "engraving/dom/bracket.h"
 #include "engraving/dom/breath.h"
 #include "engraving/dom/chord.h"
+#include "engraving/dom/chordline.h"
 #include "engraving/dom/clef.h"
 #include "engraving/dom/dynamic.h"
 #include "engraving/dom/expression.h"
@@ -72,6 +73,9 @@
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/trill.h"
 #include "engraving/dom/utils.h"
+
+#include "engraving/editing/editstaffbrackets.h"
+#include "engraving/editing/transaction/transaction.h"
 #include "engraving/editing/transpose.h"
 
 #include "thirdparty/libmei/cmn.h"
@@ -83,7 +87,6 @@
 #include "pugixml.hpp"
 
 using namespace muse;
-using namespace mu;
 using namespace mu::iex::mei;
 using namespace mu::engraving;
 
@@ -132,7 +135,7 @@ bool MeiImporter::read(const muse::io::path_t& path)
 
     pugi::xml_attribute meiVersion = root.attribute("meiversion");
     if (!meiVersion || String(meiVersion.value()) != String(MEI_BASIC_VERSION)) {
-        Convert::logs.push_back(String("The MEI file does not seem to be a MEI Basic version '%1' file").arg(String(MEI_BASIC_VERSION)));
+        Convert::logs.push_back(String(u"The MEI file does not seem to be a MEI Basic version '%1' file").arg(String(MEI_BASIC_VERSION)));
     }
 
     bool success = true;
@@ -182,10 +185,10 @@ void MeiImporter::addLog(const std::string& msg, pugi::xml_node node)
     String nodeStr = u"&lt;";
     nodeStr += String(node.name());
     for (auto attribute : node.attributes()) {
-        nodeStr += String(" %1='%2'").arg(String(attribute.name()), String(attribute.value()));
+        nodeStr += String(u" %1='%2'").arg(String(attribute.name()), String(attribute.value()));
     }
     nodeStr += u" /&gt;";
-    Convert::logs.push_back(String("Could not convert the %1 from %2").arg(String::fromStdString(msg), nodeStr));
+    Convert::logs.push_back(String(u"Could not convert the %1 from %2").arg(String::fromStdString(msg), nodeStr));
 }
 
 /**
@@ -261,6 +264,11 @@ ChordRest* MeiImporter::addChordRest(pugi::xml_node node, Measure* measure, int 
 
     TDuration duration;
     duration.setType(Convert::durFromMEI(durationLogAtt->GetDur(), warning));
+    if (node.select_node("ancestor::fTrem")) {
+        // fTrem is a tremolo, so we increase the duration type
+        duration.setType(Convert::durFromMEI(static_cast<libmei::data_DURATION>(durationLogAtt->GetDur()
+                                                                                + libmei::DURATION_breve), warning));
+    }
     if (warning) {
         this->addLog("duration", node);
     }
@@ -269,19 +277,15 @@ ChordRest* MeiImporter::addChordRest(pugi::xml_node node, Measure* measure, int 
         duration.setDots(augmentDotsAtt->GetDots());
     }
 
-    Segment* segment = nullptr;
-    // For grace notes we use a dummy segment, otherwise a ChordRest segment with the appropriate ticks value
-    if (m_readingGraceNotes) {
-        segment = m_score->dummy()->segment();
-    } else {
-        segment = measure->getSegment(SegmentType::ChordRest, ticks + measure->tick());
-    }
+    // grace notes are added to the chord they precede, so they get no segment of their own
+    Segment* segment = m_readingGraceNotes ? nullptr : measure->getSegment(SegmentType::ChordRest, ticks + measure->tick());
+    const DummyParentOr<Segment> parent = parentOrDummy(segment, m_score->dummy());
 
     ChordRest* chordRest = nullptr;
     if (isRest) {
-        chordRest = Factory::createRest(segment);
+        chordRest = Factory::createRest(parent);
     } else {
-        chordRest = Factory::createChord(segment);
+        chordRest = Factory::createChord(parent);
     }
 
     // Do not use single note xml:id / EID for the ChordRest
@@ -444,54 +448,57 @@ bool MeiImporter::addGraceNotesToChord(ChordRest* chordRest, bool isAfter)
 
 EngravingItem* MeiImporter::addAnnotation(const libmei::Element& meiElement, Measure* measure)
 {
-    const ChordRest* chordRest = this->findStart(meiElement, measure);
-    if (!chordRest || chordRest->isGrace()) {
+    ControlElementPosition pos = this->findStart(meiElement, measure);
+    if (!pos.measure || (pos.chordRest && pos.chordRest->isGrace())) {
         return nullptr;
     }
 
-    Segment* segment = chordRest->segment();
+    Segment* segment = pos.measure->getSegment(SegmentType::ChordRest, pos.tick);
     EngravingItem* item = nullptr;
 
     if (meiElement.m_name == "breath" || meiElement.m_name == "caesura") {
         // For Breath we need to add a specific segment and add the breath to it (and not to the ChordRest one)
-        segment = measure->getSegment(SegmentType::Breath, chordRest->endTick());
+        Fraction tick = (pos.chordRest) ? pos.chordRest->endTick() : pos.tick;
+        segment = pos.measure->getSegment(SegmentType::Breath, tick);
         item = Factory::createBreath(segment);
     } else if (meiElement.m_name == "dir") {
         ElementType elementType = Convert::elementTypeForDir(meiElement);
         switch (elementType) {
-        case (ElementType::PLAYTECH_ANNOTATION): item = Factory::createPlayTechAnnotation(
-                chordRest->segment(), PlayingTechniqueType::Natural, TextStyleType::STAFF);
+        case (ElementType::PLAYTECH_ANNOTATION):
+            item = Factory::createPlayTechAnnotation(segment, PlayingTechniqueType::Natural, TextStyleType::STAFF);
             break;
-        case (ElementType::STAFF_TEXT): item = Factory::createStaffText(chordRest->segment());
+        case (ElementType::STAFF_TEXT):
+            item = Factory::createStaffText(segment);
             break;
-        case (ElementType::SYSTEM_TEXT): item = Factory::createSystemText(chordRest->segment());
+        case (ElementType::SYSTEM_TEXT):
+            item = Factory::createSystemText(segment);
             break;
         default:
-            item = Factory::createExpression(chordRest->segment());
+            item = Factory::createExpression(segment);
         }
     } else if (meiElement.m_name == "dynam") {
-        item = Factory::createDynamic(chordRest->segment());
+        item = Factory::createDynamic(segment);
     } else if (meiElement.m_name == "fermata") {
-        item = Factory::createFermata(chordRest->segment());
+        item = Factory::createFermata(segment);
     } else if (meiElement.m_name == "harm") {
         const libmei::AttLabelled* labeledAtt = dynamic_cast<const libmei::AttLabelled*>(&meiElement);
         if (labeledAtt && (labeledAtt->GetLabel() == MEI_FB_HARM)) {
-            item = Factory::createFiguredBass(chordRest->segment());
+            item = Factory::createFiguredBass(segment);
         } else {
-            item = Factory::createHarmony(chordRest->segment());
+            item = Factory::createHarmony(segment);
         }
     } else if (meiElement.m_name == "harpPedal") {
-        item = Factory::createHarpPedalDiagram(chordRest->segment());
+        item = Factory::createHarpPedalDiagram(segment);
     } else if (meiElement.m_name == "reh") {
-        item = Factory::createRehearsalMark(chordRest->segment());
+        item = Factory::createRehearsalMark(segment);
     } else if (meiElement.m_name == "tempo") {
-        item = Factory::createTempoText(chordRest->segment());
+        item = Factory::createTempoText(segment);
     } else {
         return nullptr;
     }
     this->readXmlId(item, meiElement.m_xmlId);
 
-    item->setTrack(chordRest->track());
+    item->setTrack(pos.track);
     segment->add(item);
 
     return item;
@@ -506,41 +513,42 @@ EngravingItem* MeiImporter::addAnnotation(const libmei::Element& meiElement, Mea
 
 Spanner* MeiImporter::addSpanner(const libmei::Element& meiElement, Measure* measure, pugi::xml_node node)
 {
-    ChordRest* chordRest = this->findStart(meiElement, measure);
-    if (!chordRest) {
+    ControlElementPosition pos = this->findStart(meiElement, measure);
+    if (!pos.measure) {
         return nullptr;
     }
 
-    Spanner* item = nullptr;
+    // a spanner is not attached to anything: the score manages it
+    DummyParent* dummy = m_score->dummy();
 
+    Spanner* item = nullptr;
     if (meiElement.m_name == "dir") {
         ElementType elementType = Convert::elementTypeForDirWithExt(meiElement);
         switch (elementType) {
-        case (ElementType::HAIRPIN): item = Factory::createHairpin(
-                chordRest->segment());
+        case (ElementType::HAIRPIN): item = Factory::createHairpin(dummy);
             break;
         default:
-            item = Factory::createTextLine(chordRest->segment());
+            item = Factory::createTextLine(dummy);
         }
     } else if (meiElement.m_name == "hairpin") {
-        item = Factory::createHairpin(chordRest->segment());
+        item = Factory::createHairpin(dummy);
     } else if (meiElement.m_name == "octave") {
-        item = Factory::createOttava(chordRest->segment());
+        item = Factory::createOttava(dummy);
     } else if (meiElement.m_name == "pedal") {
-        item = Factory::createPedal(chordRest->segment());
+        item = Factory::createPedal(dummy);
     } else if (meiElement.m_name == "slur") {
-        item = Factory::createSlur(chordRest->segment());
+        item = Factory::createSlur(dummy);
     } else if (meiElement.m_name == "trill") {
-        item = Factory::createTrill(chordRest->segment());
+        item = Factory::createTrill(dummy);
     } else {
         return nullptr;
     }
     this->readXmlId(item, meiElement.m_xmlId);
 
-    item->setTick(chordRest->tick());
-    item->setStartElement(chordRest);
-    item->setTrack(chordRest->track());
-    item->setTrack2(chordRest->track());
+    item->setTick(pos.tick);
+    item->setStartElement(pos.chordRest);
+    item->setTrack(pos.track);
+    item->setTrack2(pos.track);
 
     m_score->addElement(item);
 
@@ -560,7 +568,7 @@ Spanner* MeiImporter::addSpanner(const libmei::Element& meiElement, Measure* mea
 
 EngravingItem* MeiImporter::addToChordRest(const libmei::Element& meiElement, Measure* measure, Chord* chord)
 {
-    ChordRest* chordRest = (!measure) ? chord : this->findStart(meiElement, measure);
+    ChordRest* chordRest = (!measure) ? chord : this->findStart(meiElement, measure).chordRest;
     if (!chordRest) {
         return nullptr;
     }
@@ -596,7 +604,7 @@ std::string MeiImporter::xmlIdFrom(std::string dataURI)
 {
     // Basic check for the @stardid validity
     if (dataURI.size() < 1 || dataURI.at(0) != '#') {
-        Convert::logs.push_back(String("Could not convert the data.URI '%1'").arg(String::fromStdString(dataURI)));
+        Convert::logs.push_back(String(u"Could not convert the data.URI '%1'").arg(String::fromStdString(dataURI)));
         return "";
     }
     return dataURI.erase(0, 1);
@@ -608,23 +616,26 @@ std::string MeiImporter::xmlIdFrom(std::string dataURI)
  * If there is not @startid but a @tstamp (MEI not written by MuseScore), try to find the corresponding ChordRest
  */
 
-ChordRest* MeiImporter::findStart(const libmei::Element& meiElement, Measure* measure)
+ControlElementPosition MeiImporter::findStart(const libmei::Element& meiElement, Measure* measure)
 {
+    ControlElementPosition pos;
     const libmei::AttStartId* startIdAtt = dynamic_cast<const libmei::AttStartId*>(&meiElement);
     IF_ASSERT_FAILED(measure && startIdAtt) {
-        return nullptr;
+        return pos;
     }
 
-    ChordRest* chordRest = nullptr;
     if (startIdAtt->HasStartid()) {
         std::string startId = this->xmlIdFrom(startIdAtt->GetStartid());
         // The startid corresponding ChordRest should have been added to the m_startIdChordRests previously
         if (!m_startIdChordRests.count(startId) || !m_startIdChordRests.at(startId)) {
-            Convert::logs.push_back(String("Could not find element for @startid '%1'").arg(String::fromStdString(
-                                                                                               startIdAtt->GetStartid())));
-            return nullptr;
+            Convert::logs.push_back(String(u"Could not find element for @startid '%1'").arg(String::fromStdString(
+                                                                                                startIdAtt->GetStartid())));
+            return pos;
         }
-        chordRest = m_startIdChordRests.at(startId);
+        pos.chordRest = m_startIdChordRests.at(startId);
+        pos.measure = pos.chordRest->measure();
+        pos.tick = pos.chordRest->tick();
+        pos.track = pos.chordRest->track();
     } else {
         // No @startid, try a lookup based on the @tstamp. This is only for files not written via MuseScore
         const libmei::AttTimestampLog* timestampLogAtt = dynamic_cast<const libmei::AttTimestampLog*>(&meiElement);
@@ -632,7 +643,7 @@ ChordRest* MeiImporter::findStart(const libmei::Element& meiElement, Measure* me
         const libmei::AttLayerIdent* layerIdentAtt = dynamic_cast<const libmei::AttLayerIdent*>(&meiElement);
 
         IF_ASSERT_FAILED(timestampLogAtt && staffIdentAtt) {
-            return nullptr;
+            return pos;
         }
 
         // If no @tstamp (invalid), put it on 1.0;
@@ -642,14 +653,13 @@ ChordRest* MeiImporter::findStart(const libmei::Element& meiElement, Measure* me
             staffIdentAtt->GetStaff().at(0)) : 0;
         const int layer = (layerIdentAtt && layerIdentAtt->HasLayer()) ? this->getVoiceIndex(staffIdx, layerIdentAtt->GetLayer()) : 0;
 
-        chordRest = measure->findChordRest(measure->tick() + tstampFraction, staffIdx * VOICES + layer);
-        if (!chordRest) {
-            Convert::logs.push_back(String("Could not find element corresponding to @tstamp '%1'").arg(timestampLogAtt->GetTstamp()));
-            return nullptr;
-        }
+        pos.measure = measure;
+        pos.tick = measure->tick() + tstampFraction;
+        pos.track = staffIdx * VOICES + layer;
+        pos.chordRest = measure->findChordRest(pos.tick, pos.track);
     }
 
-    return chordRest;
+    return pos;
 }
 
 /**
@@ -658,20 +668,23 @@ ChordRest* MeiImporter::findStart(const libmei::Element& meiElement, Measure* me
  * If there is not @endid but a @tstamp2 (MEI not written by MuseScore), try to find the corresponding ChordRest
  */
 
-ChordRest* MeiImporter::findEnd(pugi::xml_node controlNode, const ChordRest* startChordRest)
+ControlElementPosition MeiImporter::findEnd(pugi::xml_node controlNode, Spanner* spanner)
 {
+    ControlElementPosition pos;
     libmei::InstStartEndId startEndIdAtt;
     startEndIdAtt.ReadStartEndId(controlNode);
 
-    ChordRest* chordRest = nullptr;
     if (startEndIdAtt.HasEndid()) {
         std::string endId = this->xmlIdFrom(startEndIdAtt.GetEndid());
         // The @endid corresponding ChordRest should have been added to the m_endIdChordRests previously
         if (!m_endIdChordRests.count(endId) || !m_endIdChordRests.at(endId)) {
-            Convert::logs.push_back(String("Could not find element for @endid '%1'").arg(String::fromStdString(startEndIdAtt.GetEndid())));
-            return nullptr;
+            Convert::logs.push_back(String(u"Could not find element for @endid '%1'").arg(String::fromStdString(startEndIdAtt.GetEndid())));
+            return pos;
         }
-        chordRest = m_endIdChordRests.at(endId);
+        pos.chordRest = m_endIdChordRests.at(endId);
+        pos.measure = pos.chordRest->measure();
+        pos.tick = pos.chordRest->tick();
+        pos.track = pos.chordRest->track();
     } else {
         // No @endid, try a lookup based on the @tstamp2. This is only for files not written via MuseScore
         libmei::InstTimestamp2Log timestamp2LogAtt;
@@ -681,40 +694,43 @@ ChordRest* MeiImporter::findEnd(pugi::xml_node controlNode, const ChordRest* sta
         libmei::InstLayerIdent layerIdentAtt;
         layerIdentAtt.ReadLayerIdent(controlNode);
 
-        // We need at least a @tstamp2 and a startChordRest with its Measure
-        if (!timestamp2LogAtt.HasTstamp2() || !startChordRest || !startChordRest->measure()) {
-            return nullptr;
+        // We need at least a @tstamp2 and a spanner with its startMeasure
+        Measure* startM = (spanner->startElement())
+                          ? spanner->startElement()->findMeasure()
+                          : m_score->tick2measure(spanner->tick());
+
+        if (!timestamp2LogAtt.HasTstamp2() || !startM) {
+            return pos;
         }
 
         libmei::data_MEASUREBEAT tstamp2Value = timestamp2LogAtt.GetTstamp2();
 
         // Find the end Measure
-        Measure* measure = startChordRest->measure();
+        Measure* measure = startM;
         for (int i = tstamp2Value.first; i > 0; --i) {
             if (!measure->next() || !measure->next()->isMeasure()) {
-                return nullptr;
+                return pos;
             }
             measure = toMeasure(measure->next());
         }
 
+        pos.measure = measure;
         Fraction tstampFraction = Convert::tstampToFraction(tstamp2Value.second, measure->timesig());
-        // Use the startChordRest staffIdx unless given in @staff
+        // Use the spanner staffIdx unless given in @staff
         staff_idx_t staffIdx = (staffIdentAtt.HasStaff() && staffIdentAtt.GetStaff().size() > 0) ? this->getStaffIndex(
-            staffIdentAtt.GetStaff().at(0)) : startChordRest->staffIdx();
-        // Use the startChordRest voice unless given in @layer
-        track_idx_t layer
-            = (layerIdentAtt.HasLayer()) ? this->getVoiceIndex(static_cast<int>(staffIdx),
-                                                               layerIdentAtt.GetLayer()) : startChordRest->voice();
+            staffIdentAtt.GetStaff().at(0)) : track2staff(spanner->track());
+        // Use the spanner voice unless given in @layer
+        track_idx_t layer = (layerIdentAtt.HasLayer())
+                            ? static_cast<track_idx_t>(this->getVoiceIndex(static_cast<int>(staffIdx),
+                                                                           layerIdentAtt.GetLayer()))
+                            : track2voice(spanner->track());
 
-        chordRest = measure->findChordRest(measure->tick() + tstampFraction, staffIdx * VOICES + layer);
-        if (!chordRest) {
-            Convert::logs.push_back(String("Could not find element corresponding to @tstamp2 '%1m+%2'").arg(tstamp2Value.first).arg(
-                                        tstamp2Value.second));
-            return nullptr;
-        }
+        pos.tick = measure->tick() + tstampFraction;
+        pos.track = staffIdx * VOICES + layer;
+        pos.chordRest = measure->findChordRest(pos.tick, pos.track);
     }
 
-    return chordRest;
+    return pos;
 }
 
 /**
@@ -732,7 +748,7 @@ Note* MeiImporter::findStartNote(const libmei::Element& meiElement)
     std::string startId = this->xmlIdFrom(startIdAtt->GetStartid());
     // The startid corresponding Note should have been added to the m_startIdNotes previously
     if (!m_startIdNotes.count(startId) || !m_startIdNotes.at(startId)) {
-        Convert::logs.push_back(String("Could not find note for @startid '%1'").arg(String::fromStdString(startIdAtt->GetStartid())));
+        Convert::logs.push_back(String(u"Could not find note for @startid '%1'").arg(String::fromStdString(startIdAtt->GetStartid())));
         return nullptr;
     }
     return m_startIdNotes.at(startId);
@@ -756,7 +772,7 @@ Note* MeiImporter::findEndNote(pugi::xml_node controlNode)
     std::string endId = this->xmlIdFrom(startEndIdAtt.GetEndid());
     // The endid corresponding Note should have been added to the m_endIdNotes previously
     if (!m_endIdNotes.count(endId) || !m_endIdNotes.at(endId)) {
-        Convert::logs.push_back(String("Could not find note for @endid '%1'").arg(String::fromStdString(startEndIdAtt.GetEndid())));
+        Convert::logs.push_back(String(u"Could not find note for @endid '%1'").arg(String::fromStdString(startEndIdAtt.GetEndid())));
         return nullptr;
     }
     return m_endIdNotes.at(endId);
@@ -782,7 +798,7 @@ const std::vector<ChordRest*> MeiImporter::findPlistChordRests(pugi::xml_node co
         std::string plistValue = this->xmlIdFrom(id);
         // The plist corresponding Note should have been added to the m_plistValueChordRests previously
         if (!m_plistValueChordRests.count(plistValue) || !m_plistValueChordRests.at(plistValue)) {
-            Convert::logs.push_back(String("Could not find note for @plist value '%1'").arg(String::fromStdString(id)));
+            Convert::logs.push_back(String(u"Could not find note for @plist value '%1'").arg(String::fromStdString(id)));
             continue;
         }
         plistChordRests.push_back(m_plistValueChordRests.at(plistValue));
@@ -876,13 +892,11 @@ void MeiImporter::setOrnamentAccid(engraving::Ornament* ornament, const Convert:
     if (ornament->hasIntervalAbove() && (ornamSt.accidTypeAbove != AccidentalType::NONE)) {
         Accidental* accidental = Factory::createAccidental(ornament);
         accidental->setAccidentalType(ornamSt.accidTypeAbove);
-        accidental->setParent(ornament);
         ornament->setAccidentalAbove(accidental);
     }
     if (ornament->hasIntervalBelow() && (ornamSt.accidTypeBelow != AccidentalType::NONE)) {
         Accidental* accidental = Factory::createAccidental(ornament);
         accidental->setAccidentalType(ornamSt.accidTypeBelow);
-        accidental->setParent(ornament);
         ornament->setAccidentalBelow(accidental);
     }
 }
@@ -895,7 +909,7 @@ void MeiImporter::readXmlId(engraving::EngravingItem* item, const std::string& m
         String valStr = xmlIdStr.remove(u"mscore-").replace('.', '/').replace('-', '+');
         EID eid = EID::fromStdString(valStr.toStdString());
         if (!eid.isValid()) {
-            Convert::logs.push_back(String("A valid MuseScore ID could not be extracted from '%1'").arg(xmlIdStr));
+            Convert::logs.push_back(String(u"A valid MuseScore ID could not be extracted from '%1'").arg(xmlIdStr));
         } else {
             item->setEID(eid);
         }
@@ -969,7 +983,7 @@ bool MeiImporter::readMeiHead(pugi::xml_node root)
     // the creator types commonly found in MusicXML
     persNames << u"arranger" << u"composer" << u"lyricist" << u"translator";
     for (String tagName : persNames) {
-        String xpath = String("//meiHead/fileDesc/titleStmt/respStmt/persName[@role='%1']").arg(tagName);
+        String xpath = String(u"//meiHead/fileDesc/titleStmt/respStmt/persName[@role='%1']").arg(tagName);
         pugi::xml_node persNameNode = root.select_node(xpath.toStdString().c_str()).node();
         if (persNameNode) {
             m_score->setMetaTag(tagName, String(persNameNode.text().as_string()));
@@ -1050,16 +1064,28 @@ bool MeiImporter::readScoreDef(pugi::xml_node scoreDefNode, bool isInitial)
 
     meiScoreDef.Read(scoreDefNode);
 
+    pugi::xml_node meterSigNode = scoreDefNode.child("meterSig");
+    if (meterSigNode) {
+        meiScoreDef.SetMeterCount(meiScoreDef.AttMeterSigDefaultLog::StrToMetercountPair(meterSigNode.attribute("count").value()));
+        meiScoreDef.SetMeterUnit(meterSigNode.attribute("unit").as_int());
+        meiScoreDef.SetMeterSym(meiScoreDef.AttMeterSigDefaultLog::StrToMetersign(meterSigNode.attribute("sym").value()));
+    }
     if (meiScoreDef.HasMeterSym() || meiScoreDef.HasMeterCount()) {
         m_timeSigs[SCOREDEF_IDX] = Convert::meterFromMEI(meiScoreDef, warning);
         if (warning) {
-            this->addLog("meter signature", scoreDefNode);
+            this->addLog("meter signature", meterSigNode ? meterSigNode : scoreDefNode);
         }
     }
     if (meiScoreDef.HasKeysig()) {
         m_keySigs[SCOREDEF_IDX] = Convert::keyFromMEI(meiScoreDef.GetKeysig(), warning);
         if (warning) {
             this->addLog("key signature", scoreDefNode);
+        }
+    } else if (pugi::xml_node keySigNode = scoreDefNode.child("keySig")) {
+        m_keySigs[SCOREDEF_IDX] = Convert::keyFromMEI(
+            meiScoreDef.AttKeySigDefaultLog::StrToKeysignature(keySigNode.attribute("sig").value()), warning);
+        if (warning) {
+            this->addLog("key signature", keySigNode);
         }
     }
 
@@ -1115,7 +1141,7 @@ bool MeiImporter::readPgHead(pugi::xml_node pgHeadNode)
         }
 
         if (!vBox) {
-            vBox = Factory::createTitleVBox(m_score->dummy()->system());
+            vBox = Factory::createTitleVBox(m_score);
         }
 
         Text* text = Factory::createText(vBox, textStyle);
@@ -1285,7 +1311,6 @@ bool MeiImporter::readStaffGrps(pugi::xml_node parentNode, int& staffSpan, int c
             staffSpan++;
             idx++;
         } else if (isNode(child.node(), u"staffGrp")) {
-            Staff* staff = m_score->staff(idx);
             libmei::StaffGrp meiStaffGrp;
             meiStaffGrp.Read(child.node());
             Convert::BracketStruct bracketSt = Convert::staffGrpFromMEI(meiStaffGrp);
@@ -1295,14 +1320,15 @@ bool MeiImporter::readStaffGrps(pugi::xml_node parentNode, int& staffSpan, int c
                         child.node().child("grpSym").attribute("symbol").value()));
             }
 
-            staff->setBracketType(column, bracketSt.bracketType);
+            staff_idx_t startIdx = idx;
+            EditStaffBrackets::setBracketType(m_score, startIdx, column, bracketSt.bracketType);
 
             int childStaffSpan = 0;
             // Recursive call
             success = success && this->readStaffGrps(child.node(), childStaffSpan, column + 1, idx);
 
             // Now we know the spanning of the group
-            staff->setBracketSpan(column, childStaffSpan);
+            EditStaffBrackets::setBracketSpan(m_score, startIdx, column, childStaffSpan);
             // We can also set the barline spanning - staff by staff since this is what MuseScore seems to do by default
             if (bracketSt.barLineSpan > 0) {
                 size_t staffIdxStart = idx - static_cast<size_t>(childStaffSpan);
@@ -1336,7 +1362,7 @@ bool MeiImporter::readSectionElements(pugi::xml_node parentNode)
     if (meiSection.HasRestart() && meiSection.GetRestart() == libmei::BOOLEAN_true) {
         MeasureBase* lastMeasureBase = !m_score->measures()->empty() ? m_score->measures()->last() : nullptr;
         if (lastMeasureBase) {
-            m_score->insertBox(ElementType::HBOX, lastMeasureBase);
+            m_score->insertBox(m_score->transactionManager()->currentOrDummyTransaction(), ElementType::HBOX, lastMeasureBase);
         }
     }
 
@@ -1423,7 +1449,7 @@ bool MeiImporter::readMeasure(pugi::xml_node measureNode)
     meiMeasure.Read(measureNode);
     Convert::MeasureStruct measureSt = Convert::measureFromMEI(meiMeasure, warning);
 
-    Measure* measure = Factory::createMeasure(m_score->dummy()->system());
+    Measure* measure = Factory::createMeasure(m_score);
     this->readXmlId(measure, meiMeasure.m_xmlId);
     measure->setTick(m_ticks);
     measure->setTimesig(m_currentTimeSig);
@@ -1441,11 +1467,11 @@ bool MeiImporter::readMeasure(pugi::xml_node measureNode)
         // The offset might be positive or negative
         // For example, two measure 9a and 9b, with the second with a -1 offset
         if (measureSt.n != m_lastMeasureN) {
-            measure->setNoOffset(measureSt.n - m_lastMeasureN);
+            measure->setMeasureNumberOffset(measureSt.n - m_lastMeasureN);
             m_lastMeasureN = measureSt.n;
         }
     }
-    measure->setIrregular(measureSt.irregular);
+    measure->setExcludeFromNumbering(measureSt.irregular);
 
     Fraction measureTicks(0, 1);
     success = success & this->readStaves(measureNode, measure, measureTicks);
@@ -1611,7 +1637,7 @@ bool MeiImporter::readLayers(pugi::xml_node parentNode, Measure* measure, int st
     for (pugi::xpath_node xpathNode : layers) {
         // We cannot have more than 4 voices in MuseScore
         if (i >= VOICES) {
-            Convert::logs.push_back(String("More than %1 layers in a staff in not supported. Their content will not be imported.").arg(
+            Convert::logs.push_back(String(u"More than %1 layers in a staff in not supported. Their content will not be imported.").arg(
                                         VOICES));
             break;
         }
@@ -1653,6 +1679,8 @@ bool MeiImporter::readElements(pugi::xml_node parentNode, Measure* measure, int 
             success = success && this->readChord(xpathNode.node(), measure, track, ticks);
         } else if (elementName == "clef" && !m_readingGraceNotes) {
             success = success && this->readClef(xpathNode.node(), measure, track, ticks);
+        } else if (elementName == "fTrem") {
+            success = success && this->readFTrem(xpathNode.node(), measure, track, ticks);
         } else if (elementName == "graceGrp" && !m_readingGraceNotes) {
             success = success && this->readGraceGrp(xpathNode.node(), measure, track, ticks);
         } else if (elementName == "mRest" && !m_readingGraceNotes) {
@@ -1710,11 +1738,49 @@ bool MeiImporter::readArtic(pugi::xml_node articNode, Chord* chord)
 
     Articulation* articulation = toArticulation(this->addToChordRest(meiArtic, nullptr, chord));
     if (!articulation) {
-        // Warning message given in MeiImporter::addSpanner
+        // Warning message given in MeiImporter::addToChordRest
         return true;
     }
 
     Convert::articFromMEI(articulation, meiArtic, warning);
+
+    if (articulation->symId() == SymId::noSym) {
+        // remove the articulation if it has no symbol
+        chord->remove(articulation);
+        delete articulation;
+    }
+
+    return true;
+}
+
+bool MeiImporter::readArtic(pugi::xml_node articNode, Note* note)
+{
+    IF_ASSERT_FAILED(note) {
+        return false;
+    }
+
+    bool warning = false;
+    libmei::Artic meiArtic;
+    meiArtic.Read(articNode);
+
+    Chord* chord = note->chord();
+    ChordLine* chordLine = nullptr;
+
+    if (meiArtic.HasArtic()
+        && (meiArtic.GetArtic().at(0) >= libmei::ARTICULATION_doit && meiArtic.GetArtic().at(0) < libmei::ARTICULATION_longfall)) {
+        chordLine = Factory::createChordLine(chord);
+    }
+
+    if (!chordLine) {
+        // Warning message given in MeiImporter::addToChordRest
+        return true;
+    }
+
+    this->readXmlId(chordLine, meiArtic.m_xmlId);
+    Convert::articFromMEI(chordLine, meiArtic, warning);
+    chordLine->setTrack(note->track());
+    chord->add(chordLine);
+    chordLine->setNote(note);
 
     return true;
 }
@@ -1793,10 +1859,13 @@ bool MeiImporter::readChord(pugi::xml_node chordNode, Measure* measure, int trac
     this->readArtics(chordNode, chord);
 
     if (!m_tremoloId.empty()) {
-        TremoloType ttype = Convert::stemModFromMEI(meiChord.GetStemMod());
-        if (isTremoloTwoChord(ttype)) {
-            NOT_SUPPORTED;
+        if (isNode(chordNode.parent(), u"fTrem")) {
+            TremoloTwoChord* tremolo = Factory::createTremoloTwoChord(chord);
+            m_uids->reg(tremolo, m_tremoloId);
+            tremolo->setTremoloType(m_tremoloType);
+            chord->add(tremolo);
         } else {
+            TremoloType ttype = Convert::stemModFromMEI(meiChord.GetStemMod());
             TremoloSingleChord* tremolo = Factory::createTremoloSingleChord(chord);
             this->readXmlId(tremolo, m_tremoloId);
             tremolo->setTremoloType(ttype);
@@ -1840,6 +1909,33 @@ bool MeiImporter::readClef(pugi::xml_node clefNode, Measure* measure, int track,
     segment->add(clef);
 
     return true;
+}
+
+/**
+ * Read a fTrem.
+ * Set MuseScore TremoloType.
+ */
+
+bool MeiImporter::readFTrem(pugi::xml_node fTremNode, Measure* measure, int track, Fraction& ticks)
+{
+    IF_ASSERT_FAILED(measure) {
+        return false;
+    }
+
+    bool success = true;
+
+    libmei::FTrem meiFTrem;
+    meiFTrem.Read(fTremNode);
+    m_tremoloId = meiFTrem.m_xmlId;
+
+    bool warning = false;
+    m_tremoloType = Convert::unitdurFromMEI(meiFTrem, warning);
+
+    success = readElements(fTremNode, measure, track, ticks);
+
+    m_tremoloId.clear();
+
+    return success;
 }
 
 /**
@@ -1991,10 +2087,13 @@ bool MeiImporter::readNote(pugi::xml_node noteNode, Measure* measure, int track,
         this->readArtics(noteNode, chord);
         this->readVerses(noteNode, chord);
         if (!m_tremoloId.empty()) {
-            TremoloType ttype = Convert::stemModFromMEI(meiNote.GetStemMod());
-            if (isTremoloTwoChord(ttype)) {
-                NOT_SUPPORTED;
+            if (isNode(noteNode.parent(), u"fTrem")) {
+                TremoloTwoChord* tremolo = Factory::createTremoloTwoChord(chord);
+                m_uids->reg(tremolo, m_tremoloId);
+                tremolo->setTremoloType(m_tremoloType);
+                chord->add(tremolo);
             } else {
+                TremoloType ttype = Convert::stemModFromMEI(meiNote.GetStemMod());
                 TremoloSingleChord* tremolo = Factory::createTremoloSingleChord(chord);
                 this->readXmlId(tremolo, m_tremoloId);
                 tremolo->setTremoloType(ttype);
@@ -2032,6 +2131,12 @@ bool MeiImporter::readNote(pugi::xml_node noteNode, Measure* measure, int track,
 
     note->setTrack(track);
     chord->add(note);
+
+    // read chord lines
+    pugi::xpath_node_set elements = noteNode.select_nodes("./artic");
+    for (pugi::xpath_node xpathNode : elements) {
+        this->readArtic(xpathNode.node(), note);
+    }
 
     return true;
 }
@@ -2127,7 +2232,6 @@ bool MeiImporter::readTuplet(pugi::xml_node tupletNode, Measure* measure, int tr
     }
 
     m_tuplet->setTrack(track);
-    m_tuplet->setParent(measure);
 
     success = readElements(tupletNode, measure, track, ticks);
 
@@ -2492,7 +2596,7 @@ bool MeiImporter::readF(pugi::xml_node fNode, engraving::FiguredBass* figuredBas
     FiguredBassItem* figuredBassItem = figuredBass->createItem(line);
     this->readXmlId(figuredBassItem, meiF.m_xmlId);
     figuredBassItem->setTrack(figuredBass->track());
-    figuredBassItem->setParent(figuredBass);
+    figuredBassItem->setOwnershipParent(figuredBass);
 
     StringList meiLines;
     size_t meiLine = 0;
@@ -2646,11 +2750,9 @@ bool MeiImporter::readGliss(pugi::xml_node glissNode, Measure* measure)
 
     Glissando* gliss = Factory::createGlissando(startNote);
     m_uids->reg(gliss, meiGliss.m_xmlId);
-    gliss->setAnchor(Spanner::Anchor::NOTE);
     gliss->setTick(startNote->chord()->tick());
     gliss->setStartElement(startNote);
     gliss->setTrack(startNote->track());
-    gliss->setParent(startNote);
     gliss->setGlissandoStyle(startNote->part()->instrument(startNote->tick())->glissandoStyle());
 
     const String glissText = String(glissNode.text().as_string());
@@ -2784,7 +2886,6 @@ bool MeiImporter::readLv(pugi::xml_node lvNode, Measure* measure)
     }
 
     LaissezVib* lv = Factory::createLaissezVib(note);
-    lv->setParent(note);
     note->score()->undoAddElement(lv);
     m_uids->reg(lv, meiLv.m_xmlId);
 
@@ -3030,7 +3131,7 @@ bool MeiImporter::readTie(pugi::xml_node tieNode, Measure* measure)
         return true;
     }
 
-    Tie* tie = new Tie(m_score->dummy());
+    Tie* tie = new Tie(startNote);
     this->readXmlId(tie, meiTie.m_xmlId);
     startNote->setTieFor(tie);
     tie->setStartNote(startNote);
@@ -3068,7 +3169,7 @@ bool MeiImporter::readTrill(pugi::xml_node trillNode, Measure* measure)
         Trill* trill = toTrill(this->addSpanner(meiTrill, measure, trillNode));
         if (trill) {
             // move ornament to spanner
-            ornament->parentItem()->remove(ornament);
+            ornament->ownershipParentItem()->remove(ornament);
             trill->setOrnament(ornament);
             // @color
             Convert::colorlineFromMEI(trill, meiTrill);
@@ -3448,7 +3549,7 @@ void MeiImporter::addTextToTitleFrame(VBox*& vBox, const String& str, TextStyleT
 {
     if (!str.isEmpty()) {
         if (vBox == nullptr) {
-            vBox = Factory::createTitleVBox(m_score->dummy()->system());
+            vBox = Factory::createTitleVBox(m_score);
         }
         Text* text = Factory::createText(vBox, textStyleType);
         text->setPlainText(str);
@@ -3487,17 +3588,19 @@ void MeiImporter::addSpannerEnds()
             endNote->addSpannerBack(gliss);
 
             // All other Spanners
-        } else if (spannerMapEntry.first->startCR()) {
-            ChordRest* chordRest = this->findEnd(spannerMapEntry.second, spannerMapEntry.first->startCR());
-            if (!chordRest) {
+        } else {
+            ControlElementPosition pos = this->findEnd(spannerMapEntry.second, spannerMapEntry.first);
+            if (!pos.measure) {
                 continue;
             }
-            spannerMapEntry.first->setTick2(chordRest->tick());
-            spannerMapEntry.first->setEndElement(chordRest);
-            spannerMapEntry.first->setTrack2(chordRest->track());
+            spannerMapEntry.first->setTick2(pos.tick);
+            spannerMapEntry.first->setEndElement(pos.chordRest);
+            spannerMapEntry.first->setTrack2(pos.track);
             if (spannerMapEntry.first->isOttava() || spannerMapEntry.first->isTrill()) {
                 // Set the tick2 to include the duration of the ChordRest
-                spannerMapEntry.first->setTick2(chordRest->endTick());
+                if (pos.chordRest) {
+                    spannerMapEntry.first->setTick2(pos.chordRest->endTick());
+                }
                 // Special handling of ottavas
                 if (spannerMapEntry.first->isOttava()) {
                     Ottava* ottava = toOttava(spannerMapEntry.first);

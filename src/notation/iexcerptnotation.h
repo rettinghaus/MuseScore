@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -20,15 +20,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef MU_NOTATION_IEXCERPTNOTATION_H
-#define MU_NOTATION_IEXCERPTNOTATION_H
+#pragma once
 
-#include "inotation.h"
+#include "async/notification.h"
+#include "types/string.h"
+
+#include "inotation_fwd.h"
 
 namespace mu::notation {
-class IExcerptNotation;
-using IExcerptNotationPtr = std::shared_ptr<IExcerptNotation>;
-
 class IExcerptNotation
 {
 public:
@@ -38,9 +37,9 @@ public:
     virtual bool isCustom() const = 0;
     virtual bool isEmpty() const = 0;
 
-    virtual QString name() const = 0;
-    virtual void setName(const QString& name) = 0; // not undoable
-    virtual void undoSetName(const QString& name) = 0; // undoable
+    virtual muse::String name() const = 0;
+    virtual void setName(const muse::String& name) = 0; // not undoable
+    virtual void undoSetName(const muse::String& name) = 0; // undoable
     virtual muse::async::Notification nameChanged() const = 0;
 
     virtual bool hasFileName() const = 0;
@@ -50,5 +49,3 @@ public:
     virtual IExcerptNotationPtr clone() const = 0;
 };
 }
-
-#endif // MU_NOTATION_IEXCERPTNOTATION_H

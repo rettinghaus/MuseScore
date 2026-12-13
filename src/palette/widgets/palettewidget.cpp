@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -41,8 +41,6 @@
 #include "translation.h"
 #include "types/bytearray.h"
 
-#include "actions/actiontypes.h"
-
 #include "draw/types/color.h"
 #include "draw/types/pen.h"
 
@@ -60,24 +58,29 @@
 #include "engraving/style/defaultstyle.h"
 #include "engraving/style/style.h"
 
+#include "notation/inotation.h"
+#include "notation/inotationinteraction.h"
+
 #include "notationscene/utilities/engravingitempreviewpainter.h"
 
 #include "internal/palettecelliconengine.h"
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse;
 using namespace muse::io;
 using namespace mu::palette;
 using namespace mu::engraving;
 using namespace muse::draw;
-using namespace muse::actions;
 
-PaletteWidget::PaletteWidget(QWidget* parent)
+PaletteWidget::PaletteWidget(QWidget* parent, bool setIocContext)
     : QWidget(parent), muse::Contextable(muse::iocCtxForQWidget(this))
 {
-    m_palette = std::make_shared<Palette>(iocContext());
+    if (setIocContext) {
+        m_palette = std::make_shared<Palette>(iocContext());
+    } else {
+        m_palette = std::make_shared<Palette>(nullptr);
+    }
 
     //! NOTE: need for accessibility
     m_palette->setParent(this);
@@ -86,6 +89,11 @@ PaletteWidget::PaletteWidget(QWidget* parent)
 
     setReadOnly(false);
     setMouseTracking(true);
+}
+
+void PaletteWidget::setIocContext()
+{
+    m_palette->setContext(iocContext());
 }
 
 void PaletteWidget::setPalette(PalettePtr palette)
@@ -179,9 +187,9 @@ PaletteCellPtr PaletteWidget::appendElement(ElementPtr element, const QString& n
     return cell;
 }
 
-PaletteCellPtr PaletteWidget::appendActionIcon(mu::engraving::ActionIconType type, ActionCode code)
+PaletteCellPtr PaletteWidget::appendActionIcon(mu::engraving::ActionIconType type)
 {
-    PaletteCellPtr cell = m_palette->appendActionIcon(type, code);
+    PaletteCellPtr cell = m_palette->appendActionIcon(type);
 
     setFixedHeight(heightForWidth(width()));
     updateGeometry();
@@ -431,6 +439,16 @@ void PaletteWidget::setUseDoubleClickForApplyingElements(bool val)
     m_useDoubleClickForApplyingElements = val;
 }
 
+bool PaletteWidget::ignoreInputEvents() const
+{
+    return m_ignoreInputEvents;
+}
+
+void PaletteWidget::setIgnoreInputEvents(bool val)
+{
+    m_ignoreInputEvents = val;
+}
+
 void PaletteWidget::applyCurrentElementToScore()
 {
     applyElementAtIndex(m_currentIdx);
@@ -447,7 +465,7 @@ void PaletteWidget::applyElementAtIndex(int index, Qt::KeyboardModifiers modifie
         return;
     }
 
-    auto notation = globalContext()->currentNotation();
+    notation::INotationPtr notation = projectSession()->currentNotation();
     if (!notation) {
         return;
     }
@@ -457,7 +475,23 @@ void PaletteWidget::applyElementAtIndex(int index, Qt::KeyboardModifiers modifie
         return;
     }
 
-    notation->interaction()->applyPaletteElement(cell->element.get(), modifiers);
+    mu::notation::INotationInteractionPtr interaction = notation->interaction();
+    mu::engraving::ElementPtr element = cell->element;
+
+    Ret ret = interaction->canApplyPaletteElement(element.get());
+    if (!ret) {
+        //! NOTE The element is applied once the user agrees, unless the notation is closed or changed meanwhile
+        std::weak_ptr<mu::notation::INotation> weakNotation = notation;
+        interactive()->askToContinue(ret).onResolve(this, [this, weakNotation, element, modifiers](bool proceed) {
+            mu::notation::INotationPtr notation = weakNotation.lock();
+            if (proceed && notation && notation == projectSession()->currentNotation()) {
+                notation->interaction()->applyPaletteElement(element.get(), mu::engraving::KeyboardModifiers(muse::Flag(int(modifiers))));
+            }
+        });
+        return;
+    }
+
+    interaction->applyPaletteElement(element.get(), mu::engraving::KeyboardModifiers(muse::Flag(int(modifiers))));
     mainWindow()->qWindow()->requestActivate();
 }
 
@@ -559,7 +593,7 @@ QRect PaletteWidget::rectForCellAt(int idx) const
 
 QPixmap PaletteWidget::pixmapForCellAt(int paletteIdx) const
 {
-    qreal _spatium = gpaletteScore->style().spatium();
+    qreal _spatium = paletteScoreProvider()->paletteScore()->style().spatium();
     qreal magS     = configuration()->paletteSpatium() * mag() * paletteScaling();
     qreal mag      = magS / _spatium;
 
@@ -569,7 +603,7 @@ QPixmap PaletteWidget::pixmapForCellAt(int paletteIdx) const
     }
 
     qreal cellMag = cell->mag * mag;
-    ElementPtr element = cell->element;
+    mu::engraving::ElementPtr element = cell->element;
 
     engravingRender()->layoutItem(element.get());
 
@@ -653,6 +687,10 @@ QSize PaletteWidget::sizeHint() const
 bool PaletteWidget::event(QEvent* ev)
 {
     if (!m_palette) {
+        return false;
+    }
+
+    if (m_ignoreInputEvents && ev->isInputEvent()) {
         return false;
     }
 
@@ -851,7 +889,7 @@ void PaletteWidget::dropEvent(QDropEvent* event)
         QList<QUrl> ul = event->mimeData()->urls();
         QUrl u = ul.front();
         if (u.scheme() == "file") {
-            auto image = std::make_shared<Image>(gpaletteScore->dummy());
+            auto image = std::make_shared<Image>(paletteScoreProvider()->paletteScore()->dummy());
             QString filePath(u.toLocalFile());
             image->loadFromFile(filePath);
             element = image;
@@ -867,22 +905,14 @@ void PaletteWidget::dropEvent(QDropEvent* event)
         ElementType type = EngravingItem::readType(xml, &dragOffset, &duration);
 
         if (type == ElementType::SYMBOL) {
-            auto symbol = std::make_shared<Symbol>(gpaletteScore->dummy());
+            auto symbol = std::make_shared<Symbol>(paletteScoreProvider()->paletteScore()->dummy());
             rw::RWRegister::reader()->readItem(symbol.get(), xml);
             element = symbol;
         } else {
-            element = std::shared_ptr<EngravingItem>(Factory::createItem(type, gpaletteScore->dummy()));
+            element = std::shared_ptr<EngravingItem>(Factory::createItem(type, paletteScoreProvider()->paletteScore()->dummy()));
             if (element) {
                 rw::RWRegister::reader()->readItem(element.get(), xml);
                 element->setTrack(0);
-
-                if (element->isActionIcon()) {
-                    ActionIcon* icon = toActionIcon(element.get());
-                    const muse::ui::UiAction& actionItem = actionsRegister()->action(icon->actionCode());
-                    if (actionItem.isValid()) {
-                        icon->setAction(icon->actionCode(), static_cast<char16_t>(actionItem.iconCode));
-                    }
-                }
             }
         }
     }
@@ -929,10 +959,11 @@ void PaletteWidget::resizeEvent(QResizeEvent* e)
 
 void PaletteWidget::paintEvent(QPaintEvent* /*event*/)
 {
-    qreal _spatium = gpaletteScore->style().spatium();
+    auto paletteScore = paletteScoreProvider()->paletteScore();
+    qreal _spatium = paletteScore->style().spatium();
     qreal magS     = configuration()->paletteSpatium() * mag() * paletteScaling();
     qreal mag      = magS / _spatium;
-    gpaletteScore->style().setSpatium(gpaletteScore->style().defaultSpatium());
+    paletteScore->style().setSpatium(paletteScore->style().defaultSpatium());
 
     muse::draw::Painter painter(this, "palette");
     painter.setAntialiasing(true);
@@ -1018,7 +1049,7 @@ void PaletteWidget::paintEvent(QPaintEvent* /*event*/)
             Font font(painter.font());
             font.setPixelSize(uiConfiguration()->fontSize(muse::ui::FontSizeType::BODY));
             painter.setFont(font);
-            painter.drawText(rShift, Qt::AlignLeft | Qt::AlignTop, tag);
+            painter.drawText(rShift, AlignLeft | AlignTop, {}, tag);
         }
 
         muse::draw::Pen pen(linesColor);

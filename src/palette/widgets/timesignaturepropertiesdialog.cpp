@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -30,6 +30,10 @@
 #include "engraving/dom/score.h"
 #include "engraving/dom/timesig.h"
 
+#include "notation/inotation.h"
+#include "notation/inotationinteraction.h"
+#include "notation/inotationundostack.h" // IWYU pragma: keep
+
 #include "ui/view/musicalsymbolcodes.h"
 #include "ui/view/widgetstatestore.h"
 
@@ -45,10 +49,20 @@ using namespace mu::engraving;
 //---------------------------------------------------------
 
 TimeSignaturePropertiesDialog::TimeSignaturePropertiesDialog(QWidget* parent)
-    : QDialog(parent), muse::Contextable(muse::iocCtxForQWidget(this))
+    : muse::ui::WidgetDialog(parent)
 {
     setObjectName(TIME_SIGNATURE_PROPERTIES_DIALOG_NAME);
     setupUi(this);
+}
+
+TimeSignaturePropertiesDialog::~TimeSignaturePropertiesDialog()
+{
+    delete m_editedTimeSig;
+}
+
+void TimeSignaturePropertiesDialog::classBegin()
+{
+    groups->classBegin();
 
     QString musicalFontFamily = QString::fromStdString(uiConfiguration()->musicalFontFamily());
     int musicalFontSize = uiConfiguration()->musicalFontSize();
@@ -114,14 +128,16 @@ TimeSignaturePropertiesDialog::TimeSignaturePropertiesDialog(QWidget* parent)
         SymId::mensuralProlation2,  // tempus perfectum, prol. imperfecta
         SymId::mensuralProlation3,  // tempus perfectum, prol. imperfecta, dimin.
         SymId::mensuralProlation4,  // tempus perfectum, prol. perfecta, dimin.
-        SymId::mensuralProlation5,  // tempus imperf. prol. perfecta
-        SymId::mensuralProlation7,  // tempus imperf., prol. imperfecta, reversed
-        SymId::mensuralProlation8,  // tempus imperf., prol. perfecta, dimin.
-        SymId::mensuralProlation10, // tempus imperf., prol imperfecta, dimin., reversed
-        SymId::mensuralProlation11, // tempus inperf., prol. perfecta, reversed
+        SymId::mensuralProlation5,  // tempus imperf., prol. perfecta
+        SymId::mensuralProlation6,  // tempus imperf., prol. imperfecta
+        SymId::mensuralProlation7,  // tempus imperf., prol. imperfecta, dimin. 1
+        SymId::mensuralProlation8,  // tempus imperf., prol. imperfecta, dimin. 2
+        SymId::mensuralProlation9,  // tempus imperf., prol. imperfecta, dimin. 3
+        SymId::mensuralProlation10, // tempus imperf., prol. imperfecta, dimin. 4
+        SymId::mensuralProlation11, // tempus imperf., prol. imperfecta, dimin. 5
     };
 
-    IEngravingFontPtr symbolFont = gpaletteScore->engravingFont();
+    IEngravingFontPtr symbolFont = paletteScoreProvider()->paletteScore()->engravingFont();
 
     otherCombo->clear();
     otherCombo->setStyleSheet(QString("QComboBox { font-family: \"%1 Text\"; font-size: %2px; max-height: 30px } ")
@@ -153,11 +169,6 @@ TimeSignaturePropertiesDialog::TimeSignaturePropertiesDialog(QWidget* parent)
         g = Groups::endings(m_editedTimeSig->sig()); // initialize with default
     }
     groups->setSig(m_editedTimeSig->sig(), g, m_editedTimeSig->numeratorString(), m_editedTimeSig->denominatorString());
-}
-
-TimeSignaturePropertiesDialog::~TimeSignaturePropertiesDialog()
-{
-    delete m_editedTimeSig;
 }
 
 void TimeSignaturePropertiesDialog::showEvent(QShowEvent* event)
@@ -232,12 +243,12 @@ void TimeSignaturePropertiesDialog::accept()
 
     m_originTimeSig->triggerLayoutAll();
     notation->undoStack()->commitChanges();
-    notation->notationChanged().notify();
+    notation->notationChanged().send(muse::RectF());
 
     QDialog::accept();
 }
 
 INotationPtr TimeSignaturePropertiesDialog::notation() const
 {
-    return globalContext()->currentNotation();
+    return projectSession()->currentNotation();
 }

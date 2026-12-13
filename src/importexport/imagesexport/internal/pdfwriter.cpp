@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,10 +22,11 @@
 
 #include "pdfwriter.h"
 
-#include <QPdfWriter>
 #include <QBuffer>
+#include <QPdfWriter>
 
-#include "engraving/dom/masterscore.h"
+#include "notation/inotation.h"
+#include "notation/inotationpainting.h"
 
 #include "log.h"
 
@@ -42,7 +43,7 @@ std::vector<INotationWriter::UnitType> PdfWriter::supportedUnitTypes() const
     return { UnitType::PER_PART, UnitType::MULTI_PART };
 }
 
-Ret PdfWriter::write(INotationPtr notation, io::IODevice& destinationDevice, const Options& options)
+Ret PdfWriter::writeSync(INotationPtr notation, io::IODevice& destinationDevice, const Options& options)
 {
     UnitType unitType = unitTypeFromOptions(options);
     IF_ASSERT_FAILED(unitType == UnitType::PER_PART) {
@@ -58,7 +59,7 @@ Ret PdfWriter::write(INotationPtr notation, io::IODevice& destinationDevice, con
     buf.open(QIODevice::WriteOnly);
 
     QPdfWriter pdfWriter(&buf);
-    preparePdfWriter(pdfWriter, notation->projectWorkTitleAndPartName(), notation->painting()->pageSizeInch().toQSizeF());
+    preparePdfWriter(pdfWriter, notation->projectWorkTitleAndPartName().toQString(), notation->painting()->pageSizeInch().toQSizeF());
 
     Painter painter(&pdfWriter, "pdfwriter");
     if (!painter.isActive()) {
@@ -89,7 +90,7 @@ Ret PdfWriter::write(INotationPtr notation, io::IODevice& destinationDevice, con
     return true;
 }
 
-Ret PdfWriter::writeList(const INotationPtrList& notations, io::IODevice& destinationDevice, const Options& options)
+Ret PdfWriter::writeListSync(const INotationPtrList& notations, io::IODevice& destinationDevice, const Options& options)
 {
     IF_ASSERT_FAILED(!notations.empty()) {
         return make_ret(Ret::Code::UnknownError);
@@ -110,7 +111,7 @@ Ret PdfWriter::writeList(const INotationPtrList& notations, io::IODevice& destin
     buf.open(QIODevice::WriteOnly);
 
     QPdfWriter pdfWriter(&buf);
-    preparePdfWriter(pdfWriter, firstNotation->projectWorkTitle(), firstNotation->painting()->pageSizeInch().toQSizeF());
+    preparePdfWriter(pdfWriter, firstNotation->projectWorkTitle().toQString(), firstNotation->painting()->pageSizeInch().toQSizeF());
 
     Painter painter(&pdfWriter, "pdfwriter");
     if (!painter.isActive()) {

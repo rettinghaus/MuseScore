@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -22,6 +22,8 @@
 
 #include <gtest/gtest.h>
 
+#include "engraving/dom/hairpin.h"
+#include "engraving/dom/linkedobjects.h"
 #include "engraving/dom/chord.h"
 #include "engraving/dom/excerpt.h"
 #include "engraving/dom/factory.h"
@@ -35,19 +37,20 @@
 #include "engraving/dom/staff.h"
 #include "engraving/dom/system.h"
 #include "engraving/editing/editexcerpt.h"
-
-#include "engraving/api/v1/score.h"
-#include "engraving/api/v1/elements.h"
+#include "engraving/editing/transaction/transaction.h"
+#include "engraving/editing/transaction/undostack.h"
 
 #include "utils/scorerw.h"
 #include "utils/scorecomp.h"
 
 using namespace mu::engraving;
 
-static const String SPANNERS_DATA_DIR("spanners_data/");
+static const muse::io::path_t SPANNERS_DATA_DIR("spanners_data/");
 
 class Engraving_SpannersTests : public ::testing::Test
 {
+public:
+    void linkedHairpinRangeRoundTrip(bool existingIds);
 };
 
 //---------------------------------------------------------
@@ -60,94 +63,95 @@ TEST_F(Engraving_SpannersTests, spanners01)
     Glissando* gliss;
 
     MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "glissando01.mscx");
-    EXPECT_TRUE(score);
+    ASSERT_TRUE(score);
 
     // SIMPLE CASE: GLISSANDO FROM A NOTE TO THE FOLLOWING
     // go to top note of first chord
     Measure* msr   = score->firstMeasure();
-    EXPECT_TRUE(msr);
+    ASSERT_TRUE(msr);
     Segment* seg   = msr->findSegment(SegmentType::ChordRest, Fraction(0, 1));
-    EXPECT_TRUE(seg);
+    ASSERT_TRUE(seg);
     Chord* chord = toChord(seg->element(0));
-    EXPECT_TRUE(chord);
+    ASSERT_TRUE(chord);
     EXPECT_EQ(chord->type(), ElementType::CHORD);
     Note* note  = chord->upNote();
-    EXPECT_TRUE(note);
+    ASSERT_TRUE(note);
     // drop a glissando on note
     gliss             = new Glissando(score->dummy());   // create a new element each time, as drop() will eventually delete it
     dropData.pos      = note->pagePos();
     dropData.dropElement  = gliss;
-    note->drop(dropData);
+    note->drop(score->transactionManager()->currentOrDummyTransaction(), dropData);
 
     // GLISSANDO FROM TOP STAFF TO BOTTOM STAFF
     // go to top note of first chord of next measure
     msr   = msr->nextMeasure();
-    EXPECT_TRUE(msr);
+    ASSERT_TRUE(msr);
     seg   = msr->first();
-    EXPECT_TRUE(seg);
+    ASSERT_TRUE(seg);
     chord = toChord(seg->element(0));     // voice 0 of staff 0
-    EXPECT_TRUE(chord);
+    ASSERT_TRUE(chord);
     EXPECT_EQ(chord->type(), ElementType::CHORD);
     note  = chord->upNote();
-    EXPECT_TRUE(note);
+    ASSERT_TRUE(note);
     // drop a glissando on note
     gliss             = new Glissando(score->dummy());
     dropData.pos      = note->pagePos();
     dropData.dropElement  = gliss;
-    note->drop(dropData);
+    note->drop(score->transactionManager()->currentOrDummyTransaction(), dropData);
 
     // GLISSANDO FROM BOTTOM STAFF TO TOP STAFF
     // go to bottom note of first chord of next measure
     msr   = msr->nextMeasure();
-    EXPECT_TRUE(msr);
+    ASSERT_TRUE(msr);
     seg   = msr->first();
-    EXPECT_TRUE(seg);
+    ASSERT_TRUE(seg);
     chord = toChord(seg->element(4));     // voice 0 of staff 1
-    EXPECT_TRUE(chord);
+    ASSERT_TRUE(chord);
     EXPECT_EQ(chord->type(), ElementType::CHORD);
     note  = chord->upNote();
-    EXPECT_TRUE(note);
+    ASSERT_TRUE(note);
     // drop a glissando on note
     gliss             = new Glissando(score->dummy());
     dropData.pos      = note->pagePos();
     dropData.dropElement  = gliss;
-    note->drop(dropData);
+    note->drop(score->transactionManager()->currentOrDummyTransaction(), dropData);
 
     // GLISSANDO OVER INTERVENING NOTES IN ANOTHER VOICE
     // go to top note of first chord of next measure
     msr   = msr->nextMeasure();
-    EXPECT_TRUE(msr);
+    ASSERT_TRUE(msr);
     seg   = msr->first();
-    EXPECT_TRUE(seg);
+    ASSERT_TRUE(seg);
     chord = toChord(seg->element(0));     // voice 0 of staff 0
-    EXPECT_TRUE(chord);
+    ASSERT_TRUE(chord);
     EXPECT_EQ(chord->type(), ElementType::CHORD);
     note  = chord->upNote();
-    EXPECT_TRUE(note);
+    ASSERT_TRUE(note);
     // drop a glissando on note
     gliss             = new Glissando(score->dummy());
     dropData.pos      = note->pagePos();
     dropData.dropElement  = gliss;
-    note->drop(dropData);
+    note->drop(score->transactionManager()->currentOrDummyTransaction(), dropData);
 
     // GLISSANDO OVER INTERVENING NOTES IN ANOTHER STAFF
     // go to top note of first chord of next measure
+    ASSERT_TRUE(msr->nextMeasure());
     msr   = msr->nextMeasure()->nextMeasure();
-    EXPECT_TRUE(msr);
+    ASSERT_TRUE(msr);
     seg   = msr->first();
-    EXPECT_TRUE(seg);
+    ASSERT_TRUE(seg);
     chord = toChord(seg->element(0));     // voice 0 of staff 0
-    EXPECT_TRUE(chord);
+    ASSERT_TRUE(chord);
     EXPECT_EQ(chord->type(), ElementType::CHORD);
     note  = chord->upNote();
-    EXPECT_TRUE(note);
+    ASSERT_TRUE(note);
     // drop a glissando on note
     gliss             = new Glissando(score->dummy());
     dropData.pos      = note->pagePos();
     dropData.dropElement  = gliss;
-    note->drop(dropData);
+    note->drop(score->transactionManager()->currentOrDummyTransaction(), dropData);
 
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"glissando01.mscx", SPANNERS_DATA_DIR + u"glissando01-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "glissando01.mscx", SPANNERS_DATA_DIR + "glissando01-ref.mscx"));
     delete score;
 }
 
@@ -160,10 +164,10 @@ TEST_F(Engraving_SpannersTests, spanners01)
 //---------------------------------------------------------
 TEST_F(Engraving_SpannersTests, spanners02)
 {
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"glissando-crossstaff01.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "glissando-crossstaff01.mscx");
+    ASSERT_TRUE(score);
 
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"glissando-crossstaff01.mscx", SPANNERS_DATA_DIR + u"glissando-crossstaff01-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "glissando-crossstaff01.mscx", SPANNERS_DATA_DIR + "glissando-crossstaff01-ref.mscx"));
     delete score;
 }
 
@@ -175,69 +179,71 @@ TEST_F(Engraving_SpannersTests, spanners03)
     EditData dropData(0);
     Glissando* gliss;
 
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"glissando-graces01.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "glissando-graces01.mscx");
+    ASSERT_TRUE(score);
 
     // GLISSANDO FROM MAIN NOTE TO AFTER-GRACE
     // go to top note of first chord
     Measure* msr   = score->firstMeasure();
-    EXPECT_TRUE(msr);
+    ASSERT_TRUE(msr);
     Segment* seg   = msr->findSegment(SegmentType::ChordRest, Fraction(0, 1));
-    EXPECT_TRUE(seg);
+    ASSERT_TRUE(seg);
     Chord* chord = toChord(seg->element(0));
-    EXPECT_TRUE(chord);
+    ASSERT_TRUE(chord);
     EXPECT_EQ(chord->type(), ElementType::CHORD);
     Note* note  = chord->upNote();
-    EXPECT_TRUE(note);
+    ASSERT_TRUE(note);
     // drop a glissando on note
     gliss             = new Glissando(score->dummy());   // create a new element each time, as drop() will eventually delete it
     dropData.pos      = note->pagePos();
     dropData.dropElement  = gliss;
-    note->drop(dropData);
+    note->drop(score->transactionManager()->currentOrDummyTransaction(), dropData);
 
     // GLISSANDO FROM AFTER-GRACE TO BEFORE-GRACE OF NEXT CHORD
     // go to last after-grace of chord and drop a glissando on it
     Chord* grace = chord->graceNotesAfter().back();
-    EXPECT_TRUE(grace);
+    ASSERT_TRUE(grace);
     EXPECT_EQ(grace->type(), ElementType::CHORD);
     note              = grace->upNote();
-    EXPECT_TRUE(note);
+    ASSERT_TRUE(note);
     gliss             = new Glissando(score->dummy());
     dropData.pos      = note->pagePos();
     dropData.dropElement  = gliss;
-    note->drop(dropData);
+    note->drop(score->transactionManager()->currentOrDummyTransaction(), dropData);
 
     // GLISSANDO FROM MAIN NOTE TO BEFORE-GRACE OF NEXT CHORD
     // go to next chord
     seg               = seg->nextCR(0);
-    EXPECT_TRUE(seg);
+    ASSERT_TRUE(seg);
     chord             = toChord(seg->element(0));
-    EXPECT_TRUE(chord);
+    ASSERT_TRUE(chord);
     EXPECT_EQ(chord->type(), ElementType::CHORD);
     note              = chord->upNote();
-    EXPECT_TRUE(note);
+    ASSERT_TRUE(note);
     gliss             = new Glissando(score->dummy());
     dropData.pos      = note->pagePos();
     dropData.dropElement  = gliss;
-    note->drop(dropData);
+    note->drop(score->transactionManager()->currentOrDummyTransaction(), dropData);
 
     // GLISSANDO FROM BEFORE-GRACE TO MAIN NOTE
     // go to next chord
     seg               = seg->nextCR(0);
-    EXPECT_TRUE(seg);
+    ASSERT_TRUE(seg);
     chord             = toChord(seg->element(0));
-    EXPECT_TRUE(chord && chord->isChord());
+    ASSERT_TRUE(chord);
+    ASSERT_TRUE(chord->isChord());
     // go to its last before-grace note
     grace             = chord->graceNotesBefore().back();
-    EXPECT_TRUE(grace && grace->isChord());
+    ASSERT_TRUE(grace);
+    EXPECT_TRUE(grace->isChord());
     note              = grace->upNote();
-    EXPECT_TRUE(note);
+    ASSERT_TRUE(note);
     gliss             = new Glissando(score->dummy());
     dropData.pos      = note->pagePos();
     dropData.dropElement  = gliss;
-    note->drop(dropData);
+    note->drop(score->transactionManager()->currentOrDummyTransaction(), dropData);
 
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"glissando-graces01.mscx", SPANNERS_DATA_DIR + u"glissando-graces01-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "glissando-graces01.mscx", SPANNERS_DATA_DIR + "glissando-graces01-ref.mscx"));
     delete score;
 }
 
@@ -247,8 +253,8 @@ TEST_F(Engraving_SpannersTests, spanners03)
 
 TEST_F(Engraving_SpannersTests, spanners04)
 {
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"glissando-cloning01.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "glissando-cloning01.mscx");
+    ASSERT_TRUE(score);
 
     // add a linked staff to the existing staff
     // (copied and adapted from void MuseScore::editInstrList() in mscore/instrdialog.cpp)
@@ -265,7 +271,7 @@ TEST_F(Engraving_SpannersTests, spanners04)
     score->undoInsertStaff(newStaff, 1, false);
     Excerpt::cloneStaff(oldStaff, newStaff);
 
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"glissando-cloning01.mscx", SPANNERS_DATA_DIR + u"glissando-cloning01-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "glissando-cloning01.mscx", SPANNERS_DATA_DIR + "glissando-cloning01-ref.mscx"));
     delete score;
 }
 
@@ -276,8 +282,8 @@ TEST_F(Engraving_SpannersTests, spanners04)
 
 TEST_F(Engraving_SpannersTests, DISABLED_spanners05)
 {
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"glissando-cloning02.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "glissando-cloning02.mscx");
+    ASSERT_TRUE(score);
 
     // create parts
     // (copied and adapted from void TestParts::createParts() in mtest/libmscore/parts/tst_parts.cpp)
@@ -293,7 +299,7 @@ TEST_F(Engraving_SpannersTests, DISABLED_spanners05)
 
     score->Score::undo(new AddExcerpt(ex));
 
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"glissando-cloning02.mscx", SPANNERS_DATA_DIR + u"glissando-cloning02-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "glissando-cloning02.mscx", SPANNERS_DATA_DIR + "glissando-cloning02-ref.mscx"));
     delete score;
 }
 
@@ -308,24 +314,25 @@ TEST_F(Engraving_SpannersTests, spanners06)
     Glissando* gliss;
 
     MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "glissando-cloning03.mscx");
-    EXPECT_TRUE(score);
+    ASSERT_TRUE(score);
 
     // DROP A GLISSANDO ON FIRST NOTE
     Measure* msr   = score->firstMeasure();
-    EXPECT_TRUE(msr);
+    ASSERT_TRUE(msr);
     Segment* seg   = msr->findSegment(SegmentType::ChordRest, Fraction(0, 1));
-    EXPECT_TRUE(seg);
+    ASSERT_TRUE(seg);
     Chord* chord = toChord(seg->element(0));
-    EXPECT_TRUE(chord && chord->isChord());
+    ASSERT_TRUE(chord);
+    ASSERT_TRUE(chord->isChord());
     Note* note  = chord->upNote();
-    EXPECT_TRUE(note);
+    ASSERT_TRUE(note);
     // drop a glissando on note
     gliss             = new Glissando(score->dummy());
     dropData.pos      = note->pagePos();
     dropData.dropElement  = gliss;
-    note->drop(dropData);
+    note->drop(score->transactionManager()->currentOrDummyTransaction(), dropData);
 
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"glissando-cloning03.mscx", SPANNERS_DATA_DIR + u"glissando-cloning03-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "glissando-cloning03.mscx", SPANNERS_DATA_DIR + "glissando-cloning03-ref.mscx"));
     delete score;
 }
 
@@ -339,25 +346,26 @@ TEST_F(Engraving_SpannersTests, spanners07)
     EditData dropData(0);
     Glissando* gliss;
 
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"glissando-cloning04.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "glissando-cloning04.mscx");
+    ASSERT_TRUE(score);
 
     // DROP A GLISSANDO ON FIRST NOTE
     Measure* msr   = score->firstMeasure();
-    EXPECT_TRUE(msr);
+    ASSERT_TRUE(msr);
     Segment* seg   = msr->findSegment(SegmentType::ChordRest, Fraction(0, 1));
-    EXPECT_TRUE(seg);
+    ASSERT_TRUE(seg);
     Chord* chord = toChord(seg->element(0));
-    EXPECT_TRUE(chord && chord->isChord());
+    ASSERT_TRUE(chord);
+    ASSERT_TRUE(chord->isChord());
     Note* note  = chord->upNote();
-    EXPECT_TRUE(note);
+    ASSERT_TRUE(note);
     // drop a glissando on note
     gliss             = new Glissando(score->dummy());
     dropData.pos      = note->pagePos();
     dropData.dropElement  = gliss;
-    note->drop(dropData);
+    note->drop(score->transactionManager()->currentOrDummyTransaction(), dropData);
 
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"glissando-cloning04.mscx", SPANNERS_DATA_DIR + u"glissando-cloning04-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "glissando-cloning04.mscx", SPANNERS_DATA_DIR + "glissando-cloning04-ref.mscx"));
     delete score;
 }
 
@@ -372,25 +380,26 @@ TEST_F(Engraving_SpannersTests, spanners07)
 
 TEST_F(Engraving_SpannersTests, spanners09)
 {
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"lyricsline02.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "lyricsline02.mscx");
+    ASSERT_TRUE(score);
+    EXPECT_TRUE(ScoreRW::saveScore(score, "lyricsline02-before.mscx"));
 
     // DELETE SECOND MEASURE AND VERIFY
     Measure* msr   = score->firstMeasure();
-    EXPECT_TRUE(msr);
+    ASSERT_TRUE(msr);
     msr = msr->nextMeasure();
-    EXPECT_TRUE(msr);
-    score->startCmd(TranslatableString::untranslatable("Engraving spanners tests"));
-    score->select(msr);
-    score->cmdTimeDelete();
-    score->endCmd();
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"lyricsline02.mscx", SPANNERS_DATA_DIR + u"lyricsline02-ref.mscx"));
+    ASSERT_TRUE(msr);
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving spanners tests"), [&](Transaction& tx) {
+        score->select(msr);
+        score->cmdTimeDelete(tx);
+    });
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "lyricsline02.mscx", SPANNERS_DATA_DIR + "lyricsline02-ref.mscx"));
 
     // UNDO AND VERIFY
     EditData ed;
     score->undoStack()->undo(&ed);
     score->doLayout();   // measure needs to be renumbered
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"lyricsline02.mscx", SPANNERS_DATA_DIR + u"lyricsline02.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "lyricsline02.mscx", "lyricsline02-before.mscx", /*compareWithSavedFile*/ true));
     delete score;
 }
 
@@ -405,25 +414,26 @@ TEST_F(Engraving_SpannersTests, spanners09)
 
 TEST_F(Engraving_SpannersTests, spanners10)
 {
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"lyricsline03.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "lyricsline03.mscx");
+    ASSERT_TRUE(score);
+    EXPECT_TRUE(ScoreRW::saveScore(score, "lyricsline03-before.mscx"));
 
     // DELETE SECOND MEASURE AND VERIFY
     Measure* msr   = score->firstMeasure();
-    EXPECT_TRUE(msr);
+    ASSERT_TRUE(msr);
     msr = msr->nextMeasure();
-    EXPECT_TRUE(msr);
-    score->startCmd(TranslatableString::untranslatable("Engraving spanners tests"));
-    score->select(msr);
-    score->cmdTimeDelete();
-    score->endCmd();
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"lyricsline03.mscx", SPANNERS_DATA_DIR + u"lyricsline03-ref.mscx"));
+    ASSERT_TRUE(msr);
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving spanners tests"), [&](Transaction& tx) {
+        score->select(msr);
+        score->cmdTimeDelete(tx);
+    });
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "lyricsline03.mscx", SPANNERS_DATA_DIR + "lyricsline03-ref.mscx"));
 
     // UNDO AND VERIFY
     EditData ed;
     score->undoStack()->undo(&ed);
     score->doLayout();   // measure needs to be renumbered
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"lyricsline03.mscx", SPANNERS_DATA_DIR + u"lyricsline03.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "lyricsline03.mscx", "lyricsline03-before.mscx", /*compareWithSavedFile*/ true));
     delete score;
 }
 
@@ -438,25 +448,26 @@ TEST_F(Engraving_SpannersTests, spanners10)
 
 TEST_F(Engraving_SpannersTests, spanners11)
 {
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"lyricsline04.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "lyricsline04.mscx");
+    ASSERT_TRUE(score);
+    EXPECT_TRUE(ScoreRW::saveScore(score, "lyricsline04-before.mscx"));
 
     // DELETE SECOND MEASURE AND VERIFY
     Measure* msr   = score->firstMeasure();
-    EXPECT_TRUE(msr);
+    ASSERT_TRUE(msr);
     msr = msr->nextMeasure();
-    EXPECT_TRUE(msr);
-    score->startCmd(TranslatableString::untranslatable("Engraving spanners tests"));
-    score->select(msr);
-    score->cmdTimeDelete();
-    score->endCmd();
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"lyricsline04.mscx", SPANNERS_DATA_DIR + u"lyricsline04-ref.mscx"));
+    ASSERT_TRUE(msr);
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving spanners tests"), [&](Transaction& tx) {
+        score->select(msr);
+        score->cmdTimeDelete(tx);
+    });
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "lyricsline04.mscx", SPANNERS_DATA_DIR + "lyricsline04-ref.mscx"));
 
     // UNDO AND VERIFY
     EditData ed;
     score->undoStack()->undo(&ed);
     score->doLayout();   // measure needs to be renumbered
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"lyricsline04.mscx", SPANNERS_DATA_DIR + u"lyricsline04.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "lyricsline04.mscx", "lyricsline04-before.mscx", /*compareWithSavedFile*/ true));
     delete score;
 }
 
@@ -471,25 +482,26 @@ TEST_F(Engraving_SpannersTests, spanners11)
 
 TEST_F(Engraving_SpannersTests, spanners12)
 {
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"lyricsline05.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "lyricsline05.mscx");
+    ASSERT_TRUE(score);
+    EXPECT_TRUE(ScoreRW::saveScore(score, "lyricsline05-before.mscx"));
 
     // DELETE SECOND MEASURE AND VERIFY
     Measure* msr   = score->firstMeasure();
-    EXPECT_TRUE(msr);
+    ASSERT_TRUE(msr);
     msr = msr->nextMeasure();
-    EXPECT_TRUE(msr);
-    score->startCmd(TranslatableString::untranslatable("Engraving spanners tests"));
-    score->select(msr);
-    score->cmdTimeDelete();
-    score->endCmd();
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"lyricsline05.mscx", SPANNERS_DATA_DIR + u"lyricsline05-ref.mscx"));
+    ASSERT_TRUE(msr);
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving spanners tests"), [&](Transaction& tx) {
+        score->select(msr);
+        score->cmdTimeDelete(tx);
+    });
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "lyricsline05.mscx", SPANNERS_DATA_DIR + "lyricsline05-ref.mscx"));
 
     // UNDO AND VERIFY
     EditData ed;
     score->undoStack()->undo(&ed);
     score->doLayout();   // measure needs to be renumbered
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"lyricsline05.mscx", SPANNERS_DATA_DIR + u"lyricsline05.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "lyricsline05.mscx", "lyricsline05-before.mscx", /*compareWithSavedFile*/ true));
     delete score;
 }
 
@@ -501,33 +513,36 @@ TEST_F(Engraving_SpannersTests, spanners12)
 
 TEST_F(Engraving_SpannersTests, DISABLED_spanners13)
 {
-    EditData dropData(0);
     LayoutBreak* brk;
 
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"lyricsline06.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "lyricsline06.mscx");
+    ASSERT_TRUE(score);
+    EXPECT_TRUE(ScoreRW::saveScore(score, "lyricsline06-before.mscx"));
 
     // DROP A BREAK AT FIRST MEASURE AND VERIFY
     Measure* msr   = score->firstMeasure();
-    EXPECT_TRUE(msr);
-    brk = Factory::createLayoutBreak(score->dummy()->measure());
+    ASSERT_TRUE(msr);
+    brk = Factory::createLayoutBreak(score->dummy());
     brk->setLayoutBreakType(LayoutBreakType::LINE);
+
+    EditData dropData(0);
     dropData.pos      = msr->pagePos();
     dropData.dropElement  = brk;
-    score->startCmd(TranslatableString::untranslatable("Engraving spanners tests"));
-    msr->drop(dropData);
-    score->endCmd();
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving spanners tests"), [&](Transaction& tx) {
+        msr->drop(tx, dropData);
+    });
+
     // VERIFY SEGMENTS IN SYSTEMS AND THEN SCORE
     for (System* sys : score->systems()) {
         EXPECT_TRUE(sys->spannerSegments().size() == 1);
     }
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"lyricsline06.mscx", SPANNERS_DATA_DIR + u"lyricsline06-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "lyricsline06.mscx", SPANNERS_DATA_DIR + "lyricsline06-ref.mscx"));
 
     // UNDO AND VERIFY
     EditData ed;
     score->undoStack()->undo(&ed);
     score->doLayout();        // systems need to be re-computed
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"lyricsline06.mscx", SPANNERS_DATA_DIR + u"lyricsline06.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "lyricsline06.mscx", "lyricsline06-before.mscx", /*compareWithSavedFile*/ true));
     delete score;
 }
 
@@ -538,8 +553,8 @@ TEST_F(Engraving_SpannersTests, DISABLED_spanners13)
 
 TEST_F(Engraving_SpannersTests, DISABLED_spanners14)
 {
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"glissando-cloning05.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "glissando-cloning05.mscx");
+    ASSERT_TRUE(score);
 
     // create parts
     // (copied and adapted from void TestParts::createParts() in mtest/libmscore/parts/tst_parts.cpp)
@@ -555,7 +570,7 @@ TEST_F(Engraving_SpannersTests, DISABLED_spanners14)
 //      nscore->setName(parts.front()->partName());
 
     score->Score::undo(new AddExcerpt(ex));
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"glissando-cloning05.mscx", SPANNERS_DATA_DIR + u"glissando-cloning05-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "glissando-cloning05.mscx", SPANNERS_DATA_DIR + "glissando-cloning05-ref.mscx"));
     delete score;
 }
 
@@ -566,8 +581,8 @@ TEST_F(Engraving_SpannersTests, DISABLED_spanners14)
 
 TEST_F(Engraving_SpannersTests, spanners15)
 {
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"linecolor01.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "linecolor01.mscx");
+    ASSERT_TRUE(score);
 
     for (auto it = score->spanner().cbegin(); it != score->spanner().cend(); ++it) {
         Spanner* spanner = (*it).second;
@@ -579,7 +594,7 @@ TEST_F(Engraving_SpannersTests, spanners15)
         }
     }
 
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"linecolor01.mscx", SPANNERS_DATA_DIR + u"linecolor01-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "linecolor01.mscx", SPANNERS_DATA_DIR + "linecolor01-ref.mscx"));
     delete score;
 }
 
@@ -590,57 +605,77 @@ TEST_F(Engraving_SpannersTests, spanners15)
 
 TEST_F(Engraving_SpannersTests, spanners16)
 {
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"smallstaff01.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "smallstaff01.mscx");
+    ASSERT_TRUE(score);
 
-    EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"smallstaff01.mscx", SPANNERS_DATA_DIR + u"smallstaff01-ref.mscx"));
+    EXPECT_TRUE(ScoreComp::saveCompareScore(score, "smallstaff01.mscx", SPANNERS_DATA_DIR + "smallstaff01-ref.mscx"));
     delete score;
 }
 
-//---------------------------------------------------------
-///  spanners17
-///   Test Plugin API score.spanners property
-///   Verify that score.spanners exposes all spanners in the score
-//---------------------------------------------------------
-
-TEST_F(Engraving_SpannersTests, spanners17_pluginAPI_scoreSpanners)
+void Engraving_SpannersTests::linkedHairpinRangeRoundTrip(bool existingIds)
 {
-    // Load a score file
-    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + u"glissando01.mscx");
-    EXPECT_TRUE(score);
+    MasterScore* score = ScoreRW::readScore(SPANNERS_DATA_DIR + "linked-hairpin-range.mscx");
+    ASSERT_TRUE(score);
+    Hairpin* hairpin = Factory::createHairpin(score->dummy());
+    hairpin->setTrack(0);
+    hairpin->setTrack2(0);
+    hairpin->setTick(Fraction(0, 1));
+    hairpin->setTicks(Fraction(2, 1));
+    score->addSpanner(hairpin);
+    Staff* staff = score->staff(0);
+    Staff* linkedStaff = Factory::createStaff(staff->part());
+    linkedStaff->initFromStaffType(staff->staffType(Fraction(0, 1)));
+    score->undoInsertStaff(linkedStaff, 1, false);
+    Excerpt::cloneStaff(staff, linkedStaff);
+    score->doLayout();
 
-    // Create Plugin API wrapper for the score
-    apiv1::Score apiScore(score);
+    auto deleteRange = [&](Measure* measure) {
+        score->transactionManager()->transaction(TranslatableString::untranslatable("Shorten linked hairpins"), [&](Transaction& tx) {
+            score->select(measure, SelectType::SINGLE, 0);
+            score->select(measure, SelectType::RANGE, 1);
+            score->cmdDeleteSelection(tx);
+        });
+    };
+    deleteRange(score->firstMeasure());
+    score->undoRedo(true, nullptr);
+    score->undoRedo(false, nullptr);
+    score->undoRedo(true, nullptr);
+    deleteRange(score->firstMeasure()->nextMeasure());
+    score->undoRedo(true, nullptr);
+    score->undoRedo(false, nullptr);
 
-    // Get spanners using Plugin API
-    QQmlListProperty<apiv1::Spanner> scoreSpanners = apiScore.spanners();
-
-    // Basic sanity checks: the property should return a valid list
-    EXPECT_NE(scoreSpanners.count, nullptr);
-    EXPECT_NE(scoreSpanners.at, nullptr);
-
-    int spannerCount = scoreSpanners.count(&scoreSpanners);
-    EXPECT_GE(spannerCount, 0) << "Count should be non-negative";
-
-    // Get spanners directly from the score for comparison
-    auto domSpanners = score->spannerList();
-
-    // The Plugin API should expose the same number of spanners
-    EXPECT_EQ(spannerCount, (int)domSpanners.size())
-        << "Plugin API should expose all spanners from the score";
-
-    // Verify each spanner can be accessed and has valid properties
-    for (int i = 0; i < spannerCount; i++) {
-        auto* item = scoreSpanners.at(&scoreSpanners, i);
-        apiv1::Spanner* apiItem = qobject_cast<apiv1::Spanner*>(item);
-        EXPECT_TRUE(apiItem != nullptr) << "Spanner " << i << " should be a valid Spanner";
-
-        if (apiItem && apiItem->spanner()) {
-            // Verify we can access the track property (spanners have tracks)
-            track_idx_t track = apiItem->spanner()->track();
-            EXPECT_GE(track, 0) << "Spanner " << i << " should have a valid track";
+    ASSERT_EQ(score->spannerMap().map().size(), 2u);
+    Spanner* first = score->spannerMap().map().begin()->second;
+    ASSERT_TRUE(first->links());
+    EXPECT_NE(first->links()->mainElement(), first);
+    if (existingIds) {
+        for (const auto& entry : score->spannerMap().map()) {
+            entry.second->assignNewEID();
         }
     }
-
+    ASSERT_TRUE(ScoreRW::saveScore(score, "linked-hairpin-range-test.mscx"));
+    MasterScore* reopened = ScoreRW::readScore("linked-hairpin-range-test.mscx", true);
+    ASSERT_TRUE(reopened);
+    ASSERT_EQ(reopened->spannerMap().map().size(), 2u);
+    for (const auto& entry : reopened->spannerMap().map()) {
+        Spanner* spanner = entry.second;
+        EXPECT_EQ(spanner->type(), ElementType::HAIRPIN);
+        EXPECT_EQ(spanner->tick(), Fraction(0, 1));
+        EXPECT_EQ(spanner->ticks(), Fraction(1, 1));
+        ASSERT_TRUE(spanner->links());
+        EXPECT_EQ(spanner->links()->size(), 2u);
+        EXPECT_EQ(spanner->links(), reopened->spannerMap().map().begin()->second->links());
+    }
+    delete reopened;
     delete score;
+}
+
+TEST_F(Engraving_SpannersTests, linkedHairpinRangeFirstSave)
+{
+    linkedHairpinRangeRoundTrip(false);
+}
+
+TEST_F(Engraving_SpannersTests, linkedHairpinRangeExistingIds)
+{
+    linkedHairpinRangeRoundTrip(true);
 }

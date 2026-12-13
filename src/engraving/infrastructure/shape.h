@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2023 MuseScore Limited
+ * Copyright (C) 2023 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,11 +27,13 @@
 #include <optional>
 
 #include "draw/types/geometry.h"
+#include "draw/types/transform.h"
 
 #include "engraving/types/types.h"
 
 namespace muse::draw {
 class Painter;
+class Transform;
 }
 
 namespace mu::engraving {
@@ -113,6 +115,10 @@ public:
     void add(const RectF& r, const EngravingItem* p) { add(ShapeElement(r, p)); }
     void add(const RectF& r) { add(ShapeElement(r)); }
 
+    // Approximate a line/path by a chain of rects of at most `maxStep` length each, padded by `halfWidth`
+    void addLine(const PointF& p1, const PointF& p2, double halfWidth, double maxStep, const EngravingItem* p);
+    void addPath(const PainterPath& path, double halfWidth, double maxStep, const EngravingItem* p);
+
     void remove(const RectF&);
     void remove(const Shape&);
     template<typename Predicate>
@@ -149,6 +155,8 @@ public:
     Shape adjusted(double xp1, double yp1, double xp2, double yp2) const;
     Shape& pad(double p);
     Shape padded(double p) const;
+    Shape& transform(const muse::draw::Transform& t);
+    Shape transformed(const muse::draw::Transform& t);
 
     const RectF& bbox() const;
     double minVerticalDistance(const Shape&, double minHorizontalClearance = 0.0) const;
@@ -159,6 +167,8 @@ public:
     double right() const;
     double top() const;
     double bottom() const;
+    double width() const;
+    double height() const;
     double topAtX(double x) const;
     double bottomAtX(double x) const;
     double rightMostEdgeAtHeight(double yAbove, double yBelow) const;

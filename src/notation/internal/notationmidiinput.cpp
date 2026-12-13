@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -19,23 +19,35 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #include "notationmidiinput.h"
 
+#ifndef NO_QT_SUPPORT
 #include <QGuiApplication>
+#endif
 
-#include "engraving/dom/masterscore.h"
-#include "engraving/dom/segment.h"
-#include "engraving/dom/tie.h"
-#include "engraving/dom/score.h"
-#include "engraving/dom/note.h"
-#include "engraving/dom/factory.h"
-
-#include "notationtypes.h"
-
+#include "containers.h"
 #include "defer.h"
+
+#include "midi/miditypes.h"
+
+#include "engraving/dom/factory.h"
+#include "engraving/dom/note.h"
+#include "engraving/dom/score.h"
+#include "engraving/dom/segment.h"
+#include "engraving/editing/noteinput.h"
+#include "engraving/editing/transaction/transaction.h"
+
+#include "notation/inotationnoteinput.h"
+#include "notation/inotationselection.h" // IWYU pragma: keep
+
+#include "playback/playbackcommands.h"
+#include "notation/notationcommands.h"
+
 #include "log.h"
 
 using namespace mu::notation;
+using namespace mu::engraving;
 
 static constexpr int PROCESS_INTERVAL = 20;
 
@@ -65,14 +77,21 @@ NotationMidiInput::NotationMidiInput(IGetScore* getScore, INotationInteractionPt
     : muse::Contextable(iocCtx), m_getScore(getScore),
     m_notationInteraction(notationInteraction), m_undoStack(undoStack)
 {
-    QObject::connect(&m_processTimer, &QTimer::timeout, [this]() { doProcessEvents(); });
+}
 
-    m_realtimeTimer.setTimerType(Qt::PreciseTimer);
-    QObject::connect(&m_realtimeTimer, &QTimer::timeout, [this]() { doRealtimeAdvance(); });
+void NotationMidiInput::startTimer(TimerPtr& timer, int intervalMs, std::function<void()> callback, bool singleShot)
+{
+    //! NOTE Each timer always has the same callback, so it is subscribed once.
+    //!      It must not be replaced on restart, because the timer can be restarted from its own callback.
+    if (!timer) {
+        timer = std::make_unique<muse::Timer>(std::chrono::milliseconds(intervalMs));
+        timer->onTimeout(this, std::move(callback));
+    }
 
-    m_extendNoteTimer.setTimerType(Qt::PreciseTimer);
-    m_extendNoteTimer.setSingleShot(true);
-    QObject::connect(&m_extendNoteTimer, &QTimer::timeout, [this]() { doExtendCurrentNote(); });
+    timer->stop();
+    timer->setInterval(std::chrono::milliseconds(intervalMs));
+    timer->setSingleShot(singleShot);
+    timer->start();
 }
 
 void NotationMidiInput::onMidiEventReceived(const muse::midi::Event& event)
@@ -96,8 +115,8 @@ void NotationMidiInput::onMidiEventReceived(const muse::midi::Event& event)
     if (muse::contains(ACCEPTED_OPCODES, event.opcode())) {
         m_eventsQueue.push_back(event);
 
-        if (!m_processTimer.isActive()) {
-            m_processTimer.start(PROCESS_INTERVAL);
+        if (!m_processTimer || !m_processTimer->isActive()) {
+            startTimer(m_processTimer, PROCESS_INTERVAL, [this]() { doProcessEvents(); }, false);
         }
     }
 }
@@ -118,7 +137,7 @@ void NotationMidiInput::onRealtimeAdvance()
         enableMetronome();
         doRealtimeAdvance();
     } else if (isRealtimeAuto()) {
-        if (m_realtimeTimer.isActive()) {
+        if (isRealtimeTimerActive()) {
             stopRealtime();
             disableMetronome();
         } else {
@@ -129,7 +148,7 @@ void NotationMidiInput::onRealtimeAdvance()
     }
 }
 
-mu::engraving::Score* NotationMidiInput::score() const
+Score* NotationMidiInput::score() const
 {
     IF_ASSERT_FAILED(m_getScore) {
         return nullptr;
@@ -142,14 +161,16 @@ void NotationMidiInput::doProcessEvents()
 {
     DEFER {
         m_eventsQueue.clear();
-        m_processTimer.stop();
+        if (m_processTimer) {
+            m_processTimer->stop();
+        }
     };
 
     if (m_eventsQueue.empty()) {
         return;
     }
 
-    const mu::engraving::Score* sc = score();
+    const Score* sc = score();
     if (!sc || sc->noStaves()) {
         return;
     }
@@ -189,8 +210,9 @@ void NotationMidiInput::doProcessEvents()
 
         const bool chord = i != 0;
         const bool noteOn = opcode == muse::midi::Event::Opcode::NoteOn;
-        if (!chord && noteOn && !m_realtimeTimer.isActive() && isRealtimeAuto()) {
-            m_extendNoteTimer.start(configuration()->delayBetweenNotesInRealTimeModeMilliseconds());
+        if (!chord && noteOn && !isRealtimeTimerActive() && isRealtimeAuto()) {
+            startTimer(m_extendNoteTimer, configuration()->delayBetweenNotesInRealTimeModeMilliseconds(),
+                       [this]() { doExtendCurrentNote(); }, true);
             enableMetronome();
             doRealtimeAdvance();
         }
@@ -212,6 +234,16 @@ void NotationMidiInput::doProcessEvents()
 
         const std::vector<const EngravingItem*> elements(notesOn.begin(), notesOn.end());
         playbackController()->playElements(elements, makeNoteOnParams(useDurationAndVelocity), true);
+
+        if (isNoteInput && useDurationAndVelocity) {
+            // The MIDI velocity is only needed to render the note-on event above.
+            // Don't keep it in the score: otherwise it is copied to new notes
+            // when the held note gets tied/regrouped in real-time input (see #35745)
+            for (const Note* note : notesOn) {
+                const_cast<Note*>(note)->setUserVelocity(0);
+            }
+        }
+
         m_notesReceivedChannel.send(notesOn);
     }
 
@@ -234,7 +266,7 @@ void NotationMidiInput::startNoteInputIfNeed()
 
     if (configuration()->startNoteInputAtSelectedNoteRestWhenPressingMidiKey()) {
         if (m_notationInteraction->selection()->elementsSelected(NOTE_REST_TYPES) && containsNoteOn()) {
-            dispatcher()->dispatch("note-input");
+            commandsDispatcher()->dispatch(ToggleNoteInputDefaultCommand {});
         }
     }
 }
@@ -261,13 +293,13 @@ void NotationMidiInput::addNoteEventsToInputState()
         const muse::midi::Event::Opcode opcode = event.opcode();
 
         if (opcode == muse::midi::Event::Opcode::NoteOn) {
-            NoteVal nval = score()->noteVal(event.note(), staffIdx, useWrittenPitch);
+            NoteVal nval = NoteInput::noteVal(score(), event.note(), staffIdx, useWrittenPitch);
             nval.velocityOverride = event.velocity7();
             notesOn.push_back(nval);
             m_holdingNotesInInputByDuration = true;
         } else if (opcode == muse::midi::Event::Opcode::NoteOff) {
             if (useVelocityAndDuration) {
-                notesOff.push_back(score()->noteVal(event.note(), staffIdx, useWrittenPitch));
+                notesOff.push_back(NoteInput::noteVal(score(), event.note(), staffIdx, useWrittenPitch));
             }
             m_holdingNotesInInputByDuration = false;
         } else if (opcode == muse::midi::Event::Opcode::ControlChange || opcode == muse::midi::Event::Opcode::PitchBend) {
@@ -297,17 +329,13 @@ void NotationMidiInput::addNoteEventsToInputState()
 
 Note* NotationMidiInput::addNoteToScore(const muse::midi::Event& e)
 {
-    mu::engraving::Score* sc = score();
+    Score* sc = score();
 
-    mu::engraving::MidiInputEvent inputEv;
-    inputEv.pitch = e.note();
-    inputEv.velocity = e.velocity7();
+    const int pitch = e.note();
 
-    sc->activeMidiPitches().remove_if([&inputEv](const mu::engraving::MidiInputEvent& val) {
-        return inputEv.pitch == val.pitch;
-    });
+    muse::remove(m_activeMidiPitches, pitch);
 
-    const mu::engraving::InputState& is = sc->inputState();
+    const InputState& is = sc->inputState();
     if (!is.noteEntryMode()) {
         return nullptr;
     }
@@ -317,7 +345,8 @@ Note* NotationMidiInput::addNoteToScore(const muse::midi::Event& e)
     }
 
     DEFER {
-        m_undoStack->commitChanges();
+        // e.g. a waiting tuplet that doesn't fit
+        m_notationInteraction->showError(m_undoStack->commitChanges());
     };
 
     m_undoStack->prepareChanges(muse::TranslatableString("undoableAction", "Enter note"));
@@ -330,7 +359,7 @@ Note* NotationMidiInput::addNoteToScore(const muse::midi::Event& e)
 
             const Chord* chord = is.cr()->isChord() ? engraving::toChord(is.cr()) : nullptr;
             if (chord) {
-                Note* n = chord->findNote(inputEv.pitch);
+                Note* n = chord->findNote(pitch);
                 if (n) {
                     sc->deleteItem(n->tieBack());
                     sc->deleteItem(n);
@@ -341,23 +370,26 @@ Note* NotationMidiInput::addNoteToScore(const muse::midi::Event& e)
         return nullptr;
     }
 
-    if (sc->activeMidiPitches().empty()) {
-        inputEv.chord = false;
-    } else {
-        inputEv.chord = true;
-    }
+    bool addToChord = !m_activeMidiPitches.empty();
 
     // holding shift while inputting midi will add the new pitch to the prior existing chord
+#ifndef NO_QT_SUPPORT
     if (QGuiApplication::queryKeyboardModifiers() & Qt::ShiftModifier) {
-        mu::engraving::EngravingItem* cr = is.lastSegment()->element(is.track());
+        EngravingItem* cr = is.lastSegment()->element(is.track());
         if (cr && cr->isChord()) {
-            inputEv.chord = true;
+            addToChord = true;
         }
     }
+#else
+    //! TODO Get the Shift state from the host (without Qt), see S2.3 in the plan
+#endif
 
-    mu::engraving::Note* note = sc->addMidiPitch(inputEv.pitch, inputEv.chord, configuration()->midiUseWrittenPitch().val);
+    Note* note = NoteInput::addMidiPitch(sc->transactionManager()->currentOrDummyTransaction(), sc, pitch,
+                                         addToChord, configuration()->midiUseWrittenPitch().val);
 
-    sc->activeMidiPitches().push_back(inputEv);
+    if (note) {
+        m_activeMidiPitches.push_back(pitch);
+    }
 
     if (is.cr()) {
         m_notationInteraction->showItem(is.cr());
@@ -372,21 +404,19 @@ Note* NotationMidiInput::makePreviewNote(const muse::midi::Event& e)
         return nullptr;
     }
 
-    mu::engraving::Score* score = this->score();
-    const mu::engraving::InputState& inputState = score->inputState();
-    Segment* seg = inputState.lastSegment() ? inputState.lastSegment() : score->dummy()->segment();
+    Score* score = this->score();
+    const InputState& inputState = score->inputState();
+    const engraving::DummyParentOr<Segment> seg = engraving::parentOrDummy(inputState.lastSegment(), score->dummy());
 
     Chord* chord = engraving::Factory::createChord(seg);
-    chord->setParent(seg);
 
     const ChordRest* cr = inputState.cr();
-    const mu::engraving::staff_idx_t staffIdx = cr ? engraving::track2staff(cr->track()) : 0;
+    const staff_idx_t staffIdx = cr ? engraving::track2staff(cr->track()) : 0;
 
     Note* note = engraving::Factory::createNote(chord);
-    note->setParent(chord);
     note->setStaffIdx(staffIdx);
 
-    engraving::NoteVal nval = score->noteVal(e.note(), staffIdx, configuration()->midiUseWrittenPitch().val);
+    engraving::NoteVal nval = NoteInput::noteVal(score, e.note(), staffIdx, configuration()->midiUseWrittenPitch().val);
     note->setNval(nval);
 
     return note;
@@ -401,7 +431,7 @@ void NotationMidiInput::triggerControllers(const ControllerEventMap& events)
         { muse::midi::SUSTAIN_PEDAL_CONTROLLER, muse::mpe::ControllerChangeEvent::SustainPedalOnOff },
     };
 
-    const mu::engraving::InputState& is = score()->inputState();
+    const InputState& is = score()->inputState();
 
     for (const auto& pair : events) {
         const muse::midi::Event& e = pair.second;
@@ -433,7 +463,7 @@ void NotationMidiInput::releasePlayingNotes(const std::vector<int>& pitches)
     const bool useWrittenPitch = configuration()->midiUseWrittenPitch().val;
 
     for (int pitch : pitches) {
-        const NoteVal nval = score()->noteVal(pitch, staffIdx, useWrittenPitch);
+        const NoteVal nval = NoteInput::noteVal(score(), pitch, staffIdx, useWrittenPitch);
 
         auto it = m_playingNotes.find(nval.pitch);
         if (it == m_playingNotes.end()) {
@@ -463,7 +493,7 @@ void NotationMidiInput::enableMetronome()
         return;
     }
 
-    dispatcher()->dispatch("metronome");
+    commandsDispatcher()->dispatch(mu::playback::ToggleMetronomeCommand {});
     m_shouldDisableMetronome = true;
 }
 
@@ -473,25 +503,33 @@ void NotationMidiInput::disableMetronome()
         return;
     }
 
-    dispatcher()->dispatch("metronome");
+    commandsDispatcher()->dispatch(mu::playback::ToggleMetronomeCommand {});
 
     m_shouldDisableMetronome = false;
 }
 
+bool NotationMidiInput::isRealtimeTimerActive() const
+{
+    return m_realtimeTimer && m_realtimeTimer->isActive();
+}
+
 void NotationMidiInput::runRealtime()
 {
-    m_realtimeTimer.start(configuration()->delayBetweenNotesInRealTimeModeMilliseconds());
+    startTimer(m_realtimeTimer, configuration()->delayBetweenNotesInRealTimeModeMilliseconds(),
+               [this]() { doRealtimeAdvance(); }, false);
 }
 
 void NotationMidiInput::stopRealtime()
 {
-    m_realtimeTimer.stop();
+    if (m_realtimeTimer) {
+        m_realtimeTimer->stop();
+    }
 }
 
 void NotationMidiInput::doRealtimeAdvance()
 {
-    if (!isRealtime() || !isNoteInputMode() || (!m_allowRealtimeRests && m_getScore->score()->activeMidiPitches().empty())) {
-        if (m_realtimeTimer.isActive()) {
+    if (!isRealtime() || !isNoteInputMode() || (!m_allowRealtimeRests && m_activeMidiPitches.empty())) {
+        if (isRealtimeTimerActive()) {
             stopRealtime();
         }
 
@@ -501,26 +539,26 @@ void NotationMidiInput::doRealtimeAdvance()
         return;
     }
 
-    const mu::engraving::InputState& is = m_getScore->score()->inputState();
+    const InputState& is = m_getScore->score()->inputState();
     playbackController()->playMetronome(is.tick().ticks());
 
-    QTimer::singleShot(100, Qt::PreciseTimer, [this]() {
-        m_undoStack->prepareChanges(muse::TranslatableString("undoableAction", "Realtime advance"));
-        m_getScore->score()->realtimeAdvance(configuration()->midiUseWrittenPitch().val);
-        m_undoStack->commitChanges();
-    });
+    startTimer(m_realtimeAdvanceTimer, 100, [this]() {
+        m_undoStack->transaction(muse::TranslatableString("undoableAction", "Realtime advance"), [this](Transaction& tx) {
+            NoteInput::realtimeAdvance(tx, score(), configuration()->midiUseWrittenPitch().val, m_activeMidiPitches);
+        });
+    }, true);
 
     if (isRealtimeManual()) {
         int metronomeDuration = 500;
-        QTimer::singleShot(metronomeDuration, Qt::PreciseTimer, [this]() {
+        startTimer(m_disableMetronomeTimer, metronomeDuration, [this]() {
             disableMetronome();
-        });
+        }, true);
     }
 }
 
 void NotationMidiInput::doExtendCurrentNote()
 {
-    if (!isNoteInputMode() || m_realtimeTimer.isActive()) {
+    if (!isNoteInputMode() || isRealtimeTimerActive()) {
         return;
     }
 

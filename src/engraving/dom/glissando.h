@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -42,13 +42,13 @@ class GlissandoSegment final : public LineSegment
     DECLARE_CLASSOF(ElementType::GLISSANDO_SEGMENT)
 
 public:
-    GlissandoSegment(Glissando* sp, System* parent);
+    GlissandoSegment(Glissando* sp);
 
     Glissando* glissando() const { return toGlissando(spanner()); }
 
     GlissandoSegment* clone() const override { return new GlissandoSegment(*this); }
 
-    EngravingObject* propertyDelegate(Pid) const override;
+    PropertyDelegate resolvePropertyDelegate(Pid) const override;
 };
 
 //---------------------------------------------------------
@@ -75,8 +75,10 @@ public:
     static constexpr double GLISS_PALETTE_WIDTH = 4.0;
     static constexpr double GLISS_PALETTE_HEIGHT = 4.0;
 
-    Glissando(EngravingItem* parent);
+    Glissando(DummyParentOr<Note> parent);
     Glissando(const Glissando&);
+
+    Anchor anchor() const override { return Anchor::NOTE; }
 
     static Note* guessInitialNote(Chord* chord);
 
@@ -85,8 +87,9 @@ public:
 
     // overridden inherited methods
     Glissando* clone() const override { return new Glissando(*this); }
+    void setOwnershipParent(DummyParentOr<Note> parent) { EngravingItem::setOwnershipParent(parent); }
 
-    LineSegment* createLineSegment(System* parent) override;
+    LineSegment* createLineSegment() override;
 
     bool allowTimeAnchor() const override { return false; }
 
@@ -99,6 +102,9 @@ public:
     TranslatableString subtypeUserName() const override;
 
     static bool pitchSteps(const Spanner* spanner, std::vector<int>& pitchOffsets);
+
+protected:
+    bool isInSpannerMap() const override { return false; }
 
 private:
 

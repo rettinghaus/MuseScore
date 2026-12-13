@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,25 +26,27 @@
 
 #include "../../dom/score.h"
 #include "../../dom/repeatlist.h"
-#include "../../dom/tempo.h"
+#include "../../dom/tempotimeline.h"
 
 #include "../../types/constants.h"
 
 namespace mu::engraving {
 inline muse::mpe::timestamp_t timestampFromTicks(const Score* score, const int tick)
 {
-    return score->repeatList().utick2utime(tick) * 1000000;
+    return score->tempoTimeline().utick2utime(tick) * 1000000;
 }
 
 inline int timestampToTick(const Score* score, const muse::mpe::timestamp_t timestamp)
 {
-    return score->repeatList().utime2utick(timestamp / 1000000.f);
+    return score->tempoTimeline().utime2utick(timestamp / 1000000.0);
 }
 
-inline muse::mpe::duration_t pauseUs(const Score* score, const int tick)
+// Returns the pause at `tick` in microseconds, or 0
+inline muse::mpe::duration_t pauseUs(const Score* score, const int tick, const int tickPositionOffset)
 {
-    double secs = score->tempomap()->pauseSecs(tick);
-    return muse::RealIsNull(secs) ? 0 : secs* 1000000;
+    const PausesMap& pauses = score->tempoTimeline().pauses();
+    const auto pauseIt = pauses.find(tick + tickPositionOffset);
+    return pauseIt == pauses.end() ? 0 : pauseIt->second* 1000000;
 }
 
 inline muse::mpe::duration_t durationFromStartAndEndTick(const Score* score, const int startTick, const int endTick,
@@ -52,7 +54,7 @@ inline muse::mpe::duration_t durationFromStartAndEndTick(const Score* score, con
 {
     muse::mpe::timestamp_t startTimestamp = timestampFromTicks(score, startTick + tickPositionOffset);
     muse::mpe::timestamp_t endTimestamp = timestampFromTicks(score, endTick + tickPositionOffset);
-    muse::mpe::duration_t pause = pauseUs(score, endTick);
+    muse::mpe::duration_t pause = pauseUs(score, endTick, tickPositionOffset);
 
     return endTimestamp - startTimestamp - pause;
 }
@@ -70,7 +72,7 @@ inline muse::mpe::TimestampAndDuration timestampAndDurationFromStartAndDurationT
     int startTickWithOffset = startTick + tickPositionOffset;
     muse::mpe::timestamp_t startTimestamp = timestampFromTicks(score, startTickWithOffset);
     muse::mpe::timestamp_t endTimestamp = timestampFromTicks(score, startTickWithOffset + durationTicks);
-    muse::mpe::duration_t pause = pauseUs(score, startTick + durationTicks);
+    muse::mpe::duration_t pause = pauseUs(score, startTick + durationTicks, tickPositionOffset);
     muse::mpe::duration_t duration = endTimestamp - startTimestamp - pause;
 
     return { startTimestamp, duration };
@@ -79,7 +81,7 @@ inline muse::mpe::TimestampAndDuration timestampAndDurationFromStartAndDurationT
 inline muse::mpe::duration_t durationFromTempoAndTicks(const double beatsPerSecond, const int durationTicks,
                                                        const int ticksPerBeat = Constants::DIVISION)
 {
-    float beatsNumber = static_cast<float>(durationTicks) / static_cast<float>(ticksPerBeat);
+    const double beatsNumber = static_cast<double>(durationTicks) / static_cast<double>(ticksPerBeat);
 
     return (beatsNumber / beatsPerSecond) * 1000000;
 }

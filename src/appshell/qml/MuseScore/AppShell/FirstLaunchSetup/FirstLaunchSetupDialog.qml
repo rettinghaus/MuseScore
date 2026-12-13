@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -32,14 +32,23 @@ StyledDialogView {
     title: qsTrc("appshell/gettingstarted", "Getting started")
 
     contentWidth: 576
-    contentHeight: 384
+    contentHeight: 416
 
     margins: 20
 
     readonly property Page currentPage: pageLoader.item as Page
 
+    property bool isCloseApproved: false
+
     FirstLaunchSetupModel {
         id: model
+
+        onCloseRequested: {
+            //! NOTE Closing calls onAboutToClose again, so the close is approved first,
+            //! and it is closed after the current handler returns
+            root.isCloseApproved = true
+            Qt.callLater(root.hide)
+        }
     }
 
     Component.onCompleted: {
@@ -47,18 +56,13 @@ StyledDialogView {
     }
 
     onAboutToClose: function(closeEvent) {
-        if (model.canFinish) {
-            model.finish()
+        if (root.isCloseApproved) {
             return
         }
 
-        let shouldClose = model.askAboutClosingEarly()
-        if (!shouldClose) {
-            closeEvent.accepted = false
-            return
-        }
-
-        model.finish()
+        //! NOTE The model decides, and asks to close when it can
+        closeEvent.accepted = false
+        model.onAboutToClose()
     }
 
     ColumnLayout {

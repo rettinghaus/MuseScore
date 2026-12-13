@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -20,9 +20,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "mscxcompat.h"
-
-#include "io/file.h"
-#include "io/buffer.h"
 
 #include "engraving/engravingerrors.h"
 #include "../rw/mscloader.h"
@@ -55,8 +52,7 @@ Ret mu::engraving::compat::loadMsczOrMscx(MasterScore* score, const io::path_t& 
     score->setFileInfoProvider(std::make_shared<LocalFileInfoProvider>(path));
 
     MscLoader scoreReader;
-    SettingsCompat audioSettings;
-    return scoreReader.loadMscz(score, reader, audioSettings, ignoreVersionError);
+    return scoreReader.loadMscz(score, reader, nullptr, ignoreVersionError);
 }
 
 Ret mu::engraving::compat::loadMsczOrMscx(EngravingProjectPtr project, const io::path_t& path, bool ignoreVersionError)
@@ -78,6 +74,5 @@ Ret mu::engraving::compat::loadMsczOrMscx(EngravingProjectPtr project, const io:
 
     project->setFileInfoProvider(std::make_shared<LocalFileInfoProvider>(path));
 
-    SettingsCompat settingsCompat;
-    return project->loadMscz(reader, settingsCompat, ignoreVersionError);
+    return project->loadMscz(reader, nullptr, ignoreVersionError);
 }

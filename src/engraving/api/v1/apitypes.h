@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -26,9 +26,11 @@
 
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/chord.h"
+#include "engraving/dom/fret.h"
 #include "engraving/dom/guitarbend.h"
 #include "engraving/dom/hairpin.h"
 #include "engraving/dom/harmony.h"
+#include "engraving/dom/measure.h"
 #include "engraving/dom/mmrestrange.h"
 #include "engraving/dom/ottava.h"
 #include "engraving/dom/part.h"
@@ -401,6 +403,7 @@ enum class ElementType {
     HARMONIC_MARK_SEGMENT = int(mu::engraving::ElementType::HARMONIC_MARK_SEGMENT),
     PICK_SCRAPE_SEGMENT   = int(mu::engraving::ElementType::PICK_SCRAPE_SEGMENT),
     TEXTLINE_SEGMENT      = int(mu::engraving::ElementType::TEXTLINE_SEGMENT),
+    BOXLINE_SEGMENT       = int(mu::engraving::ElementType::BOXLINE_SEGMENT),
     VOLTA_SEGMENT         = int(mu::engraving::ElementType::VOLTA_SEGMENT),
     PEDAL_SEGMENT         = int(mu::engraving::ElementType::PEDAL_SEGMENT),
     LYRICSLINE_SEGMENT    = int(mu::engraving::ElementType::LYRICSLINE_SEGMENT),
@@ -421,6 +424,7 @@ enum class ElementType {
     TAB_DURATION_SYMBOL   = int(mu::engraving::ElementType::TAB_DURATION_SYMBOL),
     FSYMBOL               = int(mu::engraving::ElementType::FSYMBOL),
     PAGE                  = int(mu::engraving::ElementType::PAGE),
+    PAGE_LOCK_INDICATOR   = int(mu::engraving::ElementType::PAGE_LOCK_INDICATOR),
     HAIRPIN               = int(mu::engraving::ElementType::HAIRPIN),
     OTTAVA                = int(mu::engraving::ElementType::OTTAVA),
     PEDAL                 = int(mu::engraving::ElementType::PEDAL),
@@ -432,9 +436,11 @@ enum class ElementType {
     WHAMMY_BAR            = int(mu::engraving::ElementType::WHAMMY_BAR),
     RASGUEADO             = int(mu::engraving::ElementType::RASGUEADO),
     HARMONIC_MARK         = int(mu::engraving::ElementType::HARMONIC_MARK),
+    PICK_SCRAPE           = int(mu::engraving::ElementType::PICK_SCRAPE),
     TEXTLINE              = int(mu::engraving::ElementType::TEXTLINE),
     TEXTLINE_BASE         = int(mu::engraving::ElementType::TEXTLINE_BASE),
     NOTELINE              = int(mu::engraving::ElementType::NOTELINE),
+    BOXLINE               = int(mu::engraving::ElementType::BOXLINE),
     LYRICSLINE            = int(mu::engraving::ElementType::LYRICSLINE),
     PARTIAL_LYRICSLINE    = int(mu::engraving::ElementType::PARTIAL_LYRICSLINE),
     GLISSANDO             = int(mu::engraving::ElementType::GLISSANDO),
@@ -557,6 +563,44 @@ enum class Orientation {
     HORIZONTAL = int(mu::engraving::Orientation::HORIZONTAL),
 };
 Q_ENUM_NS(Orientation);
+
+/** APIDOC
+ * Type of dot in a fretboard diagram.
+ * @memberof Engraving
+ * @enum
+ * @since 4.7
+ */
+enum class FretDotType {
+    NORMAL   = int(mu::engraving::FretDotType::NORMAL),
+    CROSS    = int(mu::engraving::FretDotType::CROSS),
+    SQUARE   = int(mu::engraving::FretDotType::SQUARE),
+    TRIANGLE = int(mu::engraving::FretDotType::TRIANGLE),
+};
+Q_ENUM_NS(FretDotType);
+
+// Pin the API/DOM enum equivalence so a future reorder of either enum
+// fails compilation instead of silently corrupting plugin writes.
+static_assert(int(FretDotType::NORMAL) == int(mu::engraving::FretDotType::NORMAL));
+static_assert(int(FretDotType::CROSS) == int(mu::engraving::FretDotType::CROSS));
+static_assert(int(FretDotType::SQUARE) == int(mu::engraving::FretDotType::SQUARE));
+static_assert(int(FretDotType::TRIANGLE) == int(mu::engraving::FretDotType::TRIANGLE));
+
+/** APIDOC
+ * Type of string marker in a fretboard diagram (open / muted / none).
+ * @memberof Engraving
+ * @enum
+ * @since 4.7
+ */
+enum class FretMarkerType {
+    NONE   = int(mu::engraving::FretMarkerType::NONE),
+    CIRCLE = int(mu::engraving::FretMarkerType::CIRCLE),
+    CROSS  = int(mu::engraving::FretMarkerType::CROSS),
+};
+Q_ENUM_NS(FretMarkerType);
+
+static_assert(int(FretMarkerType::NONE) == int(mu::engraving::FretMarkerType::NONE));
+static_assert(int(FretMarkerType::CIRCLE) == int(mu::engraving::FretMarkerType::CIRCLE));
+static_assert(int(FretMarkerType::CROSS) == int(mu::engraving::FretMarkerType::CROSS));
 
 /** APIDOC
  * Auto-hide flag
@@ -682,9 +726,10 @@ enum class HDuration {
 Q_ENUM_NS(HDuration);
 
 enum class FrameType {
-    NO_FRAME = int(mu::engraving::FrameType::NO_FRAME),
-    SQUARE   = int(mu::engraving::FrameType::SQUARE),
-    CIRCLE   = int(mu::engraving::FrameType::CIRCLE),
+    NO_FRAME  = int(mu::engraving::FrameType::NO_FRAME),
+    RECTANGLE = int(mu::engraving::FrameType::RECTANGLE),
+    SQUARE    = int(mu::engraving::FrameType::RECTANGLE), /** deprecated alias */
+    CIRCLE    = int(mu::engraving::FrameType::CIRCLE),
 };
 Q_ENUM_NS(FrameType);
 
@@ -843,13 +888,13 @@ enum class SegmentType {
     //--
     All                        = int(mu::engraving::SegmentType::All),
     /// Alias for `BeginBarLine | StartRepeatBarLine | BarLine | EndBarLine`
-    BarLineType                = int(mu::engraving::SegmentType::BarLineType),
-    CourtesyTimeSigType        = int(mu::engraving::SegmentType::CourtesyTimeSigType),
-    CourtesyKeySigType         = int(mu::engraving::SegmentType::CourtesyKeySigType),
-    CourtesyClefType           = int(mu::engraving::SegmentType::CourtesyClefType),
-    TimeSigType                = int(mu::engraving::SegmentType::TimeSigType),
-    KeySigType                 = int(mu::engraving::SegmentType::KeySigType),
-    ClefType                   = int(mu::engraving::SegmentType::ClefType),
+    BarLineType                = int(mu::engraving::SegmentType::BarLineTypes),
+    CourtesyTimeSigType        = int(mu::engraving::SegmentType::CourtesyTimeSigTypes),
+    CourtesyKeySigType         = int(mu::engraving::SegmentType::CourtesyKeySigTypes),
+    CourtesyClefType           = int(mu::engraving::SegmentType::CourtesyClefTypes),
+    TimeSigType                = int(mu::engraving::SegmentType::TimeSigTypes),
+    KeySigType                 = int(mu::engraving::SegmentType::KeySigTypes),
+    ClefType                   = int(mu::engraving::SegmentType::ClefTypes),
     ///\}
 };
 Q_ENUM_NS(SegmentType);
@@ -979,10 +1024,11 @@ enum class Syllabic {
 Q_ENUM_NS(Syllabic);
 
 enum class Anchor {
-    SEGMENT = int(mu::engraving::Spanner::Anchor::SEGMENT),
-    MEASURE = int(mu::engraving::Spanner::Anchor::MEASURE),
-    CHORD   = int(mu::engraving::Spanner::Anchor::CHORD),
-    NOTE    = int(mu::engraving::Spanner::Anchor::NOTE),
+    SEGMENT   = int(mu::engraving::Spanner::Anchor::SEGMENT),
+    MEASURE   = int(mu::engraving::Spanner::Anchor::MEASURE),
+    CHORD     = int(mu::engraving::Spanner::Anchor::CHORDREST), // Deprecated alias
+    CHORDREST = int(mu::engraving::Spanner::Anchor::CHORDREST),
+    NOTE      = int(mu::engraving::Spanner::Anchor::NOTE),
 };
 Q_ENUM_NS(Anchor);
 
@@ -1316,6 +1362,7 @@ enum class FermataType {
     Long       = int(mu::engraving::FermataType::Long),
     LongHenze  = int(mu::engraving::FermataType::LongHenze),
     VeryLong   = int(mu::engraving::FermataType::VeryLong),
+    Curlew     = int(mu::engraving::FermataType::Curlew),
 };
 Q_ENUM_NS(FermataType);
 
@@ -1350,13 +1397,17 @@ enum class TremoloType {
     R16       = int(mu::engraving::TremoloType::R16),
     R32       = int(mu::engraving::TremoloType::R32),
     R64       = int(mu::engraving::TremoloType::R64),
+    R128      = int(mu::engraving::TremoloType::R128),
+    R256      = int(mu::engraving::TremoloType::R256),
     BUZZ_ROLL = int(mu::engraving::TremoloType::BUZZ_ROLL),
 
     /// two-chord tremolos
-    C8  = int(mu::engraving::TremoloType::C8),
-    C16 = int(mu::engraving::TremoloType::C16),
-    C32 = int(mu::engraving::TremoloType::C32),
-    C64 = int(mu::engraving::TremoloType::C64),
+    C8   = int(mu::engraving::TremoloType::C8),
+    C16  = int(mu::engraving::TremoloType::C16),
+    C32  = int(mu::engraving::TremoloType::C32),
+    C64  = int(mu::engraving::TremoloType::C64),
+    C128 = int(mu::engraving::TremoloType::C128),
+    C256 = int(mu::engraving::TremoloType::C256),
 };
 Q_ENUM_NS(TremoloType);
 
@@ -1428,8 +1479,49 @@ enum class StaffGroup {
     STANDARD   = int(mu::engraving::StaffGroup::STANDARD),
     PERCUSSION = int(mu::engraving::StaffGroup::PERCUSSION),
     TAB        = int(mu::engraving::StaffGroup::TAB),
+    JIANPU     = int(mu::engraving::StaffGroup::JIANPU),
 };
 Q_ENUM_NS(StaffGroup);
+
+/** APIDOC
+ * Staff type presets.
+ * @enum StaffTypes
+ * @memberof Engraving
+ * @since 4.7
+ */
+enum class StaffTypes {
+    STANDARD       = int(mu::engraving::StaffTypes::STANDARD),
+    PERC_1LINE     = int(mu::engraving::StaffTypes::PERC_1LINE),
+    PERC_2LINE     = int(mu::engraving::StaffTypes::PERC_2LINE),
+    PERC_3LINE     = int(mu::engraving::StaffTypes::PERC_3LINE),
+    PERC_5LINE     = int(mu::engraving::StaffTypes::PERC_5LINE),
+    TAB_6SIMPLE    = int(mu::engraving::StaffTypes::TAB_6SIMPLE),
+    TAB_6COMMON    = int(mu::engraving::StaffTypes::TAB_6COMMON),
+    TAB_6FULL      = int(mu::engraving::StaffTypes::TAB_6FULL),
+    TAB_4SIMPLE    = int(mu::engraving::StaffTypes::TAB_4SIMPLE),
+    TAB_4COMMON    = int(mu::engraving::StaffTypes::TAB_4COMMON),
+    TAB_4FULL      = int(mu::engraving::StaffTypes::TAB_4FULL),
+    TAB_5SIMPLE    = int(mu::engraving::StaffTypes::TAB_5SIMPLE),
+    TAB_5COMMON    = int(mu::engraving::StaffTypes::TAB_5COMMON),
+    TAB_5FULL      = int(mu::engraving::StaffTypes::TAB_5FULL),
+    TAB_UKULELE    = int(mu::engraving::StaffTypes::TAB_UKULELE),
+    TAB_BALALAJKA  = int(mu::engraving::StaffTypes::TAB_BALALAJKA),
+    TAB_DULCIMER   = int(mu::engraving::StaffTypes::TAB_DULCIMER),
+    TAB_ITALIAN    = int(mu::engraving::StaffTypes::TAB_ITALIAN),
+    TAB_FRENCH     = int(mu::engraving::StaffTypes::TAB_FRENCH),
+    TAB_7COMMON    = int(mu::engraving::StaffTypes::TAB_7COMMON),
+    TAB_8COMMON    = int(mu::engraving::StaffTypes::TAB_8COMMON),
+    TAB_9COMMON    = int(mu::engraving::StaffTypes::TAB_9COMMON),
+    TAB_10COMMON   = int(mu::engraving::StaffTypes::TAB_10COMMON),
+    TAB_7SIMPLE    = int(mu::engraving::StaffTypes::TAB_7SIMPLE),
+    TAB_8SIMPLE    = int(mu::engraving::StaffTypes::TAB_8SIMPLE),
+    TAB_9SIMPLE    = int(mu::engraving::StaffTypes::TAB_9SIMPLE),
+    TAB_10SIMPLE   = int(mu::engraving::StaffTypes::TAB_10SIMPLE),
+    JIANPU         = int(mu::engraving::StaffTypes::JIANPU),
+    PERC_DEFAULT   = int(mu::engraving::StaffTypes::PERC_DEFAULT),
+    TAB_DEFAULT    = int(mu::engraving::StaffTypes::TAB_DEFAULT),
+};
+Q_ENUM_NS(StaffTypes);
 
 enum class OttavaType {
     OTTAVA_8VA  = int(mu::engraving::OttavaType::OTTAVA_8VA),
@@ -1655,6 +1747,18 @@ enum class MeasureNumberPlacement {
     ON_ALL_STAVES           = int(mu::engraving::MeasureNumberPlacement::ON_ALL_STAVES),
 };
 Q_ENUM_NS(MeasureNumberPlacement);
+
+/** APIDOC
+ * Determines whether to insert before or after the destination element.
+ * @enum InsertMode
+ * @memberof Engraving
+ * @since 4.7
+ */
+enum class InsertMode {
+    BEFORE = 0,
+    AFTER  = 1,
+};
+Q_ENUM_NS(InsertMode);
 
 enum class SymId {
     noSym = int(mu::engraving::SymId::noSym),
@@ -2203,8 +2307,8 @@ enum class SymId {
     analyticsTheme = int(mu::engraving::SymId::analyticsTheme),
     analyticsTheme1 = int(mu::engraving::SymId::analyticsTheme1),
     analyticsThemeInversion = int(mu::engraving::SymId::analyticsThemeInversion),
-    analyticsThemerograde = int(mu::engraving::SymId::analyticsThemerograde),
-    analyticsThemerogradeInversion = int(mu::engraving::SymId::analyticsThemerogradeInversion),
+    analyticsThemeRetrograde = int(mu::engraving::SymId::analyticsThemeRetrograde),
+    analyticsThemeRetrogradeInversion = int(mu::engraving::SymId::analyticsThemeRetrogradeInversion),
     arpeggiato = int(mu::engraving::SymId::arpeggiato),
     arpeggiatoDown = int(mu::engraving::SymId::arpeggiatoDown),
     arpeggiatoUp = int(mu::engraving::SymId::arpeggiatoUp),
@@ -4730,6 +4834,7 @@ Q_DECLARE_METATYPE(mu::engraving::apiv1::enums::JumpType);
 Q_DECLARE_METATYPE(mu::engraving::apiv1::enums::MarkerType);
 Q_DECLARE_METATYPE(mu::engraving::apiv1::enums::MeasureNumberMode);
 Q_DECLARE_METATYPE(mu::engraving::apiv1::enums::StaffGroup);
+Q_DECLARE_METATYPE(mu::engraving::apiv1::enums::StaffTypes);
 Q_DECLARE_METATYPE(mu::engraving::apiv1::enums::TrillType);
 Q_DECLARE_METATYPE(mu::engraving::apiv1::enums::VibratoType);
 Q_DECLARE_METATYPE(mu::engraving::apiv1::enums::ArticulationTextType);

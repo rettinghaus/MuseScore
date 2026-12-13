@@ -5,7 +5,7 @@
 # MuseScore Studio
 # Music Composition & Notation
 #
-# Copyright (C) 2021 MuseScore Limited
+# Copyright (C) 2021 MuseScore Limited and others
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License version 3 as
@@ -36,7 +36,8 @@ export MU_QT_QPA_PLATFORM=offscreen
 
 $MSCORE_BIN \
         --test-case $HERE/vtest.js \
-        --test-case-context $HERE/vtest_context.json 
+        --test-case-mode console \
+        --test-case-context $HERE/vtest_context.json
 
 code=$?
 echo "diagnostic code: $code"

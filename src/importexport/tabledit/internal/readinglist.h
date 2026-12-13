@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2025 MuseScore Limited
+ * Copyright (C) 2025 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,16 +21,23 @@
  */
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include "importtef.h"
 
 namespace mu::iex::tabledit {
+struct Ending {
+    int duration { 1 };
+    int number { 1 };
+};
+
 struct MeasureStatus
 {
     bool barlineDouble { false };
     bool barlineEnd { false };
-    int ending { 0 };
+    std::optional<Ending> ending;
+    int repeatCount { 0 };
     bool repeatEnd { false };
     bool repeatStart { false };
     bool isRegular();

@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,8 +27,6 @@
 #include <qqmlintegration.h>
 
 #include "modularity/ioc.h"
-#include "actions/iactionsdispatcher.h"
-
 #include "devtools/iengravingelementsprovider.h"
 
 namespace mu::engraving {
@@ -41,7 +39,6 @@ class EngravingElementsModel : public QAbstractItemModel, public muse::Contextab
     Q_PROPERTY(QString summary READ summary NOTIFY summaryChanged)
 
     muse::ContextInject<IEngravingElementsProvider> elementsProvider = { this };
-    muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher = { this };
 
 public:
     EngravingElementsModel(QObject* parent = 0);

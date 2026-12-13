@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  * MuseScore-CLA-applies
  *
- * MuseScore
+ * MuseScore Studio
  * Music Composition & Notation
  *
  * Copyright (C) 2025 MuseScore Limited and others
@@ -598,6 +598,13 @@ StyledFlickable {
                         }
                     }
                 }
+
+                CheckBox {
+                        Layout.fillWidth: true
+                        text: qsTrc("notation/editstyle/chordsymbols", "Use SMuFL symbols")
+                        checked: chordSymbolsModel.useSmuflSymbols.value === true
+                        onClicked: chordSymbolsModel.useSmuflSymbols.value = !chordSymbolsModel.useSmuflSymbols.value
+                    }
             }
         }
 

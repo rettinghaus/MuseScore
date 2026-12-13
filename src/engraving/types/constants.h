@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -28,8 +28,8 @@
 namespace mu::engraving {
 struct Constants
 {
-    static constexpr int MSC_VERSION = 470;
-    static constexpr const char* MSC_VERSION_STR = "4.70";
+    static constexpr int MSC_VERSION = 500;
+    static constexpr const char* MSC_VERSION_STR = "5.00";
 
 // History:
 //    1.3   added staff->_barLineSpan
@@ -37,7 +37,7 @@ struct Constants
 //    1.5   save xoff/yoff in mm instead of pixel
 //    1.6   save harmony base/root as tpc value
 //    1.7   invert semantic of page fill limit
-//    1.8   slur id, slur anchor in in Note
+//    1.8   slur id, slur anchor in Note
 //    1.9   image size stored in mm instead of pixel (Versions 0.9.2 -0.9.3)
 //    1.10  TextLine properties changed (Version 0.9.4)
 //    1.11  Instrument name in part saved as TextC (Version 0.9.5)
@@ -103,8 +103,18 @@ struct Constants
 //       - New link system which uses EIDs
 
     constexpr static int DIVISION = 480;
-    constexpr static BeatsPerSecond DEFAULT_TEMPO = 2.0; //default tempo is equal 120 bpm
+
+    constexpr static BeatsPerSecond DEFAULT_TEMPO = 2.0; // default tempo is equal 120 bpm
+    constexpr static BeatsPerSecond MIN_TEMPO = 5.0 / 60.0;
+    constexpr static BeatsPerSecond MAX_TEMPO = 999.0 / 60.0;
+    constexpr static int TEMPO_PRECISION = 6;
 };
+
+static constexpr size_t MAX_DOTS = 4;
+static constexpr size_t MAX_VOICES = 4;
+static constexpr size_t VOICES = MAX_VOICES; // deprecated, use MAX_VOICES instead
+static constexpr int MIN_NOTES_INTERVAL = -10;
+static constexpr int MAX_NOTES_INTERVAL = 10;
 }
 
 #endif // MU_ENGRAVING_CONSTANTS_H

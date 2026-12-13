@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,6 +21,10 @@
  */
 #include "notationscenestubmodule.h"
 
+#include "modularity/ioc.h"
+
+#include "notationviewconfigurationstub.h"
+
 using namespace mu::notation;
 using namespace muse;
 using namespace muse::modularity;
@@ -28,4 +32,9 @@ using namespace muse::modularity;
 std::string NotationSceneModule::moduleName() const
 {
     return "notationscene";
+}
+
+void NotationSceneModule::registerExports()
+{
+    globalIoc()->registerExport<INotationViewConfiguration>(moduleName(), new NotationViewConfigurationStub());
 }

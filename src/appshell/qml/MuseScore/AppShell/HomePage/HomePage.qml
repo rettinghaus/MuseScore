@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -48,9 +48,7 @@ DockPage {
         if (Boolean(params["section"])) {
             setCurrentCentral(params["section"])
 
-            if (Boolean(params["subSection"])) {
-                subSection = params["subSection"]
-            }
+            subSection = Boolean(params["subSection"]) ? params["subSection"] : ""
         }
     }
 
@@ -100,6 +98,7 @@ DockPage {
                 iconsOnly: menuPanel.iconsOnly
 
                 onSelected: function(name) {
+                    root.subSection = ""
                     root.setCurrentCentral(name)
                 }
             }
@@ -117,7 +116,13 @@ DockPage {
     Component {
         id: scoresComp
 
-        ScoresPage {}
+        ScoresPage {
+            subSection: root.subSection
+
+            onSubSectionApplied: {
+                root.subSection = ""
+            }
+        }
     }
 
     Component {

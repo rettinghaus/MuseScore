@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -21,7 +21,7 @@
  */
 #include "notationpainting.h"
 
-#include <QScreen>
+#include <cassert>
 
 #include "engraving/dom/score.h"
 
@@ -30,13 +30,13 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::notation;
 using namespace mu::engraving;
 using namespace muse::draw;
 
-NotationPainting::NotationPainting(Notation* notation, const muse::modularity::ContextPtr& ctx)
-    : muse::Contextable(ctx), m_notation(notation)
+NotationPainting::NotationPainting(Notation* notation)
+    : muse::Contextable(notation->iocContext())
+    , m_notation(notation)
 {
 }
 
@@ -110,7 +110,7 @@ bool NotationPainting::isPaintPageBorder() const
     return false;
 }
 
-void NotationPainting::doPaint(Painter* painter, const Options& opt)
+void NotationPainting::doPaint(Painter* painter, const Options& opt, const muse::draw::Pixmap& pageWallpaper)
 {
     TRACEFUNC;
     if (!score()) {
@@ -119,22 +119,24 @@ void NotationPainting::doPaint(Painter* painter, const Options& opt)
 
     Options myopt = opt;
     bool printPageBackground = myopt.printPageBackground;
-    myopt.onPaintPageSheet = [this, printPageBackground](Painter* painter, const Page* page, const RectF& pageRect) {
-        paintPageSheet(painter, page, pageRect, printPageBackground);
+    myopt.onPaintPageSheet = [this, printPageBackground, pageWallpaper](Painter* painter, const Page* page, const RectF& pageRect) {
+        paintPageSheet(painter, page, pageRect, printPageBackground, pageWallpaper);
     };
 
     scoreRenderer()->paintScore(painter, score(), myopt);
-
-    if (!myopt.isPrinting) {
-        rendering::PaintOptions eopt;
-        eopt.isPrinting = myopt.isPrinting;
-        eopt.invertColors = myopt.invertColors;
-
-        static_cast<NotationInteraction*>(m_notation->interaction().get())->paint(painter, eopt);
-    }
 }
 
-void NotationPainting::paintPageSheet(Painter* painter, const Page* page, const RectF& pageRect, bool printPageBackground) const
+void NotationPainting::doPaintInteraction(Painter* painter, bool invertColors)
+{
+    rendering::PaintOptions eopt;
+    eopt.isPrinting = false;
+    eopt.invertColors = invertColors;
+
+    static_cast<NotationInteraction*>(m_notation->interaction().get())->paint(painter, eopt);
+}
+
+void NotationPainting::paintPageSheet(Painter* painter, const Page* page, const RectF& pageRect, bool printPageBackground,
+                                      const muse::draw::Pixmap& pageWallpaper) const
 {
     TRACEFUNC;
     if (score()->printing()) {
@@ -146,12 +148,11 @@ void NotationPainting::paintPageSheet(Painter* painter, const Page* page, const 
         return;
     }
 
-    if (configuration()->foregroundUseColor()) {
-        painter->fillRect(pageRect, configuration()->foregroundColor());
+    if (notationViewConfiguration()->foregroundUseColor()) {
+        painter->fillRect(pageRect, notationViewConfiguration()->foregroundColor());
     } else {
-        const QPixmap& wallpaper = configuration()->foregroundWallpaper();
-        if (!wallpaper.isNull()) {
-            painter->drawTiledPixmap(pageRect, wallpaper);
+        if (!pageWallpaper.isNull()) {
+            painter->drawTiledPixmap(pageRect, pageWallpaper);
         } else {
             //! NOTE We can use the color from the configuration,
             //! but in this case I believe it is better to use the "unassigned" color
@@ -165,7 +166,7 @@ void NotationPainting::paintPageSheet(Painter* painter, const Page* page, const 
 
     const double strokeWidth = 0.07 * DPMM;
     painter->setBrush(BrushStyle::NoBrush);
-    painter->setPen(Pen(configuration()->borderColor(), strokeWidth));
+    painter->setPen(Pen(notationViewConfiguration()->borderColor(), strokeWidth));
     painter->drawRect(pageRect);
 
     if (!score()->showPageborders()) {
@@ -183,21 +184,46 @@ void NotationPainting::paintPageSheet(Painter* painter, const Page* page, const 
     }
 }
 
-void NotationPainting::paintView(Painter* painter, const RectF& frameRect, bool isPrinting)
+void NotationPainting::paintView(Painter* painter, const ViewOptions& viewOpt)
 {
     Options opt;
     opt.isSetViewport = false;
     opt.isMultiPage = true;
-    opt.frameRect = frameRect;
+    opt.frameRect = viewOpt.frameRect;
     opt.deviceDpi = uiConfiguration()->logicalDpi();
-    opt.isPrinting = isPrinting;
-    opt.invertColors = configuration()->shouldInvertScore();
-    doPaint(painter, opt);
+    opt.isPrinting = viewOpt.isPrinting;
+    opt.invertColors = notationViewConfiguration()->shouldInvertScore();
+
+    if (viewOpt.isAutomation) {
+        opt.overrideItemColor = [](const EngravingItem* item, Color defaultColor) {
+            if (item->isDynamic() || item->isHairpinSegment()) {
+                return defaultColor;
+            }
+            defaultColor.setAlpha(defaultColor.alpha() * 0.4f);
+            return defaultColor;
+        };
+    }
+
+    doPaint(painter, opt, viewOpt.pageWallpaper);
+
+    if (score() && viewOpt.isPaintInteraction && !viewOpt.isPrinting) {
+        doPaintInteraction(painter, opt.invertColors);
+    }
+}
+
+void NotationPainting::paintInteraction(Painter* painter)
+{
+    TRACEFUNC;
+    if (!score()) {
+        return;
+    }
+
+    doPaintInteraction(painter, notationViewConfiguration()->shouldInvertScore());
 }
 
 void NotationPainting::paintPdf(Painter* painter, const Options& opt)
 {
-    Q_ASSERT(opt.deviceDpi > 0);
+    assert(opt.deviceDpi > 0);
     Options myopt = opt;
     myopt.isSetViewport = true;
     myopt.isMultiPage = false;
@@ -207,7 +233,7 @@ void NotationPainting::paintPdf(Painter* painter, const Options& opt)
 
 void NotationPainting::paintPrint(Painter* painter, const Options& opt)
 {
-    Q_ASSERT(opt.deviceDpi > 0);
+    assert(opt.deviceDpi > 0);
     Options myopt = opt;
     myopt.isSetViewport = true;
     myopt.isMultiPage = false;
@@ -217,7 +243,7 @@ void NotationPainting::paintPrint(Painter* painter, const Options& opt)
 
 void NotationPainting::paintPng(Painter* painter, const Options& opt)
 {
-    Q_ASSERT(opt.deviceDpi > 0);
+    assert(opt.deviceDpi > 0);
     Options myopt = opt;
     myopt.isSetViewport = true;
     myopt.isMultiPage = false;

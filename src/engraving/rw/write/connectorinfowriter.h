@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -33,7 +33,7 @@
 namespace mu::engraving {
 class XmlWriter;
 class Spanner;
-class MeasureBase;
+class Measure;
 }
 
 namespace mu::engraving::write {
@@ -73,6 +73,6 @@ public:
     SpannerWriter(XmlWriter& xml, WriteContext* ctx, const EngravingItem* current, const Spanner* spanner, int track, Fraction frac,
                   bool start);
 
-    static void fillSpannerPosition(Location& l, const MeasureBase* endpoint, const Fraction& tick, bool clipboardmode);
+    static void fillSpannerPosition(Location& l, const Measure* endpoint, const Fraction& tick, bool clipboardmode);
 };
 }

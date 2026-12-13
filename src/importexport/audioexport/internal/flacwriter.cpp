@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -28,18 +28,16 @@ using namespace muse::audio;
 using namespace mu::iex::audioexport;
 using namespace muse::io;
 
-muse::Ret FlacWriter::write(notation::INotationPtr notation, muse::io::IODevice& destinationDevice, const Options&)
+SoundTrackFormat FlacWriter::soundTrackFormat() const
 {
-    const SoundTrackFormat format {
+    return SoundTrackFormat {
         SoundTrackType::FLAC,
         {
             static_cast<sample_rate_t>(configuration()->exportSampleRate()),
             configuration()->exportBufferSize(),
             2 /* audioChannelsNumber */
         },
-        configuration()->exportSampleFormat(),
+        configuration()->exportFlacSampleFormat(),
         0 /* bitRate */
     };
-
-    return doWriteAndWait(notation, destinationDevice, format);
 }

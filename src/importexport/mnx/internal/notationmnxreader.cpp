@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2026 MuseScore Limited
+ * Copyright (C) 2026 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,7 +29,11 @@
 #include "io/file.h"
 #include "log.h"
 
+#ifdef MNXDOM_SYSTEM
+#include <mnxdom/mnxdom.h>
+#else
 #include "mnxdom.h"
+#endif
 
 using namespace mu::iex::mnxio;
 using namespace mu::engraving;
@@ -58,6 +62,7 @@ Ret NotationMnxReader::importJson(MasterScore* score, ByteArray&& jsonData, cons
                 return make_ret(Ret::Code::NotSupported, TranslatableString("importexport/mnx", "File is not a valid MNX document.").str);
             }
         }
+        LOGI() << "MNX import started: schema version=" << doc.mnx().version() << " path=" << path;
         if (doc.global().measures().empty()) {
             LOGE() << path << " contains no measures.";
             return make_ret(Ret::Code::NotSupported, TranslatableString("importexport/mnx", "File contains no measures.").str);

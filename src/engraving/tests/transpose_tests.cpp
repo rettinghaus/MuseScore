@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -23,7 +23,7 @@
 #include <gtest/gtest.h>
 
 #include "engraving/dom/masterscore.h"
-#include "engraving/editing/undo.h"
+#include "engraving/editing/transaction/transaction.h"
 #include "engraving/editing/transpose.h"
 
 #include "utils/scorerw.h"
@@ -31,46 +31,53 @@
 
 using namespace mu::engraving;
 
-static const String TRANSPOSE_DATA_DIR("transpose_data/");
+static const muse::io::path_t TRANSPOSE_DATA_DIR("transpose_data/");
 
 class Engraving_TransposeTests : public ::testing::Test
 {
 public:
-    void undoTransposeTest(String scoreName)
+    void undoTransposeTest(String scoreName, int interval = 4, bool undoRestoresScore = true) //! NOTE: major second by default
     {
-        String readFile(TRANSPOSE_DATA_DIR + scoreName + ".mscx");
-        String writeFile1(scoreName + "01-test.mscx");
-        String reference1(TRANSPOSE_DATA_DIR + scoreName + "01-ref.mscx");
-        String writeFile2(scoreName + "02-test.mscx");
-        String reference2(TRANSPOSE_DATA_DIR + scoreName + "02-ref.mscx");
+        muse::io::path_t readFile(TRANSPOSE_DATA_DIR + scoreName + ".mscx");
+        muse::io::path_t beforeFile(scoreName + "-before.mscx");
+        muse::io::path_t writeFile1(scoreName + "01-test.mscx");
+        muse::io::path_t reference1(TRANSPOSE_DATA_DIR + scoreName + "01-ref.mscx");
+        muse::io::path_t writeFile2(scoreName + "02-test.mscx");
 
         MasterScore* score = ScoreRW::readScore(readFile);
 
         // select all
         score->cmdSelectAll();
 
-        // transpose major second up
-        score->startCmd(TranslatableString::untranslatable("Engraving transpose tests"));
-        Transpose::transpose(score, TransposeMode::BY_INTERVAL, TransposeDirection::UP, Key::C, 4,
-                             true, true, true);
-        score->endCmd();
+        EXPECT_TRUE(ScoreRW::saveScore(score, beforeFile));
+
+        // transpose up by interval
+        score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving transpose tests"), [&](auto& tx) {
+            Transpose::transpose(tx, score, TransposeMode::BY_INTERVAL, TransposeDirection::UP, Key::C, interval,
+                                 true, true, true);
+        });
         EXPECT_TRUE(ScoreComp::saveCompareScore(score, writeFile1, reference1));
 
         // undo
         EditData ed;
-        score->undoStack()->undo(&ed);
-        EXPECT_TRUE(ScoreComp::saveCompareScore(score, writeFile2, reference2));
+        score->transactionManager()->undoRedo(true, &ed);
+        if (undoRestoresScore) {
+            EXPECT_TRUE(ScoreComp::saveCompareScore(score, writeFile2, beforeFile, /*compareWithSavedFile*/ true));
+        } else {
+            // undo doesn't restore this score exactly yet
+            EXPECT_TRUE(ScoreComp::saveCompareScore(score, writeFile2, TRANSPOSE_DATA_DIR + scoreName + "02-ref.mscx"));
+        }
 
         delete score;
     }
 
     void undoDiatonicTransposeTest(String scoreName)
     {
-        String readFile(TRANSPOSE_DATA_DIR + scoreName + ".mscx");
-        String writeFile1(scoreName + "01-test.mscx");
-        String reference1(TRANSPOSE_DATA_DIR + scoreName + "01-ref.mscx");
-        String writeFile2(scoreName + "02-test.mscx");
-        String reference2(TRANSPOSE_DATA_DIR + scoreName + "02-ref.mscx");
+        muse::io::path_t readFile(TRANSPOSE_DATA_DIR + scoreName + ".mscx");
+        muse::io::path_t beforeFile(scoreName + "-before.mscx");
+        muse::io::path_t writeFile1(scoreName + "01-test.mscx");
+        muse::io::path_t reference1(TRANSPOSE_DATA_DIR + scoreName + "01-ref.mscx");
+        muse::io::path_t writeFile2(scoreName + "02-test.mscx");
 
         MasterScore* score = ScoreRW::readScore(readFile);
         score->doLayout();
@@ -78,17 +85,19 @@ public:
         // select all
         score->cmdSelectAll();
 
+        EXPECT_TRUE(ScoreRW::saveScore(score, beforeFile));
+
         // transpose diatonic fourth down
-        score->startCmd(TranslatableString::untranslatable("Engraving transpose tests"));
-        Transpose::transpose(score, TransposeMode::DIATONICALLY, TransposeDirection::DOWN, Key::C, 3,
-                             true, false, false);
-        score->endCmd();
+        score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving transpose tests"), [&](auto& tx) {
+            Transpose::transpose(tx, score, TransposeMode::DIATONICALLY, TransposeDirection::DOWN, Key::C, 3,
+                                 true, false, false);
+        });
         EXPECT_TRUE(ScoreComp::saveCompareScore(score, writeFile1, reference1));
 
         // undo
         EditData ed;
-        score->undoStack()->undo(&ed);
-        EXPECT_TRUE(ScoreComp::saveCompareScore(score, writeFile2, reference2));
+        score->transactionManager()->undoRedo(true, &ed);
+        EXPECT_TRUE(ScoreComp::saveCompareScore(score, writeFile2, beforeFile, /*compareWithSavedFile*/ true));
 
         delete score;
     }
@@ -96,7 +105,7 @@ public:
 
 TEST_F(Engraving_TransposeTests, undoTranspose)
 {
-    undoTransposeTest(u"undoTranspose");
+    undoTransposeTest(u"undoTranspose", /*interval*/ 4, /*undoRestoresScore*/ false);
 }
 
 TEST_F(Engraving_TransposeTests, undoTransposeChordSymbols)
@@ -132,4 +141,9 @@ TEST_F(Engraving_TransposeTests, undoDiatonicTransposeFretDiagrams)
 TEST_F(Engraving_TransposeTests, undoDiatonicTranspose)
 {
     undoDiatonicTransposeTest(u"undoDiatonicTranspose");
+}
+
+TEST_F(Engraving_TransposeTests, undoTransposeDiminishedSecond)
+{
+    undoTransposeTest(u"undoTransposeDiminishedSecond", /*interval*/ 2);
 }

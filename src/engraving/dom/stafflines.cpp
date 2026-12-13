@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2021 MuseScore Limited
+ * Copyright (C) 2021 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,8 +27,6 @@
 #include "staff.h"
 #include "system.h"
 
-using namespace mu;
-
 // Anatomy of StaffLines:
 //
 //    step         - The possible vertical positions of a note are counted as steps.
@@ -48,7 +46,7 @@ namespace mu::engraving {
 //   StaffLines
 //---------------------------------------------------------
 
-StaffLines::StaffLines(Measure* parent)
+StaffLines::StaffLines(DummyParentOr<Measure> parent)
     : EngravingItem(ElementType::STAFF_LINES, parent)
 {
     setSelectable(false);
@@ -71,13 +69,13 @@ PointF StaffLines::pagePos() const
 PointF StaffLines::canvasPos() const
 {
     PointF p(pagePos());
-    EngravingItem* e = parentItem();
+    EngravingItem* e = layoutParent();
     while (e) {
         if (e->type() == ElementType::PAGE) {
             p += e->pos();
             break;
         }
-        e = e->parentItem();
+        e = e->layoutParent();
     }
     return p;
 }

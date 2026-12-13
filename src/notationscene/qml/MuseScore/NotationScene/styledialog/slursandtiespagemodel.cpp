@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  * MuseScore-CLA-applies
  *
- * MuseScore
+ * MuseScore Studio
  * Music Composition & Notation
  *
  * Copyright (C) 2025 MuseScore Limited and others
@@ -40,7 +40,11 @@ SlursAndTiesPageModel::SlursAndTiesPageModel(QObject* parent)
     StyleId::tiePlacementChord,
     StyleId::tieDotsPlacement,
     StyleId::minLaissezVibLength,
-    StyleId::laissezVibUseSmuflSym
+    StyleId::laissezVibUseSmuflSym,
+    StyleId::maskSlursOverSignatures,
+    StyleId::maskTiesOverSignatures,
+    StyleId::maskSlursOverMeasureNumbers,
+    StyleId::maskTiesOverMeasureNumbers
 })
 {
 }
@@ -123,4 +127,24 @@ StyleItem* SlursAndTiesPageModel::minLaissezVibLength() const
 StyleItem* SlursAndTiesPageModel::laissezVibUseSmuflSym() const
 {
     return styleItem(StyleId::laissezVibUseSmuflSym);
+}
+
+StyleItem* SlursAndTiesPageModel::maskSlursOverSignatures() const
+{
+    return styleItem(StyleId::maskSlursOverSignatures);
+}
+
+StyleItem* SlursAndTiesPageModel::maskTiesOverSignatures() const
+{
+    return styleItem(StyleId::maskTiesOverSignatures);
+}
+
+StyleItem* SlursAndTiesPageModel::maskSlursOverMeasureNumbers() const
+{
+    return styleItem(StyleId::maskSlursOverMeasureNumbers);
+}
+
+StyleItem* SlursAndTiesPageModel::maskTiesOverMeasureNumbers() const
+{
+    return styleItem(StyleId::maskTiesOverMeasureNumbers);
 }

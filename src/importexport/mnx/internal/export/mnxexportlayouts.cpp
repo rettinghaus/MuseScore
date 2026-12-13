@@ -5,7 +5,7 @@
  * MuseScore Studio
  * Music Composition & Notation
  *
- * Copyright (C) 2026 MuseScore Limited
+ * Copyright (C) 2026 MuseScore Limited and others
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -25,7 +25,8 @@
 #include <optional>
 #include <vector>
 
-#include "engraving/dom/bracketItem.h"
+#include "engraving/dom/barline.h"
+#include "engraving/dom/bracketitem.h"
 #include "engraving/dom/part.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/staff.h"
@@ -98,11 +99,8 @@ static std::vector<LayoutGroupSpan> buildGroupSpans(const std::vector<Staff*>& s
         if (!staff) {
             continue;
         }
-        for (const BracketItem* bracket : staff->brackets()) {
+        for (const BracketItem* bracket : staff->score()->brackets(staff->idx())) {
             if (!bracket) {
-                continue;
-            }
-            if (bracket->bracketType() == BracketType::NO_BRACKET) {
                 continue;
             }
             const size_t span = bracket->bracketSpan();
@@ -115,6 +113,22 @@ static std::vector<LayoutGroupSpan> buildGroupSpans(const std::vector<Staff*>& s
                        << staffIdx << " span=" << span << " staves=" << staffCount;
                 end = staffCount - 1;
                 if (end < staffIdx) {
+                    continue;
+                }
+            }
+            if (bracket->bracketType() == BracketType::NO_BRACKET) {
+                if (span <= 1) {
+                    continue;
+                }
+                bool hasBarlineGrouping = false;
+                for (size_t idx = staffIdx; idx < end; ++idx) {
+                    const Staff* groupedStaff = staves[idx];
+                    if (groupedStaff && groupedStaff->barLineSpan()) {
+                        hasBarlineGrouping = true;
+                        break;
+                    }
+                }
+                if (!hasBarlineGrouping) {
                     continue;
                 }
             }
@@ -189,7 +203,7 @@ static void buildGroupNodes(const std::vector<LayoutGroupSpan>& groups, std::vec
 //   appendLayoutStaff
 //---------------------------------------------------------
 
-static void appendLayoutStaff(LayoutBuildContext& ctx, mnx::ContentArray content, size_t staffIdx)
+static void appendLayoutStaff(LayoutBuildContext& ctx, mnx::layout::LayoutContent content, size_t staffIdx)
 {
     Staff* staff = ctx.staves->at(staffIdx);
     if (!staff) {
@@ -222,16 +236,88 @@ static void appendLayoutStaff(LayoutBuildContext& ctx, mnx::ContentArray content
         LOGW() << "Skipping layout staff " << staffIdx << " with no part id.";
         return;
     }
-    auto mnxStaff = content.append<mnx::layout::Staff>();
+    auto mnxStaff = content.appendStaff();
     auto source = mnxStaff.sources().append(partId);
     source.set_staff(staffNum);
+}
+
+//---------------------------------------------------------
+//   mensurStricheSpanFrom
+//---------------------------------------------------------
+
+static int mensurStricheSpanFrom(const Staff* staff)
+{
+    IF_ASSERT_FAILED(staff) {
+        return 0;
+    }
+    const int lines = staff->lines(Fraction(0, 1)) - 1;
+    return lines <= 0 ? BARLINE_SPAN_1LINESTAFF_TO : 2 * lines;
+}
+
+//---------------------------------------------------------
+//   isSinglePartGroup
+//---------------------------------------------------------
+
+static bool isSinglePartGroup(const LayoutBuildContext& ctx, const LayoutGroupSpan& span)
+{
+    if (span.start >= ctx.staffCount || span.end >= ctx.staffCount) {
+        return false;
+    }
+
+    const Staff* firstStaff = ctx.staves->at(span.start);
+    const Part* firstPart = firstStaff ? firstStaff->part() : nullptr;
+    if (!firstPart) {
+        return false;
+    }
+
+    for (size_t idx = span.start + 1; idx <= span.end; ++idx) {
+        const Staff* staff = ctx.staves->at(idx);
+        if (!staff || staff->part() != firstPart) {
+            return false;
+        }
+    }
+    return true;
+}
+
+//---------------------------------------------------------
+//   calcGroupBarlineOverride
+//---------------------------------------------------------
+
+static mnx::StaffGroupBarlineOverride calcGroupBarlineOverride(const LayoutBuildContext& ctx, const LayoutGroupSpan& span)
+{
+    if (span.end <= span.start || span.end >= ctx.staffCount) {
+        return mnx::StaffGroupBarlineOverride::None;
+    }
+
+    bool allConnected = true;
+    bool allMensurstrich = true;
+
+    for (size_t idx = span.start; idx < span.end; ++idx) {
+        const Staff* staff = ctx.staves->at(idx);
+        if (!staff || !staff->barLineSpan()) {
+            allConnected = false;
+            break;
+        }
+
+        const bool hasMensurSpan = (staff->barLineTo() == 0)
+                                   && (staff->barLineFrom() == mensurStricheSpanFrom(staff));
+        allMensurstrich = allMensurstrich && hasMensurSpan;
+    }
+
+    if (!allConnected) {
+        return mnx::StaffGroupBarlineOverride::None;
+    }
+    if (allMensurstrich) {
+        return mnx::StaffGroupBarlineOverride::Mensurstrich;
+    }
+    return mnx::StaffGroupBarlineOverride::Unified;
 }
 
 //---------------------------------------------------------
 //   buildContent
 //---------------------------------------------------------
 
-static void buildContent(LayoutBuildContext& ctx, mnx::ContentArray content,
+static void buildContent(LayoutBuildContext& ctx, mnx::layout::LayoutContent content,
                          size_t start, size_t end, const std::vector<size_t>& children)
 {
     size_t staffIdx = start;
@@ -245,7 +331,20 @@ static void buildContent(LayoutBuildContext& ctx, mnx::ContentArray content,
         if (childPos < children.size()
             && nodes[children[childPos]].span.start == staffIdx) {
             const LayoutGroupNode& node = nodes[children[childPos]];
-            auto mnxGroup = content.append<mnx::layout::Group>();
+            auto mnxGroup = content.appendGroup();
+            switch (calcGroupBarlineOverride(ctx, node.span)) {
+            case mnx::StaffGroupBarlineOverride::None:
+                mnxGroup.set_or_clear_barlineStyle(mnx::StaffGroupBarlineStyle::Individual);
+                break;
+            case mnx::StaffGroupBarlineOverride::Unified:
+                mnxGroup.set_or_clear_barlineStyle(isSinglePartGroup(ctx, node.span)
+                                                   ? mnx::StaffGroupBarlineStyle::Instrument
+                                                   : mnx::StaffGroupBarlineStyle::Unified);
+                break;
+            case mnx::StaffGroupBarlineOverride::Mensurstrich:
+                mnxGroup.set_or_clear_barlineStyle(mnx::StaffGroupBarlineStyle::Mensurstrich);
+                break;
+            }
             const mnx::LayoutSymbol symbol = toMnxLayoutSymbol(node.span.type);
             if (symbol != mnx::LayoutSymbol::NoSymbol) {
                 mnxGroup.set_symbol(symbol);
