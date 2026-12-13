@@ -96,13 +96,13 @@
     <metaTag name="arranger">[Arranger]</metaTag>
     <metaTag name="composer">James M</metaTag>
     <metaTag name="copyright">Copyright © 2023 by [Copyright Holder]</metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
     <metaTag name="movementTitle">testInferredCrescLines</metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
-    <metaTag name="workTitle"></metaTag>
+    <metaTag name="source" />
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
+    <metaTag name="workTitle" />
     <Part id="1">
       <eid>C_C</eid>
       <Staff>

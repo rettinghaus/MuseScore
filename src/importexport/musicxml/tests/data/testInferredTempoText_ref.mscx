@@ -93,16 +93,16 @@
     <showUnprintable>1</showUnprintable>
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
-    <metaTag name="arranger"></metaTag>
-    <metaTag name="composer"></metaTag>
-    <metaTag name="copyright"></metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
-    <metaTag name="movementTitle"></metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
-    <metaTag name="workTitle"></metaTag>
+    <metaTag name="arranger" />
+    <metaTag name="composer" />
+    <metaTag name="copyright" />
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
+    <metaTag name="movementTitle" />
+    <metaTag name="source" />
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
+    <metaTag name="workTitle" />
     <Part id="1">
       <eid>C_C</eid>
       <Staff>
@@ -191,7 +191,7 @@
           <Tempo>
             <tempo>2</tempo>
             <eid>I_I</eid>
-            <text><b>Moderately</b></text>
+            <text><b>Moderately</b />
             </Tempo>
           <Rest>
             <eid>J_J</eid>
@@ -210,7 +210,7 @@
           <Tempo>
             <tempo>2</tempo>
             <eid>M_M</eid>
-            <text><b>Allegro</b></text>
+            <text><b>Allegro</b />
             </Tempo>
           <Rest>
             <eid>N_N</eid>
@@ -225,7 +225,7 @@
           <Tempo>
             <tempo>2</tempo>
             <eid>P_P</eid>
-            <text><b>A tempo, warmly</b></text>
+            <text><b>A tempo, warmly</b />
             </Tempo>
           <Rest>
             <eid>Q_Q</eid>
@@ -244,7 +244,7 @@
           <Tempo>
             <tempo>2</tempo>
             <eid>T_T</eid>
-            <text><b>Fast three, in one</b></text>
+            <text><b>Fast three, in one</b />
             </Tempo>
           <Rest>
             <eid>U_U</eid>
@@ -259,7 +259,7 @@
           <Tempo>
             <tempo>2</tempo>
             <eid>W_W</eid>
-            <text><b>Classic Ballad</b></text>
+            <text><b>Classic Ballad</b />
             </Tempo>
           <Rest>
             <eid>X_X</eid>
@@ -278,7 +278,7 @@
           <Tempo>
             <tempo>2</tempo>
             <eid>a_a</eid>
-            <text><b>Moderato</b></text>
+            <text><b>Moderato</b />
             </Tempo>
           <Rest>
             <eid>b_b</eid>
@@ -293,7 +293,7 @@
           <Tempo>
             <tempo>2</tempo>
             <eid>d_d</eid>
-            <text><b>Freely, with quiet intensity</b></text>
+            <text><b>Freely, with quiet intensity</b />
             </Tempo>
           <Rest>
             <eid>e_e</eid>
@@ -311,7 +311,7 @@
         <voice>
           <StaffText>
             <eid>h_h</eid>
-            <text><b>“Andante”</b></text>
+            <text><b>“Andante”</b />
             </StaffText>
           <Rest>
             <eid>i_i</eid>
@@ -326,7 +326,7 @@
           <Tempo>
             <tempo>2</tempo>
             <eid>k_k</eid>
-            <text><b>Andantino</b></text>
+            <text><b>Andantino</b />
             </Tempo>
           <Rest>
             <eid>l_l</eid>
@@ -341,7 +341,7 @@
           <Tempo>
             <tempo>2</tempo>
             <eid>n_n</eid>
-            <text><b>BRISK</b></text>
+            <text><b>BRISK</b />
             </Tempo>
           <Rest>
             <eid>o_o</eid>
