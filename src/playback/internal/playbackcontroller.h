@@ -22,24 +22,22 @@
 
 #pragma once
 
+#include <optional>
+#include <unordered_map>
+
 #include "modularity/ioc.h"
 #include "async/asyncable.h"
-#include "actions/actionable.h"
-#include "actions/iactionsdispatcher.h"
-#include "rcommand/commandtypes.h"
-#include "rcommand/icommanddispatcher.h"
-#include "rcommand/commandable.h"
-#include "actions/actionable.h"
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
 #include "engraving/types/types.h"
+#include "notation/inotationautomation.h"
 #include "notation/inotationconfiguration.h"
 #include "notation/inotationplayback.h"
 #include "project/iprojectaudiosettings.h"
 #include "audio/main/iplayer.h"
 #include "audio/main/iplayback.h"
 #include "audio/common/audiotypes.h"
-#include "interactive/iinteractive.h"
 #include "tours/itoursservice.h"
+#include "interactive/iinteractive.h"
 
 #include "drumsetloader.h"
 
@@ -49,36 +47,62 @@
 
 namespace mu::playback {
 class OnlineSoundsController;
-class PlaybackController : public IPlaybackController, public muse::actions::Actionable, public muse::async::Asyncable,
-    public muse::rcommand::Commandable, public muse::Contextable
+class PlaybackController : public IPlaybackController, public muse::async::Asyncable, public muse::Contextable
 {
     muse::GlobalInject<IPlaybackConfiguration> configuration;
     muse::GlobalInject<notation::INotationConfiguration> notationConfiguration;
     muse::ContextInject<ISoundProfilesRepository> profilesRepo = { this };
     muse::ContextInject<muse::audio::IPlayback> playback = { this };
-    muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher = { this };
-    muse::ContextInject<muse::rcommand::ICommandDispatcher> commandsDispatcher = { this };
-    muse::ContextInject<context::IGlobalContext> globalContext = { this };
-    muse::ContextInject<muse::IInteractive> interactive = { this };
+    muse::ContextInject<project::IProjectSession> projectSession = { this };
     muse::ContextInject<muse::tours::IToursService> tours = { this };
+    muse::ContextInject<muse::IInteractive> interactive = { this };
 
 public:
     PlaybackController(const muse::modularity::ContextPtr& iocCtx);
     ~PlaybackController() override;
 
     void init();
+    void deinit();
 
+    // IPlaybackState
+    bool isPlaying() const override;
+    muse::async::Channel<bool> isPlayingChanged() const override;
+
+    muse::audio::secs_t playbackPosition() const override;
+    muse::async::Channel<muse::audio::secs_t> playbackPositionChanged() const override;
+    // --------------
+
+    // IPlaybackController
     bool isPlaybackInited() const override;
     muse::async::Channel<bool> playbackInitedChanged() const override;
 
     bool isPlayAllowed() const override;
     muse::async::Channel<bool> isPlayAllowedChanged() const override;
 
-    bool isPlaying() const override;
-    muse::async::Channel<bool> isPlayingChanged() const override;
+    muse::Ret togglePlay() override;
+    muse::Ret play(bool showErrors = true) override;
+    muse::Ret playFromSelection(bool showErrors = true) override;
+    muse::Ret pause(bool select = false) override;
+    muse::Ret stop() override;
+    muse::Ret rewind(muse::secs_t secs) override;
 
     bool isLoopEnabled() const override;
     muse::async::Channel<bool> loopEnabledChanged() const override;
+    muse::Ret toggleLoopPlayback() override;
+    muse::Ret addLoopBoundary(LoopBoundaryType type) override;
+
+    muse::Ret toggleMetronome() override;
+
+    muse::Ret toggleMidiInput() override;
+    muse::Ret setMidiUseWrittenPitch(bool useWrittenPitch) override;
+
+    muse::Ret togglePlayRepeats() override;
+    muse::Ret togglePlayChordSymbols() override;
+    muse::Ret toggleAutomaticallyPan() override;
+    muse::Ret toggleCountIn() override;
+    muse::Ret toggleHearPlaybackWhenEditing() override;
+
+    muse::Ret reloadPlaybackCache() override;
 
     const InstrumentTrackIdMap& instrumentTrackIdMap() const override;
     const AuxTrackIdMap& auxTrackIdMap() const override;
@@ -95,6 +119,9 @@ public:
     const SoloMuteState& trackSoloMuteState(const engraving::InstrumentTrackId& trackId) const override;
     void setTrackSoloMuteState(const engraving::InstrumentTrackId& trackId, const SoloMuteState& state) override;
 
+    muse::audio::ControlParams currentTrackControlParams(const engraving::InstrumentTrackId& trackId) const override;
+    muse::audio::ControlParams currentMasterControlParams() const override;
+
     void playElements(const std::vector<const engraving::EngravingItem*>& elements,
                       const PlayParams& params = PlayParams(), bool isMidi = false) override;
     void playNotes(const engraving::NoteValList& notes, engraving::staff_idx_t staffIdx, const engraving::Segment* segment,
@@ -105,9 +132,6 @@ public:
 
     void seekElement(const engraving::EngravingItem* element, bool flushSound = true) override;
     void seekBeat(int measureIndex, int beatIndex, bool flushSound = true) override;
-
-    bool actionChecked(const muse::actions::ActionCode& actionCode) const override;
-    muse::async::Channel<muse::actions::ActionCode> actionCheckedChanged() const override;
 
     muse::secs_t totalPlayTime() const override;
     muse::async::Notification totalPlayTimeChanged() const override;
@@ -129,8 +153,6 @@ public:
     void setMasterNotation(notation::IMasterNotationPtr masterNotation);
 
     void setIsExportingAudio(bool exporting) override;
-
-    bool canReceiveAction(const muse::actions::ActionCode& code) const override;
 
     const std::map<muse::audio::TrackId, muse::audio::AudioResourceMeta>& onlineSounds() const override;
     muse::async::Notification onlineSoundsChanged() const override;
@@ -172,13 +194,6 @@ private:
 
     void addSoundFlagsIfNeed(const std::vector<engraving::EngravingItem*>& selection);
 
-    muse::Ret togglePlay();
-    muse::Ret play(bool showErrors = true);
-    muse::Ret playFromSelection(bool showErrors = true);
-    muse::Ret pause(bool select = false);
-    muse::Ret stop();
-    muse::rcommand::Response rewind(const muse::rcommand::Request& request);
-
     void doRewind(muse::secs_t newPosition);
     void doPlay();
     void doPause(bool select = false);
@@ -189,32 +204,16 @@ private:
 
     engraving::InstrumentTrackIdSet instrumentTrackIdSetForRangePlayback() const;
 
-    muse::Ret togglePlayRepeats();
-    muse::Ret togglePlayChordSymbols();
-    muse::Ret toggleAutomaticallyPan();
-    muse::Ret toggleMetronome();
-    muse::Ret toggleCountIn();
-    muse::Ret toggleMidiInput();
-    muse::Ret setMidiUseWrittenPitch(bool useWrittenPitch);
-    muse::Ret toggleHearPlaybackWhenEditing();
-
-    muse::Ret reloadPlaybackCache();
-
-    muse::Ret showPlaybackSetup();
-
-    muse::Ret toggleLoopPlayback();
-    muse::Ret addLoopBoundary(engraving::LoopBoundaryType type);
-    void addLoopBoundaryToTick(engraving::LoopBoundaryType type, int tick);
+    void addLoopBoundaryToTick(LoopBoundaryType type, int tick);
     void updateLoop();
 
     void enableLoop();
     void disableLoop();
 
-    void notifyActionCheckedChanged(const muse::actions::ActionCode& actionCode);
-
     project::IProjectAudioSettingsPtr audioSettings() const;
 
     void resetPlayback();
+    void setupPlaybackIfNeed();
     void setupPlayback();
     void subscribeOnAudioParamsChanges();
     void setupTracks();
@@ -225,13 +224,37 @@ private:
 
     using TrackAddFinished = std::function<void ()>;
 
-    void addTrack(const engraving::InstrumentTrackId& instrumentTrackId, const TrackAddFinished& onFinished);
-    void doAddTrack(const engraving::InstrumentTrackId& instrumentTrackId, const std::string& title, const TrackAddFinished& onFinished);
-    void addAuxTrack(muse::audio::aux_channel_idx_t index, const TrackAddFinished& onFinished);
+    void addTrack(const engraving::InstrumentTrackId& instrumentTrackId, bool projectHadNoAudioSettings,
+                  const TrackAddFinished& onFinished);
+    void doAddTrack(const engraving::InstrumentTrackId& instrumentTrackId, const std::string& title, bool projectHadNoAudioSettings,
+                    const TrackAddFinished& onFinished);
+    void addAuxTrack(muse::audio::aux_channel_idx_t index, bool projectHadNoAudioSettings, const TrackAddFinished& onFinished);
 
     void setTrackActivity(const engraving::InstrumentTrackId& instrumentTrackId, const bool isActive);
+
     project::AudioOutputParams trackOutputParams(const engraving::InstrumentTrackId& instrumentTrackId) const;
+    bool resolveTrackMuted(const engraving::InstrumentTrackId& instrumentTrackId, bool savedMuted) const;
+    muse::audio::ControlParams trackControlParams(const engraving::InstrumentTrackId& instrumentTrackId,
+                                                  const project::AudioOutputParams& outParams, bool rebuildVolume = true,
+                                                  bool rebuildPan = true);
+
     void removeTrack(const engraving::InstrumentTrackId& instrumentTrackId);
+
+    struct AutomationEnvelopes {
+        std::optional<muse::audio::AutomationEnvelope> volume;
+        std::optional<muse::audio::AutomationEnvelope> pan;
+    };
+
+    void onAutomationDataChanged(const notation::AutomationChanges& changes);
+
+    void resendAutomationEnvelopes();
+    void collectEnvelopeTrackIds(engraving::InstrumentTrackIdSet& volumeTrackIds, engraving::InstrumentTrackIdSet& panTrackIds) const;
+    void resendTrackControlParams(std::optional<engraving::InstrumentTrackIdSet> volumeTrackIds = std::nullopt,
+                                  std::optional<engraving::InstrumentTrackIdSet> panTrackIds = std::nullopt);
+    void resendMasterControlParams(bool rebuildVolume = true, bool rebuildPan = true);
+
+    std::optional<muse::audio::AutomationEnvelope> buildAutomationEnvelope(const notation::AutomationCurveKey& key) const;
+    static void applyEnvelopes(const AutomationEnvelopes& envelopes, muse::audio::ControlParams& control);
 
     void onTrackNewlyAdded(const engraving::InstrumentTrackId& instrumentTrackId);
 
@@ -240,15 +263,16 @@ private:
     notation::INotationPtr m_notation;
     notation::IMasterNotationPtr m_masterNotation;
     muse::audio::IPlayerPtr m_player;
+    bool m_needSetupPlayback = false;
     bool m_isPlaybackInited = false;
     muse::async::Channel<bool> m_playbackInited;
 
     muse::async::Channel<bool> m_isPlayAllowedChanged;
     muse::async::Channel<bool> m_isPlayingChanged;
+    muse::async::Channel<muse::audio::secs_t> m_playbackPositionChanged;
     muse::async::Channel<bool> m_loopEnabledChanged;
     muse::async::Notification m_totalPlayTimeChanged;
     muse::async::Notification m_currentTempoChanged;
-    muse::async::Channel<muse::actions::ActionCode> m_actionCheckedChanged;
 
     muse::midi::tick_t m_currentTick = 0;
     notation::Tempo m_currentTempo;
@@ -262,6 +286,9 @@ private:
 
     InstrumentTrackIdMap m_instrumentTrackIdMap;
     AuxTrackIdMap m_auxTrackIdMap;
+
+    std::unordered_map<engraving::InstrumentTrackId, AutomationEnvelopes> m_automationEnvelopesCache; // only tracks with automation
+    AutomationEnvelopes m_masterAutomationEnvelopes;
 
     muse::Progress m_loadingProgress;
     size_t m_loadingTrackCount = 0;

@@ -46,6 +46,7 @@ class HBox;
 class VBox;
 class FBox;
 class TBox;
+class BoxLine;
 class Bracket;
 class Breath;
 
@@ -197,6 +198,7 @@ public:
     static void write(const VBox* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const FBox* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const TBox* item, XmlWriter& xml, WriteContext& ctx);
+    static void write(const BoxLine* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const Bracket* item, XmlWriter& xml, WriteContext& ctx);
     static void write(const Breath* item, XmlWriter& xml, WriteContext& ctx);
 
@@ -314,6 +316,8 @@ public:
     static void write(const WhammyBar* item, XmlWriter& xml, WriteContext& ctx);
 
     static void writeSegments(XmlWriter& xml, WriteContext& ctx, track_idx_t st, track_idx_t et, Segment* sseg, Segment* eseg, bool, bool);
+    static void writeSegments(XmlWriter& xml, WriteContext& ctx, track_idx_t st, track_idx_t et, const std::vector<Segment*>& segments,
+                              bool, bool);
 
     static void writeProperty(const EngravingItem* item, XmlWriter& xml, Pid pid, bool force = false);
 
@@ -321,7 +325,11 @@ public:
     static void writeSystemLocks(const Score* score, XmlWriter& xml);
     static void writeSystemDividers(const Score* score, XmlWriter& xml, WriteContext& ctx);
 
-    static void writeItemEid(const EngravingObject* item, XmlWriter& xml, WriteContext& ctx);
+    static void writeScoreSpanners(const Score* score, XmlWriter& xml, WriteContext& ctx);
+    static void writeScoreSpanners(const Score* score, track_idx_t startTrack, track_idx_t endTrack, Segment* startSegment,
+                                   Segment* endSegment, XmlWriter& xml, WriteContext& ctx);
+
+    static void writeItemEid(const EngravingObject* item, XmlWriter& xml);
     static void writeItemLink(const EngravingObject* item, XmlWriter& xml, WriteContext& ctx);
 
     static void write(const StaffLabel& item, XmlWriter& xml);
@@ -360,11 +368,6 @@ private:
 
     static void writeProperties(const TextLineBase* item, XmlWriter& xml, WriteContext& ctx);
     static void writeProperties(const TextBase* item, XmlWriter& xml, WriteContext& ctx, bool writeText);
-
-    static void writeSpannerStart(Spanner* s, XmlWriter& xml, WriteContext& ctx, const EngravingItem* current, track_idx_t track,
-                                  Fraction frac = { -1, 1 });
-    static void writeSpannerEnd(Spanner* s, XmlWriter& xml, WriteContext& ctx, const EngravingItem* current, track_idx_t track,
-                                Fraction frac = { -1, 1 });
 
     static void writeTupletStart(DurationElement* item, XmlWriter& xml, WriteContext& ctx);
     static void writeTupletEnd(DurationElement* item, XmlWriter& xml, WriteContext& ctx);

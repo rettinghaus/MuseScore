@@ -22,6 +22,8 @@
 
 #include "pagelockindicator.h"
 
+#include "rendering/iscorerenderer.h"
+
 #include "measure.h"
 #include "measurebase.h"
 #include "page.h"
@@ -29,8 +31,8 @@
 #include "system.h"
 
 namespace mu::engraving {
-PageLockIndicator::PageLockIndicator(System* parent, const RangeLock* lock)
-    : IndicatorIcon(ElementType::PAGE_LOCK_INDICATOR, parent, ElementFlag::SYSTEM | ElementFlag::GENERATED), m_pageLock(lock) {}
+PageLockIndicator::PageLockIndicator(DummyParentOr<System> parent, const RangeLock* lock)
+    : SystemIndicatorIcon(ElementType::PAGE_LOCK_INDICATOR, parent, ElementFlag::SYSTEM | ElementFlag::GENERATED), m_pageLock(lock) {}
 
 void PageLockIndicator::setSelected(bool v)
 {

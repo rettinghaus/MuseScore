@@ -1374,12 +1374,12 @@ void Braille::brailleMeasureItems(BrailleEngravingItemList* beiz, Measure* measu
             m_score->deselectAll();
             m_score->select(measure, SelectType::RANGE, staffCount);
             m_score->update();
-            m_score->startCmd();
-            ExchangeVoices::exchangeVoicesInSelection(m_score, 0, static_cast<int>(i));
-            m_score->endCmd();
-            m_score->startCmd();
-            ExchangeVoices::exchangeVoicesInSelection(m_score, 0, static_cast<int>(i));
-            m_score->endCmd();
+            m_score->transactionManager()->transaction(, [&](Transaction& tx) {
+                ExchangeVoices::exchangeVoicesInSelection(tx, m_score, 0, static_cast<int>(i));
+            });
+            m_score->transactionManager()->transaction(, [&](Transaction& tx) {
+                ExchangeVoices::exchangeVoicesInSelection(tx, m_score, 0, static_cast<int>(i));
+            });
 */
             resetOctave(staffCount);
 
@@ -2073,25 +2073,19 @@ QString Braille::brailleFermata(Fermata* fermata)
     // Table 22B. Page 18. Music Braille Code 2015.
     // TODO Could not find dedicated Braille symbols for Henze
     // or very long variants, so regular ones were used. Are there dedicated symbols?
-    switch (fermata->symId()) {
-    case SymId::fermataAbove:
-    case SymId::fermataBelow:
+    switch (fermata->fermataType()) {
+    case FermataType::Normal:
         return BRAILLE_FERMATA;
-    case SymId::fermataVeryShortAbove:
-    case SymId::fermataVeryShortBelow:
-    case SymId::fermataShortHenzeAbove:
-    case SymId::fermataShortHenzeBelow:
-    case SymId::fermataShortAbove:
-    case SymId::fermataShortBelow:
+    case FermataType::VeryShort:
+    case FermataType::ShortHenze:
+    case FermataType::Short:
         return BRAILLE_SHORT_FERMATA;
-    case SymId::fermataVeryLongAbove:
-    case SymId::fermataVeryLongBelow:
-    case SymId::fermataLongHenzeAbove:
-    case SymId::fermataLongHenzeBelow:
-    case SymId::fermataLongAbove:
-    case SymId::fermataLongBelow:
+    case FermataType::VeryLong:
+    case FermataType::LongHenze:
+    case FermataType::Long:
         return BRAILLE_LONG_FERMATA;
-    default:
+    case FermataType::Curlew:
+    case FermataType::Undefined:
         break;
     }
     return QString();
@@ -2154,7 +2148,7 @@ QString Braille::brailleGraceNoteMarking(Chord* chord)
     // TODO: doubling the grace note sign where there are more than 4 grace notes.
     //       the book is not very clear how this doubling is done and how the user
     //       understands where do grace notes end.
-    if (!chord->isGrace() || !chord->explicitParent()->isChord()) {
+    if (!chord->isGrace() || !chord->ownershipParent()->isChord()) {
         return QString();
     }
 
@@ -2373,12 +2367,12 @@ QString Braille::brailleMeasure(Measure* measure, int staffCount)
             m_score->deselectAll();
             m_score->select(measure, SelectType::RANGE, staffCount);
             m_score->update();
-            m_score->startCmd();
-            ExchangeVoices::exchangeVoicesInSelection(m_score, 0, static_cast<int>(i));
-            m_score->endCmd();
-            m_score->startCmd();
-            ExchangeVoices::exchangeVoicesInSelection(m_score, 0, static_cast<int>(i));
-            m_score->endCmd();
+            m_score->transactionManager()->transaction(, [&](Transaction& tx) {
+                ExchangeVoices::exchangeVoicesInSelection(tx, m_score, 0, static_cast<int>(i));
+            });
+            m_score->transactionManager()->transaction(, [&](Transaction& tx) {
+                ExchangeVoices::exchangeVoicesInSelection(tx, m_score, 0, static_cast<int>(i));
+            });
 */
 
             resetOctave(staffCount);
@@ -2823,10 +2817,14 @@ QString Braille::brailleTremolo(Chord* chord)
     case TremoloType::R16: return BRAILLE_TREMOLO_16THS;
     case TremoloType::R32: return BRAILLE_TREMOLO_32NDS;
     case TremoloType::R64: return BRAILLE_TREMOLO_64THS;
+    case TremoloType::R128: return BRAILLE_TREMOLO_128THS;
+    case TremoloType::R256: return QString(); // unsupported in braille
     case TremoloType::C8:  return BRAILLE_TREMOLO_8THS_ALT;
     case TremoloType::C16: return BRAILLE_TREMOLO_16THS_ALT;
     case TremoloType::C32: return BRAILLE_TREMOLO_32NDS_ALT;
     case TremoloType::C64: return BRAILLE_TREMOLO_64THS_ALT;
+    case TremoloType::C128: return BRAILLE_TREMOLO_128THS_ALT;
+    case TremoloType::C256: return QString(); // unsupported in braille
     case TremoloType::BUZZ_ROLL: return QString();     //TODO
     case TremoloType::INVALID_TREMOLO: return QString();
     }

@@ -27,6 +27,7 @@
 #include "utils/scorerw.h"
 
 #include "engraving/dom/guitarbend.h"
+#include "engraving/dom/measure.h"
 #include "engraving/dom/part.h"
 
 #include "engraving/playback/renderingcontext.h"
@@ -46,7 +47,7 @@ class Engraving_BendsRendererTests : public ::testing::Test
 protected:
     static void SetUpTestSuite()
     {
-        s_score = ScoreRW::readScore(u"playback/playbackeventsrenderer_data/guitar_bends/guitar_bends.mscx");
+        s_score = ScoreRW::readScore("playback/playbackeventsrenderer_data/guitar_bends/guitar_bends.mscx");
 
         ASSERT_TRUE(s_score);
         ASSERT_EQ(s_score->parts().size(), 2);

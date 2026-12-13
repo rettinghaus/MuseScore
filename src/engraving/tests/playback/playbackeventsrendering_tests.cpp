@@ -41,7 +41,7 @@ using namespace mu::engraving;
 using namespace muse;
 using namespace muse::mpe;
 
-static const String PLAYBACK_EVENTS_RENDERING_DIR("playback/playbackeventsrenderer_data/");
+static const muse::io::path_t PLAYBACK_EVENTS_RENDERING_DIR("playback/playbackeventsrenderer_data/");
 static constexpr duration_t QUARTER_NOTE_DURATION = 500000; // duration in microseconds for 4/4 120BPM
 static constexpr duration_t QUAVER_NOTE_DURATION = QUARTER_NOTE_DURATION / 2; // duration in microseconds for 4/4 120BPM
 static constexpr duration_t SEMI_QUAVER_NOTE_DURATION = QUAVER_NOTE_DURATION / 2; // duration in microseconds for 4/4 120BPM
@@ -2405,7 +2405,8 @@ TEST_F(Engraving_PlaybackEventsRendererTests, Single_Note_Tremolo_OnTiedNote)
     ASSERT_EQ(chord->notes().size(), 1);
 
     const Note* firstTiedNote = chord->notes().front();
-    ASSERT_TRUE(firstTiedNote->tieFor() && !firstTiedNote->tieBack());
+    ASSERT_TRUE(firstTiedNote->tieFor());
+    ASSERT_FALSE(firstTiedNote->tieBack());
 
     // [WHEN] Request to render the 1st chord
     PlaybackEventsMap result;
@@ -2426,7 +2427,8 @@ TEST_F(Engraving_PlaybackEventsRendererTests, Single_Note_Tremolo_OnTiedNote)
     ASSERT_EQ(chord->notes().size(), 1);
 
     const Note* lastTiedNote = chord->notes().front();
-    ASSERT_TRUE(lastTiedNote->tieBack() && !lastTiedNote->tieFor());
+    ASSERT_TRUE(lastTiedNote->tieBack());
+    ASSERT_FALSE(lastTiedNote->tieFor());
 
     // [WHEN] Request to render the 2nd chord
     result.clear();
@@ -2476,7 +2478,8 @@ TEST_F(Engraving_PlaybackEventsRendererTests, Single_Note_Tremolo_OnTiedNote_Pla
     ASSERT_EQ(chord->notes().size(), 1);
 
     const Note* lastTiedNote = chord->notes().front();
-    ASSERT_TRUE(lastTiedNote->tieBack() && !lastTiedNote->tieFor());
+    ASSERT_TRUE(lastTiedNote->tieBack());
+    ASSERT_FALSE(lastTiedNote->tieFor());
 
     // [GIVEN] Disable tremolo playback - this simulates the user unchecking "Play tremolo"
     TremoloSingleChord* tremoloSingle = chord->tremoloSingleChord();
@@ -2502,7 +2505,8 @@ TEST_F(Engraving_PlaybackEventsRendererTests, Single_Note_Tremolo_OnTiedNote_Pla
     ASSERT_EQ(firstChord->notes().size(), 1);
 
     const Note* firstTiedNote = firstChord->notes().front();
-    ASSERT_TRUE(firstTiedNote->tieFor() && !firstTiedNote->tieBack());
+    ASSERT_TRUE(firstTiedNote->tieFor());
+    ASSERT_FALSE(firstTiedNote->tieBack());
 
     // [WHEN] Request to render the first chord (without tremolo)
     PlaybackEventsMap result;
@@ -2924,7 +2928,7 @@ TEST_F(Engraving_PlaybackEventsRendererTests, Pauses)
     timestamp_t fourthMeasureTime = thirdMeasureTime + HALF_NOTE_DURATION + QUARTER_NOTE_DURATION
                                     + 3000000 + QUARTER_NOTE_DURATION;
 
-    timestamp_t fifthMeasureTime = fourthMeasureTime + (WHOLE_NOTE_DURATION + 5000000) * 2; // repeat
+    timestamp_t fifthMeasureTime = fourthMeasureTime + WHOLE_NOTE_DURATION * 2 + 5000000; // repeat: only final iteration carries the section-break pause
 
     std::vector<TimestampAndDuration> expectedTnDList {
         // 1st measure (no notes)
@@ -2939,8 +2943,8 @@ TEST_F(Engraving_PlaybackEventsRendererTests, Pauses)
         { thirdMeasureTime + HALF_NOTE_DURATION + QUARTER_NOTE_DURATION + 3000000, QUARTER_NOTE_DURATION },
 
         // 4th measure (whole note inside repeat + section break)
-        { fourthMeasureTime, WHOLE_NOTE_DURATION }, // + 5s pause (section break)
-        { fourthMeasureTime + WHOLE_NOTE_DURATION + 5000000, WHOLE_NOTE_DURATION }, // repeat
+        { fourthMeasureTime, WHOLE_NOTE_DURATION }, // no extra pause (non-final segment)
+        { fourthMeasureTime + WHOLE_NOTE_DURATION, WHOLE_NOTE_DURATION }, // final iteration carries the 5s section-break pause
 
         // 5th measure
         { fifthMeasureTime, HALF_NOTE_DURATION },
@@ -3313,7 +3317,8 @@ TEST_F(Engraving_PlaybackEventsRendererTests, Trill_TiedNotes)
     ASSERT_TRUE(firstSegment);
 
     const ChordRest* cr = firstSegment->nextChordRest(0);
-    ASSERT_TRUE(cr && cr->isChord());
+    ASSERT_TRUE(cr);
+    ASSERT_TRUE(cr->isChord());
 
     const Chord* chord = toChord(cr);
     ASSERT_EQ(chord->notes().size(), 1);

@@ -57,6 +57,7 @@ class HBox;
 class VBox;
 class FBox;
 class TBox;
+class BoxLine;
 class Bracket;
 class BracketItem;
 class Breath;
@@ -222,12 +223,14 @@ public:
     static void read(VBox* b, XmlReader& xml, ReadContext& ctx);
     static void read(FBox* b, XmlReader& xml, ReadContext& ctx);
     static void read(TBox* b, XmlReader& xml, ReadContext& ctx);
+    static void read(BoxLine* b, XmlReader& xml, ReadContext& ctx);
     static void read(Bracket* b, XmlReader& xml, ReadContext& ctx);
     static void read(Breath* b, XmlReader& xml, ReadContext& ctx);
 
     static void read(Chord* ch, XmlReader& xml, ReadContext& ctx);
     static void read(ChordLine* l, XmlReader& xml, ReadContext& ctx);
-    static void read(Clef* c, XmlReader& xml, ReadContext& ctx);
+    /// @param isHeader receives whether the clef belongs in a header clef segment
+    static void read(Clef* c, XmlReader& xml, ReadContext& ctx, bool* isHeader = nullptr);
     static void read(Capo* c, XmlReader& xml, ReadContext& ctx);
 
     static void read(Excerpt* item, XmlReader& xml, ReadContext& ctx);
@@ -390,12 +393,11 @@ public:
     static bool readProperties(TextLineBase* b, XmlReader& e, ReadContext& ctx);
     static bool readProperties(Volta* v, XmlReader& e, ReadContext& ctx);
 
-    static void readSpanner(XmlReader& e, ReadContext& ctx, EngravingItem* current, track_idx_t track);
-    static void readSpanner(XmlReader& e, ReadContext& ctx, Score* current, track_idx_t track);
-
     static void readPageLocks(Score* score, XmlReader& e);
     static void readSystemLocks(Score* score, XmlReader& e);
     static void readSystemDividers(Score* score, XmlReader& e, ReadContext& ctx);
+
+    static void readScoreSpanners(Score* score, XmlReader& e, ReadContext& ctx);
 
     static void readItemEID(EngravingObject* item, XmlReader& xml, ReadContext& ctx);
     static void readItemLink(EngravingItem* item, XmlReader& xml, ReadContext& ctx);

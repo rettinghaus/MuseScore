@@ -39,6 +39,7 @@ FocusScope {
 
     property alias name: notationView.objectName
     property alias publishMode: notationView.publishMode
+    property alias readOnly: notationView.readOnly
 
     property alias paintView: notationView
 
@@ -49,6 +50,7 @@ FocusScope {
     property alias defaultNavigationControl: fakeNavCtrl
 
     readonly property alias navigationSection: navSec
+    readonly property alias navigationOrderEnd: searchPopup.navigationOrderEnd
 
     NavigationSection {
         id: navSec
@@ -102,8 +104,9 @@ FocusScope {
                 verticalScrollbarSize: notationView.verticalScrollbarSize
                 startVerticalScrollPosition: notationView.startVerticalScrollPosition
 
-                NotationPaintView {
+                NotationScene {
                     id: notationView
+                    syncMatrixWithViewState: true
                     anchors.fill: parent
 
                     property NavigationPanel navigationPanel: NavigationPanel {
@@ -161,12 +164,27 @@ FocusScope {
                         contextMenuLoader.close()
                     }
 
+                    onShowSearchRequested: {
+                        searchPopup.show()        
+                    }
+
                     onShowElementPopupRequested: function (popupType) {
                         popUpLoader.updateShow(popupType);
                     }
 
                     onHideElementPopupRequested: {
                         popUpLoader.updateShow(AbstractElementPopupModel.TYPE_UNDEFINED);
+                    }
+
+                    onShowAutomationTooltipRequested: function(viewPos, val) {
+                        automationTooltipAnchor.x = viewPos.x
+                        automationTooltipAnchor.y = viewPos.y - 8 // 8 for padding between tooltip and point
+                        automationTooltip.value = val
+                        automationTooltip.show(/*noDelay*/ true)
+                    }
+
+                    onHideAutomationTooltipRequested: {
+                        automationTooltip.hide(/*noDelay*/ true)
                     }
 
                     onViewportChanged: {
@@ -217,6 +235,17 @@ FocusScope {
 
                         onClosed: {
                             notationView.onElementPopupIsOpenChanged(AbstractElementPopupModel.TYPE_UNDEFINED)
+                        }
+                    }
+
+                    Item {
+                        id: automationTooltipAnchor
+
+                        width: 0
+                        height: 0
+
+                        ValueTooltip {
+                            id: automationTooltip
                         }
                     }
 

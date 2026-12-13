@@ -73,6 +73,7 @@ StyledDialogView {
 
             canSelectMultipleInstruments: root.canSelectMultipleInstruments
             currentInstrumentId: root.currentInstrumentId
+            highlightsNewInstruments: true
 
             navigationSection: root.navigationSection
 
@@ -112,6 +113,7 @@ StyledDialogView {
 
                 FlatButton {
                     text: qsTrc("global", "OK")
+                    navigation.name: "OK"
                     buttonRole: ButtonBoxModel.AcceptRole
                     buttonId: ButtonBoxModel.Ok
                     enabled: instrumentsPage.hasSelectedInstruments

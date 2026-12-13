@@ -38,7 +38,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse;
 using namespace mu::engraving;
 
@@ -57,7 +56,6 @@ static void resetElementPosition(EngravingItem* e)
     e->undoResetProperty(Pid::AUTOPLACE);
     e->undoResetProperty(Pid::OFFSET);
     e->undoResetProperty(Pid::LEADING_SPACE);
-    e->setOffsetChanged(false);
     if (e->isSpanner()) {
         e->undoResetProperty(Pid::OFFSET2);
     }
@@ -298,5 +296,5 @@ void Reset::resetAllPositions(Transaction&, Score* score)
 {
     TRACEFUNC;
 
-    score->resetAutoplace();
+    score->scanElements(resetElementPosition);
 }

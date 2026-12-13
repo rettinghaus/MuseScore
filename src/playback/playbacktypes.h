@@ -22,9 +22,12 @@
 
 #pragma once
 
-#include <QTime>
+#include <vector>
+
+#include "global/containers.h"
 
 #include "audio/common/audiotypes.h"
+#include "engraving/types/types.h"
 
 namespace mu::playback {
 static constexpr muse::audio::aux_channel_idx_t AUX_CHANNEL_NUM = 2;
@@ -33,6 +36,11 @@ static constexpr muse::audio::aux_channel_idx_t REVERB_CHANNEL_IDX = 0;
 enum class PlaybackCursorType {
     SMOOTH,
     STEPPED
+};
+
+enum class MidiInputPitch {
+    Written,
+    Sounding
 };
 
 enum class MixerSectionType {
@@ -47,9 +55,31 @@ enum class MixerSectionType {
     Title
 };
 
-inline QList<MixerSectionType> allMixerSectionTypes()
+static const std::map<MixerSectionType, std::string> MIXER_SECTION_TYPE_STR = {
+    { MixerSectionType::Unknown, "unknown" },
+    { MixerSectionType::Labels, "labels" },
+    { MixerSectionType::Sound, "sound" },
+    { MixerSectionType::AudioFX, "audio-fx" },
+    { MixerSectionType::Balance, "balance" },
+    { MixerSectionType::Volume, "volume" },
+    { MixerSectionType::Fader, "fader" },
+    { MixerSectionType::MuteAndSolo, "mute-and-solo" },
+    { MixerSectionType::Title, "title" }
+};
+
+static inline std::string str_conv(MixerSectionType type)
 {
-    static const QList<MixerSectionType> sections {
+    return muse::value(MIXER_SECTION_TYPE_STR, type);
+}
+
+static inline MixerSectionType str_conv(const std::string& str, MixerSectionType def)
+{
+    return muse::key(MIXER_SECTION_TYPE_STR, str, def);
+}
+
+inline std::vector<MixerSectionType> allMixerSectionTypes()
+{
+    static const std::vector<MixerSectionType> sections {
         MixerSectionType::Labels,
         MixerSectionType::Sound,
         MixerSectionType::AudioFX,
@@ -61,18 +91,6 @@ inline QList<MixerSectionType> allMixerSectionTypes()
     };
 
     return sections;
-}
-
-static const QTime ZERO_TIME(0, 0, 0, 0);
-
-inline QTime timeFromSeconds(muse::audio::secs_t seconds)
-{
-    return ZERO_TIME.addMSecs(muse::secs_to_msecs(seconds));
-}
-
-inline muse::audio::secs_t timeToSeconds(const QTime& time)
-{
-    return muse::msecs_to_secs(ZERO_TIME.msecsTo(time));
 }
 
 enum class SoundProfileType {
@@ -122,4 +140,6 @@ enum OnlineSoundsShowProgressBarMode {
     DuringPlayback,
     Never,
 };
+
+using LoopBoundaryType = mu::engraving::LoopBoundaryType;
 }

@@ -104,8 +104,6 @@ class System final : public EngravingItem
 public:
     ~System();
 
-    void moveToPage(Page* parent);
-
     System* clone() const override { return new System(*this); }
 
     void add(EngravingItem*) override;
@@ -113,12 +111,21 @@ public:
     void change(EngravingItem* o, EngravingItem* n) override;
 
     void scanElements(std::function<void(EngravingItem*)> func) override;
+    EngravingItemList accessibleChildren() const override;
 
     void appendMeasure(MeasureBase*);
     void removeMeasure(MeasureBase*);
     void removeLastMeasure();
 
-    Page* page() const { return (Page*)explicitParent(); }
+    //! The page this system is currently laid out on; null if not placed.
+    Page* page() const { return m_page; }
+    void setPage(Page* p) { m_page = p; }
+    EngravingItem* layoutParent() const override;
+
+    //! A system is owned by its score; a page merely places it, see setPage().
+    //! This overload hides EngravingItem::setOwnershipParent, so that no other
+    //! parent can be set by accident.
+    void setOwnershipParent(Score* score);
 
     void clear(); ///< Clear measure list.
 
@@ -214,12 +221,14 @@ public:
     void setHasStaffVisibilityIndicator(bool has);
 
     bool isLocked() const;
+    static bool allLocked(const std::vector<System*>& systems);
     const RangeLock* systemLock() const;
 
-    const std::vector<SystemLockIndicator*> lockIndicators() const { return m_lockIndicators; }
-    void addLockIndicator(SystemLockIndicator* sli);
-    void deleteLockIndicators();
+    const std::vector<SystemLockIndicator*> systemLockIndicators() const { return m_systemLockIndicators; }
+    void addSystemLockIndicator(SystemLockIndicator* sli);
+    void deleteSystemLockIndicators();
 
+    PageLockIndicator* pageLockIndicator() const { return m_pageLockIndicator; }
     void setPageLockIndicator(PageLockIndicator* pli);
     void deletePageLockIndicator();
 
@@ -267,12 +276,14 @@ public:
 private:
     friend class Factory;
 
-    System(Page* parent);
+    System(Score* parent);
 
     staff_idx_t firstVisibleSysStaff() const;
     staff_idx_t lastVisibleSysStaff() const;
 
     staff_idx_t firstVisibleStaffFrom(staff_idx_t startStaffIdx) const;
+
+    Page* m_page = nullptr;   // current layout placement; not owned, not copied
 
     SystemDivider* m_systemDividerLeft = nullptr;       // to the next system
     SystemDivider* m_systemDividerRight = nullptr;
@@ -281,7 +292,7 @@ private:
     std::vector<SysStaff*> m_staves;
     std::vector<Bracket*> m_brackets;
     std::list<SpannerSegment*> m_spannerSegments;
-    std::vector<SystemLockIndicator*> m_lockIndicators;
+    std::vector<SystemLockIndicator*> m_systemLockIndicators;
     PageLockIndicator* m_pageLockIndicator = nullptr;
 
     StaffVisibilityIndicator* m_staffVisibilityIndicator = nullptr;

@@ -27,6 +27,8 @@
 
 #include "system.h"
 
+#include "iengravingconfiguration.h" // IWYU pragma: keep
+
 #include "style/style.h"
 
 #include "../editing/navigation.h"
@@ -35,7 +37,6 @@
 #include "box.h"
 #include "bracket.h"
 #include "bracketitem.h"
-#include "chord.h"
 #include "chordrest.h"
 #include "factory.h"
 #include "measure.h"
@@ -59,7 +60,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 namespace mu::engraving {
@@ -137,9 +137,19 @@ void SysStaff::removeInstrumentName(InstrumentNameRole role)
 //   System
 //---------------------------------------------------------
 
-System::System(Page* parent)
+System::System(Score* parent)
     : EngravingItem(ElementType::SYSTEM, parent)
 {
+}
+
+void System::setOwnershipParent(Score* score)
+{
+    EngravingItem::setOwnershipParent(score);
+}
+
+EngravingItem* System::layoutParent() const
+{
+    return m_page;
 }
 
 //---------------------------------------------------------
@@ -148,19 +158,22 @@ System::System(Page* parent)
 
 System::~System()
 {
+    if (m_page) {
+        muse::remove(m_page->systems(), this);
+    }
     for (SpannerSegment* ss : spannerSegments()) {
         if (ss->system() == this) {
-            ss->resetExplicitParent();
+            ss->setSystem(nullptr);
         }
     }
     for (MeasureBase* mb : measures()) {
         if (mb->system() == this) {
-            mb->resetExplicitParent();
+            mb->setSystem(nullptr);
         }
     }
     muse::DeleteAll(m_staves);
     muse::DeleteAll(m_brackets);
-    muse::DeleteAll(m_lockIndicators);
+    muse::DeleteAll(m_systemLockIndicators);
     if (m_staffVisibilityIndicator) {
         delete m_staffVisibilityIndicator;
     }
@@ -177,11 +190,6 @@ AccessibleItemPtr System::createAccessible()
 
 #endif
 
-void System::moveToPage(Page* parent)
-{
-    setParent(parent);
-}
-
 //---------------------------------------------------------
 ///   clear
 ///   Clear layout of System
@@ -191,13 +199,13 @@ void System::clear()
 {
     for (MeasureBase* mb : measures()) {
         if (mb->system() == this) {
-            mb->resetExplicitParent();
+            mb->setSystem(nullptr);
         }
     }
     m_ml.clear();
     for (SpannerSegment* ss : m_spannerSegments) {
         if (ss->system() == this) {
-            ss->resetExplicitParent();             // assume parent() is System
+            ss->setSystem(nullptr);
         }
     }
     m_spannerSegments.clear();
@@ -211,7 +219,7 @@ void System::clear()
 void System::appendMeasure(MeasureBase* mb)
 {
     assert(!mb->isMeasure() || !(style().styleB(Sid::createMultiMeasureRests) && toMeasure(mb)->hasMMRest()));
-    mb->setParent(this);
+    mb->setSystem(this);
     m_ml.push_back(mb);
 }
 
@@ -223,7 +231,7 @@ void System::removeMeasure(MeasureBase* mb)
 {
     m_ml.erase(std::remove(m_ml.begin(), m_ml.end(), mb), m_ml.end());
     if (mb->system() == this) {
-        mb->resetExplicitParent();
+        mb->setSystem(nullptr);
     }
 }
 
@@ -239,8 +247,20 @@ void System::removeLastMeasure()
     MeasureBase* mb = m_ml.back();
     m_ml.pop_back();
     if (mb->system() == this) {
-        mb->resetExplicitParent();
+        mb->setSystem(nullptr);
     }
+}
+
+EngravingItemList System::accessibleChildren() const
+{
+    // The measures are owned by the score and the spanner segments by their spanner,
+    // but it is the system that places them, so the system is where the accessibility
+    // tree finds them.
+    EngravingItemList children = EngravingItem::accessibleChildren();
+    children.insert(children.end(), m_ml.begin(), m_ml.end());
+    children.insert(children.end(), m_spannerSegments.begin(), m_spannerSegments.end());
+
+    return children;
 }
 
 //---------------------------------------------------------
@@ -310,7 +330,6 @@ void System::setHasStaffVisibilityIndicator(bool has)
 {
     if (has && !m_staffVisibilityIndicator) {
         m_staffVisibilityIndicator = Factory::createStaffVisibilityIndicator(this);
-        m_staffVisibilityIndicator->setParent(this);
     } else if (!has && m_staffVisibilityIndicator) {
         delete m_staffVisibilityIndicator;
         m_staffVisibilityIndicator = nullptr;
@@ -322,21 +341,35 @@ bool System::isLocked() const
     return m_ml.front()->isStartOfSystemLock();
 }
 
+bool System::allLocked(const std::vector<System*>& systems)
+{
+    if (systems.empty()) {
+        return false;
+    }
+
+    for (System* system : systems) {
+        if (!system->isLocked()) {
+            return false;
+        }
+    }
+    return true;
+}
+
 const RangeLock* System::systemLock() const
 {
     return m_ml.front()->systemLock();
 }
 
-void System::addLockIndicator(SystemLockIndicator* sli)
+void System::addSystemLockIndicator(SystemLockIndicator* sli)
 {
     assert(sli);
-    m_lockIndicators.push_back(sli);
+    m_systemLockIndicators.push_back(sli);
 }
 
-void System::deleteLockIndicators()
+void System::deleteSystemLockIndicators()
 {
-    muse::DeleteAll(m_lockIndicators);
-    m_lockIndicators.clear();
+    muse::DeleteAll(m_systemLockIndicators);
+    m_systemLockIndicators.clear();
 }
 
 void System::setPageLockIndicator(PageLockIndicator* pli)
@@ -375,9 +408,10 @@ staff_idx_t System::nextVisibleStaff(staff_idx_t staffIdx) const
 
 staff_idx_t System::prevVisibleStaff(staff_idx_t startStaffIdx) const
 {
-    if (startStaffIdx == 0) {
+    if (startStaffIdx == 0 || m_staves.empty()) {
         return muse::nidx;
     }
+    startStaffIdx = std::min(startStaffIdx, static_cast<staff_idx_t>(m_staves.size()));
 
     for (staff_idx_t i = startStaffIdx - 1;; --i) {
         Staff* s  = score()->staff(i);
@@ -397,8 +431,8 @@ staff_idx_t System::prevVisibleStaff(staff_idx_t startStaffIdx) const
 
 staff_idx_t System::lastVisibleStaff() const
 {
-    size_t nstaves = score()->nstaves();
-    if (nstaves < 1) {
+    const size_t nstaves = std::min(score()->nstaves(), m_staves.size());
+    if (nstaves < 1 || m_staves.empty()) {
         return muse::nidx;
     }
 
@@ -488,7 +522,13 @@ void System::add(EngravingItem* el)
     }
 // LOGD("%p System::add: %p %s", this, el, el->typeName());
 
-    el->setParent(this);
+    if (el->isMeasureBase()) {
+        toMeasureBase(el)->setSystem(this);
+    } else if (el->isSpannerSegment()) {
+        toSpannerSegment(el)->setSystem(this);
+    } else if (!el->isBeam()) {   // a beam's placement is derived from its elements
+        el->setOwnershipParent(this);
+    }
 
     switch (el->type()) {
     case ElementType::INSTRUMENT_NAME:
@@ -521,6 +561,7 @@ void System::add(EngravingItem* el)
     case ElementType::OTTAVA_SEGMENT:
     case ElementType::TRILL_SEGMENT:
     case ElementType::VIBRATO_SEGMENT:
+    case ElementType::BOXLINE_SEGMENT:
     case ElementType::VOLTA_SEGMENT:
     case ElementType::SLUR_SEGMENT:
     case ElementType::TIE_SEGMENT:
@@ -610,6 +651,7 @@ void System::remove(EngravingItem* el)
     case ElementType::OTTAVA_SEGMENT:
     case ElementType::TRILL_SEGMENT:
     case ElementType::VIBRATO_SEGMENT:
+    case ElementType::BOXLINE_SEGMENT:
     case ElementType::VOLTA_SEGMENT:
     case ElementType::SLUR_SEGMENT:
     case ElementType::TIE_SEGMENT:
@@ -623,11 +665,17 @@ void System::remove(EngravingItem* el)
     case ElementType::NOTELINE_SEGMENT:
     case ElementType::GUITAR_BEND_SEGMENT:
     case ElementType::GUITAR_BEND_HOLD_SEGMENT:
-        if (!muse::remove(m_spannerSegments, toSpannerSegment(el))) {
+    {
+        SpannerSegment* ss = toSpannerSegment(el);
+        if (!muse::remove(m_spannerSegments, ss)) {
             LOGD("System::remove: %p(%s) not found, score %p", el, el->typeName(), score());
             assert(score() == el->score());
         }
-        break;
+        if (ss->system() == this) {
+            ss->setSystem(nullptr);
+        }
+    }
+    break;
     case ElementType::SYSTEM_DIVIDER:
         if (el == m_systemDividerLeft) {
             m_systemDividerLeft = 0;
@@ -725,6 +773,10 @@ MeasureBase* System::nextMeasure(const MeasureBase* m) const
 
 void System::scanElements(std::function<void(EngravingItem*)> func)
 {
+    if (m_pageLockIndicator) {
+        func(m_pageLockIndicator);
+    }
+
     if (vbox()) {
         return;
     }
@@ -743,11 +795,7 @@ void System::scanElements(std::function<void(EngravingItem*)> func)
         func(m_staffVisibilityIndicator);
     }
 
-    if (m_pageLockIndicator) {
-        func(m_pageLockIndicator);
-    }
-
-    for (auto i : m_lockIndicators) {
+    for (auto i : m_systemLockIndicators) {
         func(i);
     }
 
@@ -776,7 +824,7 @@ void System::scanElements(std::function<void(EngravingItem*)> func)
         }
         bool v = true;
         Spanner* spanner = ss->spanner();
-        if (spanner->anchor() == Spanner::Anchor::SEGMENT || spanner->anchor() == Spanner::Anchor::CHORD) {
+        if (spanner->anchor() == Spanner::Anchor::SEGMENT || spanner->anchor() == Spanner::Anchor::CHORDREST) {
             EngravingItem* se = spanner->startElement();
             EngravingItem* ee = spanner->endElement();
             bool v1 = true;

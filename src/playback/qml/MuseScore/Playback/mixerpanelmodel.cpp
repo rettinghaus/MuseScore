@@ -28,6 +28,7 @@
 #include "translation.h"
 
 #include "notation/imasternotation.h"
+#include "notation/inotationautomation.h"
 #include "notation/inotationparts.h"
 #include "notation/inotationplayback.h"
 
@@ -41,6 +42,18 @@ using namespace mu::notation;
 using namespace mu::project;
 
 static constexpr int INVALID_INDEX = -1;
+
+static ControlParams withEnvelopesOf(ControlParams params, const ControlParams& current)
+{
+    // Automated controls are disabled, so an envelope is never the param being edited
+    if (current.volume.hasAutomation()) {
+        params.volume = current.volume;
+    }
+    if (current.balance.hasAutomation()) {
+        params.balance = current.balance;
+    }
+    return params;
+}
 
 MixerPanelModel::MixerPanelModel(QObject* parent)
     : QAbstractListModel(parent), muse::Contextable(muse::iocCtxForQmlObject(this))
@@ -326,6 +339,53 @@ void MixerPanelModel::setupConnections()
             removeItem(trackId);
         }
     });
+
+    subscribeOnAutomationChanges();
+}
+
+void MixerPanelModel::subscribeOnAutomationChanges()
+{
+    if (!currentProject()) {
+        return;
+    }
+
+    AutomationDataConstPtr automation = currentProject()->masterNotation()->automation()->automationData();
+    if (!automation) {
+        return;
+    }
+
+    automation->changed().onReceive(this, [this](const AutomationChanges& changes) {
+        if (changes.isFullReset) {
+            for (MixerChannelItem* item : m_mixerChannelList) {
+                item->updateHasAutomationFlags();
+            }
+            return;
+        }
+
+        InstrumentTrackIdSet affectedTrackIds;
+        bool masterAffected = false;
+
+        for (const AutomationCurveKey& key : changes.affectedKeys) {
+            if (key.type != AutomationType::Volume && key.type != AutomationType::Pan) {
+                continue;
+            }
+
+            if (key.isGlobal()) {
+                masterAffected = true;
+            } else if (const std::optional<InstrumentTrackId> trackId = key.trackId()) {
+                affectedTrackIds.insert(*trackId);
+            }
+        }
+
+        for (MixerChannelItem* item : m_mixerChannelList) {
+            const bool affected = item->type() == MixerChannelItem::Type::Master
+                                  ? masterAffected
+                                  : muse::contains(affectedTrackIds, item->instrumentTrackId());
+            if (affected) {
+                item->updateHasAutomationFlags();
+            }
+        }
+    });
 }
 
 int MixerPanelModel::resolveInsertIndex(const engraving::InstrumentTrackId& newInstrumentTrackId) const
@@ -457,12 +517,25 @@ MixerChannelItem* MixerPanelModel::buildInstrumentChannelItem(const TrackId trac
                << ", " << text;
     });
 
+    playback()->automatedControlParamsChanges(trackId)
+    .onResolve(this, [this, trackId](AutomatedControlParamsChanges changes) {
+        if (MixerChannelItem* item = findChannelItem(trackId)) {
+            item->subscribeOnAutomatedControlParamsChanges(changes);
+        }
+    })
+    .onReject(this, [](int errCode, std::string text) {
+        LOGE() << "unable to subscribe on automated control params changes from mixer channel, error code: " << errCode
+               << ", " << text;
+    });
+
     connect(item, &MixerChannelItem::inputParamsChanged, this, [this, trackId](const AudioInputParams& params) {
         playback()->setSourceParams(trackId, params);
     });
 
-    connect(item, &MixerChannelItem::controlParamsChanged, this, [this, trackId](const AudioOutputParams& params) {
-        playback()->setControlParams(trackId, params.control());
+    connect(item, &MixerChannelItem::controlParamsChanged, this,
+            [this, trackId, instrumentTrackId](const AudioOutputParams& params) {
+        const ControlParams current = controller()->currentTrackControlParams(instrumentTrackId);
+        playback()->setControlParams(trackId, withEnvelopesOf(params.control(), current));
     });
 
     connect(item, &MixerChannelItem::fxChainParamsChanged, this, [this, trackId](const AudioOutputParams& params) {
@@ -539,11 +612,12 @@ MixerChannelItem* MixerPanelModel::buildAuxChannelItem(aux_channel_idx_t index, 
 
 MixerChannelItem* MixerPanelModel::buildMasterChannelItem()
 {
-    MixerChannelItem* item = new MixerChannelItem(this, MixerChannelItem::Type::Master, true /*outputOnly*/);
+    MixerChannelItem* item = new MixerChannelItem(this, MixerChannelItem::Type::Master, true /*outputOnly*/, MASTER_TRACK_ID);
     item->setPanelSection(m_navigationSection);
     item->setTitle(muse::qtrc("playback", "Master"));
 
     AudioOutputParams outParams = audioSettings()->masterAudioOutputParams();
+    item->updateHasAutomationFlags();
     loadOutputParams(item, outParams);
 
     playback()->masterSignalChanges()
@@ -557,8 +631,20 @@ MixerChannelItem* MixerPanelModel::buildMasterChannelItem()
                << ", " << text;
     });
 
+    playback()->automatedControlParamsChanges(MASTER_TRACK_ID)
+    .onResolve(this, [this, item](AutomatedControlParamsChanges changes) {
+        if (m_masterChannelItem && item == m_masterChannelItem) {
+            item->subscribeOnAutomatedControlParamsChanges(changes);
+        }
+    })
+    .onReject(this, [](int errCode, std::string text) {
+        LOGE() << "unable to subscribe on automated control params changes from master channel, error code: " << errCode
+               << ", " << text;
+    });
+
     connect(item, &MixerChannelItem::controlParamsChanged, this, [this](const AudioOutputParams& params) {
-        playback()->setMasterControlParams(params.control());
+        const ControlParams current = controller()->currentMasterControlParams();
+        playback()->setMasterControlParams(withEnvelopesOf(params.control(), current));
     });
 
     connect(item, &MixerChannelItem::fxChainParamsChanged, this, [this](const AudioOutputParams& params) {
@@ -619,7 +705,7 @@ void MixerPanelModel::updateOutputResourceItemCount()
 
 INotationProjectPtr MixerPanelModel::currentProject() const
 {
-    return context()->currentProject();
+    return context()->project();
 }
 
 IProjectAudioSettingsPtr MixerPanelModel::audioSettings() const

@@ -37,7 +37,6 @@
 #include "dom/stafftext.h"
 
 #include "engraving/automation/automationdata.h"
-#include "engraving/automation/automationutils.h"
 
 #include "utils/arrangementutils.h"
 #include "utils/expressionutils.h"
@@ -94,18 +93,10 @@ dynamic_level_t PlaybackContext::appliableDynamicLevel(const track_idx_t trackId
         return NATURAL_DYNAMIC_LEVEL;
     }
 
-    const auto it = muse::findLessOrEqual(*curve, nominalPositionTick);
-    if (it == curve->cend()) {
-        return NATURAL_DYNAMIC_LEVEL;
-    }
-
-    const auto nextIt = std::next(it);
-    if (nextIt == curve->cend()) {
-        return toDynamicLevel(it->second.outValue);
-    }
-
-    const double factor = static_cast<double>(nominalPositionTick - it->first) / (nextIt->first - it->first);
-    return toDynamicLevel(evaluateCurveAt(*curve, nextIt, factor));
+    // With repeats off, read the first pass
+    const int utick = m_expandRepeats ? nominalPositionTick : m_score->expandedRepeatList().tick2utick(nominalPositionTick);
+    const std::optional<real_t> value = mu::engraving::evaluateCurveAt(*curve, utick);
+    return value ? toDynamicLevel(*value) : NATURAL_DYNAMIC_LEVEL;
 }
 
 std::pair<mpe::timestamp_t, PlayingTechniqueType> PlaybackContext::playingTechnique(const track_idx_t trackIdx,
@@ -239,7 +230,7 @@ SyllableEvent PlaybackContext::syllable(const track_idx_t trackIdx, const int no
     return result;
 }
 
-DynamicLevelLayers PlaybackContext::dynamicLevelLayers(const track_idx_t trackFrom, const track_idx_t trackTo) const
+DynamicAutomationLayers PlaybackContext::dynamicLevelLayers(const track_idx_t trackFrom, const track_idx_t trackTo) const
 {
     TRACEFUNC;
 
@@ -247,9 +238,9 @@ DynamicLevelLayers PlaybackContext::dynamicLevelLayers(const track_idx_t trackFr
         return {};
     }
 
-    DynamicLevelLayers result;
+    DynamicAutomationLayers result;
     const AutomationCurve* lastCurve = nullptr;
-    DynamicLevelMap lastLevelMap;
+    DynamicAutomationMap lastLevelMap;
 
     for (track_idx_t trackIdx = trackFrom; trackIdx < trackTo; ++trackIdx) {
         const AutomationCurve* curve = dynamicsCurve(trackIdx);
@@ -258,72 +249,26 @@ DynamicLevelLayers PlaybackContext::dynamicLevelLayers(const track_idx_t trackFr
         }
 
         if (curve != lastCurve) {
-            lastLevelMap = buildDynamicLevelMap(*curve);
+            lastLevelMap.clear();
             lastCurve = curve;
+            auto hint = lastLevelMap.end();
+
+            if (curve->cbegin()->first > 0) {
+                AutomationPoint naturalPoint;
+                naturalPoint.value.outValue = real_t(NATURAL_DYNAMIC_LEVEL) / real_t(MAX_DYNAMIC_LEVEL);
+                hint = lastLevelMap.insert(hint, { m_score->utickToPlayedTime(0, m_expandRepeats) * 1000000, naturalPoint.value });
+            }
+
+            // With repeats off, later passes land on times the first pass already wrote; insert keeps the first
+            for (const auto& [utick, point] : *curve) {
+                hint = lastLevelMap.insert(hint, { m_score->utickToPlayedTime(utick, m_expandRepeats) * 1000000, point.value });
+            }
         }
 
         result[static_cast<layer_idx_t>(trackIdx)] = lastLevelMap;
     }
 
     return result;
-}
-
-DynamicLevelMap PlaybackContext::buildDynamicLevelMap(const AutomationCurve& curve) const
-{
-    DynamicLevelMap levelMap;
-
-    if (curve.cbegin()->first > 0) {
-        levelMap[timestampFromTicks(m_score, 0)] = NATURAL_DYNAMIC_LEVEL;
-    }
-
-    for (auto it = curve.cbegin(); it != curve.cend(); ++it) {
-        levelMap[timestampFromTicks(m_score, it->first)] = toDynamicLevel(it->second.outValue);
-        appendRampToLevelMap(curve, it, levelMap);
-    }
-
-    return levelMap;
-}
-
-void PlaybackContext::appendRampToLevelMap(const AutomationCurve& curve, AutomationCurve::const_iterator it,
-                                           DynamicLevelMap& levelMap) const
-{
-    const auto nextIt = std::next(it);
-    if (nextIt == curve.cend()) {
-        return;
-    }
-
-    const dynamic_level_t baseLvl = toDynamicLevel(it->second.outValue);
-    const dynamic_level_t nextLvl = toDynamicLevel(resolvedInValue(curve, nextIt));
-    const int range = nextLvl - baseLvl;
-    const bool isLinear = nextIt->second.bend.isNone();
-    if (range == 0 && isLinear) {
-        return;
-    }
-
-    // nextIt's own curve entry stores outValue, not inValue - if it's a discontinuity, end the ramp
-    // one tick early so it still approaches the true target (inValue)
-    const bool nextIsDiscontinuity = !muse::RealIsEqual(resolvedInValue(curve, nextIt), nextIt->second.outValue);
-    const utick_t targetTick = nextIsDiscontinuity ? nextIt->first - 1 : nextIt->first;
-    const int intervalDuration = targetTick - it->first;
-    const int steps = std::max(intervalDuration / (Constants::DIVISION / 4), 24);
-
-    for (int j = 1; j < steps; ++j) {
-        const utick_t tick = it->first + static_cast<utick_t>(static_cast<float>(j) * intervalDuration / steps);
-
-        dynamic_level_t level;
-        if (isLinear) {
-            const float factor = static_cast<float>(j) / static_cast<float>(steps);
-            level = static_cast<dynamic_level_t>(std::lround(baseLvl + static_cast<double>(factor) * static_cast<double>(range)));
-        } else {
-            const double t = static_cast<double>(j) / static_cast<double>(steps);
-            level = toDynamicLevel(evaluateCurveAt(curve, nextIt, t));
-        }
-        levelMap[timestampFromTicks(m_score, tick)] = level;
-    }
-
-    if (nextIsDiscontinuity) {
-        levelMap[timestampFromTicks(m_score, targetTick)] = nextLvl;
-    }
 }
 
 void PlaybackContext::update(const track_idx_t trackFrom, const track_idx_t trackTo, const int tickFrom, const int tickTo,
@@ -339,6 +284,7 @@ void PlaybackContext::update(const track_idx_t trackFrom, const track_idx_t trac
         return;
     }
 
+    m_expandRepeats = expandRepeats;
     m_dynamicsCurveByTrack.clear();
 
     for (const RepeatSegment* repeatSegment : m_score->repeatList(expandRepeats)) {
@@ -711,7 +657,7 @@ void PlaybackContext::handleMeasureRepeats(const std::vector<const MeasureRepeat
     }
 }
 
-const AutomationCurve* PlaybackContext::dynamicsCurve(const track_idx_t trackIdx) const
+const mu::engraving::AutomationCurve* PlaybackContext::dynamicsCurve(const track_idx_t trackIdx) const
 {
     auto cacheIt = m_dynamicsCurveByTrack.find(trackIdx);
     if (cacheIt != m_dynamicsCurveByTrack.end()) {
@@ -723,14 +669,11 @@ const AutomationCurve* PlaybackContext::dynamicsCurve(const track_idx_t trackIdx
 
     const AutomationCurve* curve = nullptr;
     if (staff) {
-        AutomationCurveKey key;
-        key.type = AutomationType::Dynamics;
-        key.staffId = staff->id();
-        key.voiceIdx = track2voice(trackIdx);
-
+        AutomationCurveKey key = AutomationCurveKey::staff(AutomationType::Dynamics, staff->id(), track2voice(trackIdx));
         curve = &automation->curve(key);
+
         if (curve->empty()) {
-            key.voiceIdx.reset();
+            key = key.withoutVoice();
             curve = &automation->curve(key);
         }
     }

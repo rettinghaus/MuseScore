@@ -37,8 +37,9 @@
 #include "engraving/compat/engravingcompat.h"
 #include "engraving/dom/excerpt.h"
 #include "engraving/dom/masterscore.h"
-#include "engraving/dom/page.h"
+#include "engraving/dom/measure.h"
 #include "engraving/dom/measurebase.h"
+#include "engraving/dom/page.h"
 #include "engraving/dom/repeatlist.h"
 #include "engraving/dom/system.h"
 #include "engraving/editing/editscoreproperties.h"
@@ -53,7 +54,7 @@
 #include "iprojectautosaver.h"
 #include "notation/iexcerptnotation.h" // IWYU pragma: keep
 #include "notation/inotationundostack.h" // IWYU pragma: keep
-#include "notation/inotationviewstate.h"
+#include "notation/view/inotationviewstate.h"
 #include "notation/internal/masternotation.h"
 #include "notation/notationerrors.h"
 #include "projectaudiosettings.h"
@@ -65,7 +66,6 @@
 #include "defer.h"
 #include "log.h"
 
-using namespace mu;
 using namespace muse;
 using namespace muse::io;
 using namespace mu::engraving;
@@ -448,7 +448,7 @@ QString NotationProject::displayName() const
 {
     if (isNewlyCreated()) {
         if (m_path.empty()) {
-            QString workTitle = m_masterNotation->notation()->workTitle();
+            QString workTitle = m_masterNotation->notation()->workTitle().toQString();
             if (workTitle.isEmpty()) {
                 return scoreDefaultTitle();
             }
@@ -542,7 +542,7 @@ Ret NotationProject::save(const muse::io::path_t& path, SaveMode saveMode, bool 
                 }
             }
             if (timestampsUpdated) {
-                globalContext()->currentNotation()->notationChanged().send(muse::RectF());
+                projectSession()->currentNotation()->notationChanged().send(muse::RectF());
             }
         }
     } break;
@@ -1019,7 +1019,7 @@ Ret NotationProject::exportProject(const muse::io::path_t& path, const std::stri
         return false;
     }
 
-    Ret ret = writer->write(m_masterNotation->notation(), outBuf);
+    Ret ret = writer->writeSync(m_masterNotation->notation(), outBuf);
     if (!ret) {
         return ret;
     }
@@ -1064,6 +1064,11 @@ void NotationProject::markAsUnsaved()
 
 void NotationProject::listenIfNeedSaveChanges()
 {
+    if (isCloudProject()) {
+        //! NOTE: master is always open once loaded; set before listening so it doesn't count as a change
+        m_masterNotation->notation()->setIsOpen(true);
+    }
+
     m_masterNotation->notation()->undoStack()->changesChannel().onReceive(this, [this](const ScoreChanges&) {
         bool isStackClean = m_masterNotation && m_masterNotation->notation()->undoStack()->isStackClean();
 
@@ -1137,21 +1142,22 @@ void NotationProject::setNeedSave(bool needSave)
         m_hasNonUndoStackChanges = false;
     }
 
-    if (m_needSave == needSave) {
+    if (m_isNeedSave == needSave) {
         return;
     }
 
-    m_needSave = needSave;
-    m_needSaveNotification.notify();
+    m_isNeedSave = needSave;
+    m_needSaveChanged.notify();
 }
 
-ValNt<bool> NotationProject::needSave() const
+bool NotationProject::isNeedSave() const
 {
-    ValNt<bool> needSave;
-    needSave.val = m_needSave;
-    needSave.notification = m_needSaveNotification;
+    return m_isNeedSave;
+}
 
-    return needSave;
+muse::async::Notification NotationProject::needSaveChanged() const
+{
+    return m_needSaveChanged;
 }
 
 Ret NotationProject::canSave() const

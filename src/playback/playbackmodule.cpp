@@ -27,7 +27,6 @@
 #include "rcommand/icommandsregister.h"
 #include "rcommand/icommandsstate.h"
 #include "interactive/iinteractiveuriregister.h"
-#include "ui/iuiactionsregister.h"
 
 #include "internal/playbackcontroller.h"
 #include "internal/playbackcommandsregister.h"
@@ -35,12 +34,11 @@
 #include "internal/playbackconfiguration.h"
 #include "internal/soundprofilesrepository.h"
 #include "internal/knownaudiopluginsconfigurator.h"
-#include "internal/playbackuiactions.h"
+#include "internal/playbackcommandscontroller.h"
 
 using namespace mu::playback;
 using namespace muse;
 using namespace muse::modularity;
-using namespace muse::actions;
 
 static const std::string mname("playback");
 
@@ -84,11 +82,13 @@ IContextSetup* PlaybackModule::newContext(const muse::modularity::ContextPtr& ct
 
 void PlaybackContext::registerExports()
 {
+    m_commandsController = std::make_shared<PlaybackCommandsController>(iocContext());
     m_playbackController = std::make_shared<PlaybackController>(iocContext());
     m_soundProfileRepo = std::make_shared<SoundProfilesRepository>(iocContext());
-    m_playbackUiActions = std::make_shared<PlaybackUiActions>(m_playbackController, iocContext());
 
+    ioc()->registerExport<IPlaybackCommandsController>(mname, m_commandsController);
     ioc()->registerExport<IPlaybackController>(mname, m_playbackController);
+    ioc()->registerExport<IPlaybackState>(mname, m_playbackController);
     ioc()->registerExport<ISoundProfilesRepository>(mname, m_soundProfileRepo);
 }
 
@@ -98,21 +98,21 @@ void PlaybackContext::resolveImports()
     if (cs) {
         cs->reg(std::make_shared<PlaybackCommandsState>(iocContext()));
     }
-
-    auto ar = ioc()->resolve<muse::ui::IUiActionsRegister>(mname);
-    if (ar) {
-        ar->reg(m_playbackUiActions);
-    }
 }
 
 void PlaybackContext::onInit(const IApplication::RunMode& mode)
 {
     m_playbackController->init();
+    m_commandsController->init();
 
     if (mode != IApplication::RunMode::GuiApp) {
         return;
     }
 
-    m_playbackUiActions->init();
     m_soundProfileRepo->init();
+}
+
+void PlaybackContext::onDeinit()
+{
+    m_playbackController->deinit();
 }

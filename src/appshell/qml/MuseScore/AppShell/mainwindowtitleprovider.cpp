@@ -38,13 +38,13 @@ void MainWindowTitleProvider::load()
 {
     update();
 
-    context()->currentProjectChanged().onNotify(this, [this]() {
-        if (auto currentProject = context()->currentProject()) {
+    context()->projectChanged().onNotify(this, [this]() {
+        if (auto currentProject = context()->project()) {
             currentProject->displayNameChanged().onNotify(this, [this]() {
                 update();
             });
 
-            currentProject->needSave().notification.onNotify(this, [this]() {
+            currentProject->needSaveChanged().onNotify(this, [this]() {
                 update();
             });
         }
@@ -102,7 +102,7 @@ void MainWindowTitleProvider::setFileModified(bool fileModified)
 
 void MainWindowTitleProvider::update()
 {
-    project::INotationProjectPtr project = context()->currentProject();
+    project::INotationProjectPtr project = context()->project();
 
     if (!project) {
         setTitle(muse::qtrc("appshell", "MuseScore Studio"));
@@ -116,5 +116,5 @@ void MainWindowTitleProvider::update()
 
     setFilePath((project->isNewlyCreated() || project->isCloudProject())
                 ? "" : project->path().toQString());
-    setFileModified(project->needSave().val);
+    setFileModified(project->isNeedSave());
 }

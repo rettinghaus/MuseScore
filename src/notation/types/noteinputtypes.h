@@ -44,23 +44,15 @@ enum class NoteAddingMode : unsigned char
     InsertChord
 };
 
-inline NoteAddingMode str_conv(const std::string& mode, NoteAddingMode def)
-{
-    if (mode == "current") {
-        return NoteAddingMode::CurrentChord;
-    } else if (mode == "next") {
-        return NoteAddingMode::NextChord;
-    } else if (mode == "insert") {
-        return NoteAddingMode::InsertChord;
-    }
-    return def;
-}
-
 struct TupletOptions
 {
     engraving::Fraction ratio = { -1, -1 };
     engraving::TupletNumberType numberType = engraving::TupletNumberType::SHOW_NUMBER;
     engraving::TupletBracketType bracketType = engraving::TupletBracketType::AUTO_BRACKET;
     bool autoBaseLen = false;
+
+    // SUBDIVISION: the selected duration is the subdivision (3:2 on an eighth: 3 eighths in the time of 2);
+    // TUPLET_LENGTH: the tuplet divides it
+    engraving::TupletSelectedDuration selectedDurationAs = engraving::TupletSelectedDuration::TUPLET_LENGTH;
 };
 }

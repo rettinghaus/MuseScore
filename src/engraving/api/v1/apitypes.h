@@ -30,6 +30,7 @@
 #include "engraving/dom/guitarbend.h"
 #include "engraving/dom/hairpin.h"
 #include "engraving/dom/harmony.h"
+#include "engraving/dom/measure.h"
 #include "engraving/dom/mmrestrange.h"
 #include "engraving/dom/ottava.h"
 #include "engraving/dom/part.h"
@@ -402,6 +403,7 @@ enum class ElementType {
     HARMONIC_MARK_SEGMENT = int(mu::engraving::ElementType::HARMONIC_MARK_SEGMENT),
     PICK_SCRAPE_SEGMENT   = int(mu::engraving::ElementType::PICK_SCRAPE_SEGMENT),
     TEXTLINE_SEGMENT      = int(mu::engraving::ElementType::TEXTLINE_SEGMENT),
+    BOXLINE_SEGMENT       = int(mu::engraving::ElementType::BOXLINE_SEGMENT),
     VOLTA_SEGMENT         = int(mu::engraving::ElementType::VOLTA_SEGMENT),
     PEDAL_SEGMENT         = int(mu::engraving::ElementType::PEDAL_SEGMENT),
     LYRICSLINE_SEGMENT    = int(mu::engraving::ElementType::LYRICSLINE_SEGMENT),
@@ -434,9 +436,11 @@ enum class ElementType {
     WHAMMY_BAR            = int(mu::engraving::ElementType::WHAMMY_BAR),
     RASGUEADO             = int(mu::engraving::ElementType::RASGUEADO),
     HARMONIC_MARK         = int(mu::engraving::ElementType::HARMONIC_MARK),
+    PICK_SCRAPE           = int(mu::engraving::ElementType::PICK_SCRAPE),
     TEXTLINE              = int(mu::engraving::ElementType::TEXTLINE),
     TEXTLINE_BASE         = int(mu::engraving::ElementType::TEXTLINE_BASE),
     NOTELINE              = int(mu::engraving::ElementType::NOTELINE),
+    BOXLINE               = int(mu::engraving::ElementType::BOXLINE),
     LYRICSLINE            = int(mu::engraving::ElementType::LYRICSLINE),
     PARTIAL_LYRICSLINE    = int(mu::engraving::ElementType::PARTIAL_LYRICSLINE),
     GLISSANDO             = int(mu::engraving::ElementType::GLISSANDO),
@@ -1020,10 +1024,11 @@ enum class Syllabic {
 Q_ENUM_NS(Syllabic);
 
 enum class Anchor {
-    SEGMENT = int(mu::engraving::Spanner::Anchor::SEGMENT),
-    MEASURE = int(mu::engraving::Spanner::Anchor::MEASURE),
-    CHORD   = int(mu::engraving::Spanner::Anchor::CHORD),
-    NOTE    = int(mu::engraving::Spanner::Anchor::NOTE),
+    SEGMENT   = int(mu::engraving::Spanner::Anchor::SEGMENT),
+    MEASURE   = int(mu::engraving::Spanner::Anchor::MEASURE),
+    CHORD     = int(mu::engraving::Spanner::Anchor::CHORDREST), // Deprecated alias
+    CHORDREST = int(mu::engraving::Spanner::Anchor::CHORDREST),
+    NOTE      = int(mu::engraving::Spanner::Anchor::NOTE),
 };
 Q_ENUM_NS(Anchor);
 
@@ -1357,6 +1362,7 @@ enum class FermataType {
     Long       = int(mu::engraving::FermataType::Long),
     LongHenze  = int(mu::engraving::FermataType::LongHenze),
     VeryLong   = int(mu::engraving::FermataType::VeryLong),
+    Curlew     = int(mu::engraving::FermataType::Curlew),
 };
 Q_ENUM_NS(FermataType);
 
@@ -1391,13 +1397,17 @@ enum class TremoloType {
     R16       = int(mu::engraving::TremoloType::R16),
     R32       = int(mu::engraving::TremoloType::R32),
     R64       = int(mu::engraving::TremoloType::R64),
+    R128      = int(mu::engraving::TremoloType::R128),
+    R256      = int(mu::engraving::TremoloType::R256),
     BUZZ_ROLL = int(mu::engraving::TremoloType::BUZZ_ROLL),
 
     /// two-chord tremolos
-    C8  = int(mu::engraving::TremoloType::C8),
-    C16 = int(mu::engraving::TremoloType::C16),
-    C32 = int(mu::engraving::TremoloType::C32),
-    C64 = int(mu::engraving::TremoloType::C64),
+    C8   = int(mu::engraving::TremoloType::C8),
+    C16  = int(mu::engraving::TremoloType::C16),
+    C32  = int(mu::engraving::TremoloType::C32),
+    C64  = int(mu::engraving::TremoloType::C64),
+    C128 = int(mu::engraving::TremoloType::C128),
+    C256 = int(mu::engraving::TremoloType::C256),
 };
 Q_ENUM_NS(TremoloType);
 
@@ -1469,6 +1479,7 @@ enum class StaffGroup {
     STANDARD   = int(mu::engraving::StaffGroup::STANDARD),
     PERCUSSION = int(mu::engraving::StaffGroup::PERCUSSION),
     TAB        = int(mu::engraving::StaffGroup::TAB),
+    JIANPU     = int(mu::engraving::StaffGroup::JIANPU),
 };
 Q_ENUM_NS(StaffGroup);
 
@@ -1506,6 +1517,7 @@ enum class StaffTypes {
     TAB_8SIMPLE    = int(mu::engraving::StaffTypes::TAB_8SIMPLE),
     TAB_9SIMPLE    = int(mu::engraving::StaffTypes::TAB_9SIMPLE),
     TAB_10SIMPLE   = int(mu::engraving::StaffTypes::TAB_10SIMPLE),
+    JIANPU         = int(mu::engraving::StaffTypes::JIANPU),
     PERC_DEFAULT   = int(mu::engraving::StaffTypes::PERC_DEFAULT),
     TAB_DEFAULT    = int(mu::engraving::StaffTypes::TAB_DEFAULT),
 };

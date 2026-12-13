@@ -26,6 +26,7 @@
 #include "transaction/transaction.h"
 #include "transaction/undoablecommand.h"
 
+#include "../dom/measure.h"
 #include "../dom/measurebase.h"
 #include "../dom/page.h"
 #include "../dom/pagelockindicator.h"
@@ -141,13 +142,7 @@ void EditPageLocks::undoRemoveAllLocks(Transaction& tx, Score* score)
 
 void EditPageLocks::togglePageLock(Transaction& tx, Score* score, const std::vector<Page*>& pages)
 {
-    bool unlockAll = true;
-    for (const Page* page : pages) {
-        if (!page->isLocked()) {
-            unlockAll = false;
-            break;
-        }
-    }
+    const bool unlockAll = Page::allLocked(pages);
 
     for (Page* page : pages) {
         MeasureBase* startMeas = page->firstMeasureBase();
@@ -164,13 +159,7 @@ void EditPageLocks::togglePageLock(Transaction& tx, Score* score, const std::vec
 
 void EditPageLocks::toggleScoreLock(Transaction& tx, Score* score)
 {
-    bool unlockAll = true;
-    for (const Page* page : score->pages()) {
-        if (!page->isLocked()) {
-            unlockAll = false;
-            break;
-        }
-    }
+    const bool unlockAll = Page::allLocked(score->pages());
 
     for (Page* page : score->pages()) {
         MeasureBase* startMeas = page->firstMeasureBase();
@@ -470,6 +459,11 @@ void EditPageLocks::removePageLocksContainingMMRests(Transaction& tx, Score* sco
 {
     std::vector<const RangeLock*> allLocks = score->pageLocks()->allLocks(); // copy
     for (const RangeLock* lock : allLocks) {
+        if ((lock->startMB()->isMeasure() && toMeasure(lock->startMB())->isMMRest())
+            || (lock->endMB()->isMeasure() && toMeasure(lock->endMB())->isMMRest())) {
+            undoRemovePageLock(tx, lock);
+            continue;
+        }
         for (MeasureBase* mb = lock->startMB(); mb; mb = mb->next()) {
             if (mb->isMeasure() && toMeasure(mb)->mmRest()) {
                 undoRemovePageLock(tx, lock);

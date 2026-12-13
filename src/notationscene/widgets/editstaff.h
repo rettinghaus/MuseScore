@@ -29,9 +29,9 @@
 #include "global/async/asyncable.h"
 
 #include "modularity/ioc.h"
-#include "context/iglobalcontext.h"
+#include "project/iprojectsession.h"
 #include "interactive/iinteractive.h"
-#include "iselectinstrumentscenario.h"
+#include "notation/iselectinstrumentscenario.h"
 
 namespace mu::notation {
 class EditStaffType;
@@ -40,7 +40,7 @@ class EditStaff : public muse::ui::WidgetDialog, private Ui::EditStaffBase, publ
 {
     Q_OBJECT
 
-    muse::ContextInject<context::IGlobalContext> globalContext = { this };
+    muse::ContextInject<project::IProjectSession> projectSession = { this };
     muse::ContextInject<muse::IInteractive> interactive = { this };
     muse::ContextInject<ISelectInstrumentsScenario> selectInstrumentsScenario = { this };
 
@@ -72,6 +72,7 @@ private slots:
     void showClefChanged();
     void showTimeSigChanged();
     void showBarlinesChanged();
+    void instrumentLabelVisibilityChanged(int index);
     void gotoNextStaff();
     void gotoPreviousStaff();
     void invisibleChanged();
@@ -109,7 +110,6 @@ private:
     engraving::Staff* m_staff = nullptr;
     engraving::Staff* m_orgStaff = nullptr;
     Instrument m_instrument;
-    Instrument m_orgInstrument;
     InstrumentKey m_instrumentKey;
     int m_minPitchA, m_maxPitchA, m_minPitchP, m_maxPitchP;
     engraving::Fraction m_tick;

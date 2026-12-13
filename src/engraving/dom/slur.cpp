@@ -25,10 +25,12 @@
 #include "../editing/mscoreview.h"
 #include "../editing/navigation.h"
 #include "../editing/transaction/transaction.h"
+#include "../rendering/iscorerenderer.h"
 
 #include "arpeggio.h"
 #include "beam.h"
 #include "chord.h"
+#include "dummyparent.h"
 #include "masterscore.h"
 #include "measure.h"
 #include "note.h"
@@ -42,13 +44,12 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 using namespace muse::draw;
 
 namespace mu::engraving {
-SlurSegment::SlurSegment(System* parent, ElementType type)
-    : SlurTieSegment(type, parent)
+SlurSegment::SlurSegment(Slur* sp, ElementType type)
+    : SlurTieSegment(type, sp)
 {
 }
 
@@ -282,6 +283,12 @@ void SlurSegment::dragGrip(EditData& ed)
     switch (g) {
     case Grip::START:
     case Grip::END:
+        // Lock the location of the endpoints in as user offset as the code calculating this will no longer run when points are edited
+        // This prevents the endpoints jumping as soon as they are dragged
+        if (!isEndPointsEdited()) {
+            ups(Grip::START).off += endPointOff1();
+            ups(Grip::END).off += endPointOff2();
+        }
         ups(g).off += ed.delta;
         //
         // move anchor for slurs/ties
@@ -379,10 +386,14 @@ Slur::Slur(const Slur& s)
 //   Slur
 //---------------------------------------------------------
 
-Slur::Slur(EngravingItem* parent, ElementType type)
+Slur::Slur(DummyParent* parent)
+    : SlurTie(ElementType::SLUR, parent)
+{
+}
+
+Slur::Slur(const ElementType& type, EngravingObject* parent)
     : SlurTie(type, parent)
 {
-    setAnchor(Anchor::CHORD);
 }
 
 double Slur::scalingFactor() const

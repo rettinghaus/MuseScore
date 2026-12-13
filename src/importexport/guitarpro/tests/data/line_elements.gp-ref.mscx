@@ -192,50 +192,32 @@
             <eid>P_P</eid>
             <text><sym>metNoteQuarterUp</sym> = 120</text>
             </Tempo>
-          <Spanner type="LetRing">
-            <LetRing>
-              <eid>Q_Q</eid>
-              </LetRing>
-            <next>
-              <location>
-                <fractions>1/2</fractions>
-                </location>
-              </next>
-            </Spanner>
           <Chord>
-            <eid>R_R</eid>
+            <eid>Q_Q</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>S_S</eid>
+              <eid>R_R</eid>
               <pitch>60</pitch>
               <tpc>14</tpc>
               <fret>1</fret>
               <string>1</string>
               </Note>
             </Chord>
-          <Spanner type="HairPin">
-            <HairPin>
-              <subtype>0</subtype>
+          <Chord>
+            <eid>S_S</eid>
+            <durationType>quarter</durationType>
+            <Note>
               <eid>T_T</eid>
-              </HairPin>
-            <next>
-              <location>
-                <measures>1</measures>
-                </location>
-              </next>
-            </Spanner>
-          <Spanner type="Rasgueado">
-            <Rasgueado>
-              <beginTextOffset x="0" y="0"/>
-              <eid>U_U</eid>
-              </Rasgueado>
-            <next>
-              <location>
-                <measures>1</measures>
-                <fractions>1/2</fractions>
-                </location>
-              </next>
-            </Spanner>
+              <pitch>60</pitch>
+              <tpc>14</tpc>
+              <fret>1</fret>
+              <string>1</string>
+              </Note>
+            </Chord>
+          <Rest>
+            <eid>U_U</eid>
+            <durationType>quarter</durationType>
+            </Rest>
           <Chord>
             <eid>V_V</eid>
             <durationType>quarter</durationType>
@@ -247,28 +229,14 @@
               <string>1</string>
               </Note>
             </Chord>
-          <Spanner type="LetRing">
-            <prev>
-              <location>
-                <fractions>-1/2</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Rest>
+          <BarLine>
             <eid>X_X</eid>
-            <durationType>quarter</durationType>
-            </Rest>
-          <Spanner type="PalmMute">
-            <PalmMute>
-              <eid>Y_Y</eid>
-              </PalmMute>
-            <next>
-              <location>
-                <measures>1</measures>
-                <fractions>-1/2</fractions>
-                </location>
-              </next>
-            </Spanner>
+            </BarLine>
+          </voice>
+        </Measure>
+      <Measure>
+        <eid>Y_Y</eid>
+        <voice>
           <Chord>
             <eid>Z_Z</eid>
             <durationType>quarter</durationType>
@@ -280,66 +248,37 @@
               <string>1</string>
               </Note>
             </Chord>
-          <BarLine>
+          <Rest>
             <eid>b_b</eid>
-            </BarLine>
-          </voice>
-        </Measure>
-      <Measure>
-        <eid>c_c</eid>
-        <voice>
+            <durationType>quarter</durationType>
+            </Rest>
           <Chord>
-            <eid>d_d</eid>
+            <eid>c_c</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>e_e</eid>
-              <pitch>60</pitch>
+              <eid>d_d</eid>
+              <pitch>72</pitch>
               <tpc>14</tpc>
               <fret>1</fret>
               <string>1</string>
               </Note>
             </Chord>
-          <Spanner type="HairPin">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="PalmMute">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                <fractions>1/2</fractions>
-                </location>
-              </prev>
-            </Spanner>
           <Rest>
-            <eid>f_f</eid>
+            <eid>e_e</eid>
             <durationType>quarter</durationType>
             </Rest>
-          <Spanner type="HairPin">
-            <HairPin>
-              <subtype>1</subtype>
-              <eid>g_g</eid>
-              </HairPin>
-            <next>
-              <location>
-                <measures>1</measures>
-                </location>
-              </next>
-            </Spanner>
-          <Spanner type="Ottava">
-            <Ottava>
-              <subtype>8vb</subtype>
-              <eid>h_h</eid>
-              </Ottava>
-            <next>
-              <location>
-                <measures>1</measures>
-                </location>
-              </next>
-            </Spanner>
+          <BarLine>
+            <eid>f_f</eid>
+            </BarLine>
+          </voice>
+        </Measure>
+      <Measure>
+        <eid>g_g</eid>
+        <voice>
+          <Rest>
+            <eid>h_h</eid>
+            <durationType>quarter</durationType>
+            </Rest>
           <Chord>
             <eid>i_i</eid>
             <durationType>quarter</durationType>
@@ -351,89 +290,22 @@
               <string>1</string>
               </Note>
             </Chord>
-          <Spanner type="Rasgueado">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                <fractions>-1/2</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Rest>
+          <Chord>
             <eid>k_k</eid>
             <durationType>quarter</durationType>
-            </Rest>
-          <BarLine>
-            <eid>l_l</eid>
-            </BarLine>
-          </voice>
-        </Measure>
-      <Measure>
-        <eid>m_m</eid>
-        <voice>
-          <Rest>
-            <eid>n_n</eid>
-            <durationType>quarter</durationType>
-            </Rest>
-          <Chord>
-            <eid>o_o</eid>
-            <durationType>quarter</durationType>
             <Note>
-              <eid>p_p</eid>
-              <pitch>72</pitch>
-              <tpc>14</tpc>
-              <fret>1</fret>
-              <string>1</string>
-              </Note>
-            </Chord>
-          <Spanner type="HairPin">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="Ottava">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="Ottava">
-            <Ottava>
-              <subtype>15ma</subtype>
-              <eid>q_q</eid>
-              </Ottava>
-            <next>
-              <location>
-                <fractions>1/4</fractions>
-                </location>
-              </next>
-            </Spanner>
-          <Chord>
-            <eid>r_r</eid>
-            <durationType>quarter</durationType>
-            <Note>
-              <eid>s_s</eid>
+              <eid>l_l</eid>
               <pitch>36</pitch>
               <tpc>14</tpc>
               <fret>1</fret>
               <string>1</string>
               </Note>
             </Chord>
-          <Spanner type="Ottava">
-            <prev>
-              <location>
-                <fractions>-1/4</fractions>
-                </location>
-              </prev>
-            </Spanner>
           <Chord>
-            <eid>t_t</eid>
+            <eid>m_m</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>u_u</eid>
+              <eid>n_n</eid>
               <pitch>60</pitch>
               <tpc>14</tpc>
               <fret>1</fret>
@@ -447,359 +319,278 @@
       <Measure>
         <voice>
           <KeySig>
-            <eid>v_v</eid>
+            <eid>o_o</eid>
             <concertKey>0</concertKey>
             <mode>major</mode>
             </KeySig>
           <TimeSig>
-            <eid>w_w</eid>
+            <eid>p_p</eid>
             <sigN>4</sigN>
             <sigD>4</sigD>
             </TimeSig>
           <Rest>
-            <eid>x_x</eid>
+            <eid>q_q</eid>
             <durationType>measure</durationType>
             <duration>4/4</duration>
             </Rest>
           <BarLine>
-            <eid>y_y</eid>
+            <eid>r_r</eid>
             </BarLine>
           </voice>
         </Measure>
       <Measure>
         <voice>
           <Rest>
-            <eid>z_z</eid>
+            <eid>s_s</eid>
             <durationType>eighth</durationType>
             </Rest>
           <Dynamic>
             <subtype>mf</subtype>
             <velocity>80</velocity>
-            <eid>0_0</eid>
+            <eid>t_t</eid>
             </Dynamic>
-          <Spanner type="WhammyBar">
-            <WhammyBar>
-              <beginTextOffset x="0" y="0"/>
-              <eid>1_1</eid>
-              <placement>below</placement>
-              </WhammyBar>
-            <next>
-              <location>
-                <fractions>3/8</fractions>
-                </location>
-              </next>
-            </Spanner>
           <Chord>
-            <eid>2_2</eid>
+            <eid>u_u</eid>
             <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <grace8after/>
             <noStem>1</noStem>
             <Note>
-              <eid>3_3</eid>
+              <eid>v_v</eid>
               <pitch>53</pitch>
               <tpc>13</tpc>
-              <Spanner type="GuitarBend">
-                <prev>
-                  <location>
-                    </location>
-                  </prev>
-                </Spanner>
+              <string>2</string>
+              <GuitarBend>
+                <guitarBendType>dive</guitarBendType>
+                <bendStartTimeFactor>0</bendStartTimeFactor>
+                <bendEndTimeFactor>0.75</bendEndTimeFactor>
+                <startElement>w_w</startElement>
+                <endElement>v_v</endElement>
+                <eid>x_x</eid>
+                <track>4</track>
+                </GuitarBend>
               </Note>
             </Chord>
           <Beam>
-            <eid>4_4</eid>
+            <eid>y_y</eid>
             <l1>0</l1>
             <l2>2</l2>
             </Beam>
           <Chord>
-            <eid>5_5</eid>
+            <eid>z_z</eid>
             <durationType>eighth</durationType>
             <Note>
-              <eid>6_6</eid>
+              <eid>w_w</eid>
               <pitch>55</pitch>
               <tpc>15</tpc>
               <fret>0</fret>
               <string>2</string>
-              <Spanner type="GuitarBend">
-                <GuitarBend>
-                  <guitarBendType>dive</guitarBendType>
-                  <bendStartTimeFactor>0</bendStartTimeFactor>
-                  <bendEndTimeFactor>0.75</bendEndTimeFactor>
-                  <eid>7_7</eid>
-                  </GuitarBend>
-                <next>
-                  <location>
-                    <grace>0</grace>
-                    </location>
-                  </next>
-                </Spanner>
               </Note>
             </Chord>
-          <Spanner type="LetRing">
-            <LetRing>
-              <eid>8_8</eid>
-              </LetRing>
-            <next>
-              <location>
-                <measures>1</measures>
-                <fractions>1/2</fractions>
-                </location>
-              </next>
-            </Spanner>
           <Chord>
-            <eid>9_9</eid>
+            <eid>0_0</eid>
             <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <grace8after/>
             <noStem>1</noStem>
             <Note>
-              <eid>+_+</eid>
+              <eid>1_1</eid>
               <Accidental>
                 <role>1</role>
                 <subtype>accidentalFlat</subtype>
-                <eid>/_/</eid>
+                <eid>2_2</eid>
                 </Accidental>
               <pitch>51</pitch>
               <tpc>11</tpc>
-              <Spanner type="GuitarBend">
-                <prev>
-                  <location>
-                    </location>
-                  </prev>
-                </Spanner>
+              <string>2</string>
+              <GuitarBend>
+                <guitarBendType>dive</guitarBendType>
+                <bendStartTimeFactor>0</bendStartTimeFactor>
+                <bendEndTimeFactor>0.75</bendEndTimeFactor>
+                <startElement>3_3</startElement>
+                <endElement>1_1</endElement>
+                <eid>4_4</eid>
+                <track>4</track>
+                </GuitarBend>
               </Note>
             </Chord>
           <Chord>
-            <eid>AB_AB</eid>
+            <eid>5_5</eid>
             <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <appoggiatura/>
             <noStem>1</noStem>
             <Note>
-              <eid>BB_BB</eid>
+              <eid>6_6</eid>
               <parentheses>both</parentheses>
               <pitch>55</pitch>
               <tpc>15</tpc>
               <fret>0</fret>
               <string>2</string>
               <ghost>1</ghost>
-              <Spanner type="GuitarBend">
-                <GuitarBend>
-                  <guitarBendType>pre-dive</guitarBendType>
-                  <bendStartTimeFactor>0</bendStartTimeFactor>
-                  <bendEndTimeFactor>1</bendEndTimeFactor>
-                  <eid>CB_CB</eid>
-                  </GuitarBend>
-                <next>
-                  <location>
-                    </location>
-                  </next>
-                </Spanner>
               </Note>
             <NoteParenGroup>
+              <Parenthesis>
+                <eid>7_7</eid>
+                </Parenthesis>
+              <Parenthesis>
+                <horizontalDirection>right</horizontalDirection>
+                <eid>8_8</eid>
+                </Parenthesis>
               <Notes>
-                <NoteEID>BB_BB</NoteEID>
+                <NoteEID>6_6</NoteEID>
                 </Notes>
               </NoteParenGroup>
             </Chord>
           <Chord>
-            <eid>DB_DB</eid>
+            <eid>9_9</eid>
             <durationType>eighth</durationType>
             <Note>
-              <eid>EB_EB</eid>
+              <eid>3_3</eid>
               <pitch>53</pitch>
               <tpc>13</tpc>
               <fret>0</fret>
               <string>2</string>
-              <Spanner type="GuitarBend">
-                <GuitarBend>
-                  <guitarBendType>dive</guitarBendType>
-                  <bendStartTimeFactor>0</bendStartTimeFactor>
-                  <bendEndTimeFactor>0.75</bendEndTimeFactor>
-                  <eid>FB_FB</eid>
-                  </GuitarBend>
-                <next>
-                  <location>
-                    <grace>0</grace>
-                    </location>
-                  </next>
-                </Spanner>
-              <Spanner type="GuitarBend">
-                <prev>
-                  <location>
-                    <grace>1</grace>
-                    </location>
-                  </prev>
-                </Spanner>
+              <GuitarBend>
+                <guitarBendType>pre-dive</guitarBendType>
+                <bendStartTimeFactor>0</bendStartTimeFactor>
+                <bendEndTimeFactor>1</bendEndTimeFactor>
+                <startElement>6_6</startElement>
+                <endElement>3_3</endElement>
+                <eid>+_+</eid>
+                <track>4</track>
+                </GuitarBend>
               </Note>
             </Chord>
           <Chord>
-            <eid>GB_GB</eid>
+            <eid>/_/</eid>
             <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <grace8after/>
             <noStem>1</noStem>
             <Note>
-              <eid>HB_HB</eid>
+              <eid>AB_AB</eid>
               <Accidental>
                 <subtype>accidentalNatural</subtype>
-                <eid>IB_IB</eid>
+                <eid>BB_BB</eid>
                 </Accidental>
               <pitch>53</pitch>
               <tpc>13</tpc>
-              <Spanner type="GuitarBend">
-                <prev>
-                  <location>
-                    <grace>1</grace>
-                    </location>
-                  </prev>
-                </Spanner>
+              <string>2</string>
+              <GuitarBend>
+                <guitarBendType>dive</guitarBendType>
+                <bendStartTimeFactor>0.35</bendStartTimeFactor>
+                <bendEndTimeFactor>0.75</bendEndTimeFactor>
+                <startElement>CB_CB</startElement>
+                <endElement>AB_AB</endElement>
+                <eid>DB_DB</eid>
+                <track>4</track>
+                </GuitarBend>
               </Note>
             </Chord>
           <Chord>
-            <eid>JB_JB</eid>
+            <eid>EB_EB</eid>
             <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <grace8after/>
             <noStem>1</noStem>
             <Note>
-              <eid>KB_KB</eid>
+              <eid>CB_CB</eid>
               <Accidental>
                 <role>1</role>
                 <subtype>accidentalSharp</subtype>
-                <eid>LB_LB</eid>
+                <eid>FB_FB</eid>
                 </Accidental>
               <pitch>54</pitch>
               <tpc>20</tpc>
-              <Spanner type="GuitarBend">
-                <GuitarBend>
-                  <guitarBendType>dive</guitarBendType>
-                  <bendStartTimeFactor>0.35</bendStartTimeFactor>
-                  <bendEndTimeFactor>0.75</bendEndTimeFactor>
-                  <eid>MB_MB</eid>
-                  </GuitarBend>
-                <next>
-                  <location>
-                    <grace>0</grace>
-                    </location>
-                  </next>
-                </Spanner>
-              <Spanner type="GuitarBend">
-                <prev>
-                  <location>
-                    </location>
-                  </prev>
-                </Spanner>
+              <string>2</string>
+              <GuitarBend>
+                <guitarBendType>dive</guitarBendType>
+                <bendStartTimeFactor>0</bendStartTimeFactor>
+                <bendEndTimeFactor>0.35</bendEndTimeFactor>
+                <startElement>GB_GB</startElement>
+                <endElement>CB_CB</endElement>
+                <eid>HB_HB</eid>
+                <track>4</track>
+                </GuitarBend>
               </Note>
             </Chord>
           <Chord>
-            <eid>NB_NB</eid>
+            <eid>IB_IB</eid>
             <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <appoggiatura/>
             <noStem>1</noStem>
             <Note>
-              <eid>OB_OB</eid>
+              <eid>JB_JB</eid>
               <parentheses>both</parentheses>
               <pitch>55</pitch>
               <tpc>15</tpc>
               <fret>0</fret>
               <string>2</string>
               <ghost>1</ghost>
-              <Spanner type="GuitarBend">
-                <GuitarBend>
-                  <guitarBendType>pre-dive</guitarBendType>
-                  <bendStartTimeFactor>0</bendStartTimeFactor>
-                  <bendEndTimeFactor>1</bendEndTimeFactor>
-                  <eid>PB_PB</eid>
-                  </GuitarBend>
-                <next>
-                  <location>
-                    </location>
-                  </next>
-                </Spanner>
               </Note>
             <NoteParenGroup>
+              <Parenthesis>
+                <eid>KB_KB</eid>
+                </Parenthesis>
+              <Parenthesis>
+                <horizontalDirection>right</horizontalDirection>
+                <eid>LB_LB</eid>
+                </Parenthesis>
               <Notes>
-                <NoteEID>OB_OB</NoteEID>
+                <NoteEID>JB_JB</NoteEID>
                 </Notes>
               </NoteParenGroup>
             </Chord>
           <Chord>
-            <eid>QB_QB</eid>
+            <eid>MB_MB</eid>
             <durationType>eighth</durationType>
             <Note>
-              <eid>RB_RB</eid>
+              <eid>GB_GB</eid>
               <pitch>51</pitch>
               <tpc>11</tpc>
               <fret>0</fret>
               <string>2</string>
-              <Spanner type="GuitarBend">
-                <GuitarBend>
-                  <guitarBendType>dive</guitarBendType>
-                  <bendStartTimeFactor>0</bendStartTimeFactor>
-                  <bendEndTimeFactor>0.35</bendEndTimeFactor>
-                  <eid>SB_SB</eid>
-                  </GuitarBend>
-                <next>
-                  <location>
-                    <grace>1</grace>
-                    </location>
-                  </next>
-                </Spanner>
-              <Spanner type="GuitarBend">
-                <prev>
-                  <location>
-                    <grace>2</grace>
-                    </location>
-                  </prev>
-                </Spanner>
+              <GuitarBend>
+                <guitarBendType>pre-dive</guitarBendType>
+                <bendStartTimeFactor>0</bendStartTimeFactor>
+                <bendEndTimeFactor>1</bendEndTimeFactor>
+                <startElement>JB_JB</startElement>
+                <endElement>GB_GB</endElement>
+                <eid>NB_NB</eid>
+                <track>4</track>
+                </GuitarBend>
               </Note>
             </Chord>
-          <Spanner type="WhammyBar">
-            <prev>
-              <location>
-                <fractions>-3/8</fractions>
-                </location>
-              </prev>
-            </Spanner>
           <Rest>
-            <eid>TB_TB</eid>
+            <eid>OB_OB</eid>
             <durationType>half</durationType>
             </Rest>
           <BarLine>
-            <eid>UB_UB</eid>
+            <eid>PB_PB</eid>
             </BarLine>
           </voice>
         </Measure>
       <Measure>
         <voice>
           <Rest>
-            <eid>VB_VB</eid>
+            <eid>QB_QB</eid>
             <durationType>quarter</durationType>
             </Rest>
           <Chord>
-            <eid>WB_WB</eid>
+            <eid>RB_RB</eid>
             <durationType>half</durationType>
             <Note>
-              <eid>XB_XB</eid>
+              <eid>SB_SB</eid>
               <pitch>55</pitch>
               <tpc>15</tpc>
               <fret>0</fret>
               <string>2</string>
               </Note>
             </Chord>
-          <Spanner type="LetRing">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                <fractions>-1/2</fractions>
-                </location>
-              </prev>
-            </Spanner>
           <Rest>
-            <eid>YB_YB</eid>
+            <eid>TB_TB</eid>
             <durationType>quarter</durationType>
             </Rest>
           </voice>
@@ -809,19 +600,19 @@
       <Measure>
         <voice>
           <KeySig>
-            <eid>ZB_ZB</eid>
+            <eid>UB_UB</eid>
             <concertKey>0</concertKey>
             <mode>major</mode>
             </KeySig>
           <TimeSig>
-            <eid>aB_aB</eid>
+            <eid>VB_VB</eid>
             <sigN>4</sigN>
             <sigD>4</sigD>
             </TimeSig>
           <Dynamic>
             <subtype>mf</subtype>
             <velocity>80</velocity>
-            <eid>bB_bB</eid>
+            <eid>WB_WB</eid>
             </Dynamic>
           <StringTunings>
             <visibleStrings></visibleStrings>
@@ -833,132 +624,113 @@
               <string useFlat="1">38</string>
               <string useFlat="1">43</string>
               </StringData>
-            <eid>cB_cB</eid>
             <style>string_tunings</style>
+            <eid>XB_XB</eid>
             <text/>
             </StringTunings>
-          <Spanner type="Vibrato">
-            <Vibrato>
-              <subtype>guitarVibrato</subtype>
-              <eid>dB_dB</eid>
-              </Vibrato>
-            <next>
-              <location>
-                <fractions>1/4</fractions>
-                </location>
-              </next>
-            </Spanner>
           <Chord>
-            <eid>eB_eB</eid>
+            <eid>YB_YB</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>fB_fB</eid>
+              <eid>ZB_ZB</eid>
               <pitch>60</pitch>
               <tpc>14</tpc>
               <fret>1</fret>
               <string>1</string>
               </Note>
             </Chord>
-          <Spanner type="Vibrato">
-            <prev>
-              <location>
-                <fractions>-1/4</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="Ottava">
-            <Ottava>
-              <subtype>8vb</subtype>
-              <eid>gB_gB</eid>
-              </Ottava>
-            <next>
-              <location>
-                <measures>1</measures>
-                <fractions>-1/4</fractions>
-                </location>
-              </next>
-            </Spanner>
-          <Spanner type="Vibrato">
-            <Vibrato>
-              <subtype>guitarVibratoWide</subtype>
-              <eid>hB_hB</eid>
-              </Vibrato>
-            <next>
-              <location>
-                <fractions>1/4</fractions>
-                </location>
-              </next>
-            </Spanner>
+          <Chord>
+            <eid>aB_aB</eid>
+            <durationType>quarter</durationType>
+            <Note>
+              <eid>bB_bB</eid>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              <fret>1</fret>
+              <string>1</string>
+              </Note>
+            </Chord>
+          <Chord>
+            <eid>cB_cB</eid>
+            <durationType>quarter</durationType>
+            <Note>
+              <eid>dB_dB</eid>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              <fret>1</fret>
+              <string>1</string>
+              </Note>
+            </Chord>
+          <Chord>
+            <eid>eB_eB</eid>
+            <durationType>quarter</durationType>
+            <Note>
+              <eid>fB_fB</eid>
+              <pitch>72</pitch>
+              <tpc>14</tpc>
+              <fret>1</fret>
+              <string>1</string>
+              </Note>
+            </Chord>
+          <BarLine>
+            <eid>gB_gB</eid>
+            </BarLine>
+          </voice>
+        </Measure>
+      <Measure>
+        <voice>
+          <Beam>
+            <eid>hB_hB</eid>
+            <l1>16</l1>
+            <l2>16</l2>
+            </Beam>
           <Chord>
             <eid>iB_iB</eid>
-            <durationType>quarter</durationType>
+            <durationType>eighth</durationType>
             <Note>
               <eid>jB_jB</eid>
-              <pitch>72</pitch>
+              <pitch>60</pitch>
               <tpc>14</tpc>
+              <head>cross</head>
               <fret>1</fret>
               <string>1</string>
+              <dead>1</dead>
               </Note>
             </Chord>
-          <Spanner type="Vibrato">
-            <prev>
-              <location>
-                <fractions>-1/4</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="Vibrato">
-            <Vibrato>
-              <subtype>vibratoSawtooth</subtype>
-              <eid>kB_kB</eid>
-              </Vibrato>
-            <next>
-              <location>
-                <fractions>1/4</fractions>
-                </location>
-              </next>
-            </Spanner>
           <Chord>
-            <eid>lB_lB</eid>
-            <durationType>quarter</durationType>
+            <eid>kB_kB</eid>
+            <durationType>eighth</durationType>
             <Note>
-              <eid>mB_mB</eid>
-              <pitch>72</pitch>
+              <eid>lB_lB</eid>
+              <pitch>60</pitch>
               <tpc>14</tpc>
+              <head>cross</head>
               <fret>1</fret>
               <string>1</string>
+              <dead>1</dead>
               </Note>
             </Chord>
-          <Spanner type="Vibrato">
-            <prev>
-              <location>
-                <fractions>-1/4</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="Vibrato">
-            <Vibrato>
-              <subtype>vibratoSawtoothWide</subtype>
-              <eid>nB_nB</eid>
-              </Vibrato>
-            <next>
-              <location>
-                <measures>1</measures>
-                <fractions>-3/4</fractions>
-                </location>
-              </next>
-            </Spanner>
+          <Rest>
+            <eid>mB_mB</eid>
+            <durationType>eighth</durationType>
+            </Rest>
           <Chord>
-            <eid>oB_oB</eid>
-            <durationType>quarter</durationType>
+            <eid>nB_nB</eid>
+            <durationType>eighth</durationType>
             <Note>
-              <eid>pB_pB</eid>
-              <pitch>72</pitch>
+              <eid>oB_oB</eid>
+              <pitch>60</pitch>
               <tpc>14</tpc>
+              <head>cross</head>
               <fret>1</fret>
               <string>1</string>
+              <dead>1</dead>
               </Note>
             </Chord>
+          <Rest>
+            <eid>pB_pB</eid>
+            <durationType>half</durationType>
+            </Rest>
           <BarLine>
             <eid>qB_qB</eid>
             </BarLine>
@@ -966,119 +738,8 @@
         </Measure>
       <Measure>
         <voice>
-          <Spanner type="Ottava">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                <fractions>1/4</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="Vibrato">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                <fractions>3/4</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="PickScrape">
-            <PickScrape>
-              <beginTextOffset x="0" y="0"/>
-              <eid>rB_rB</eid>
-              </PickScrape>
-            <next>
-              <location>
-                <fractions>1/4</fractions>
-                </location>
-              </next>
-            </Spanner>
-          <Beam>
-            <eid>sB_sB</eid>
-            <l1>16</l1>
-            <l2>16</l2>
-            </Beam>
-          <Chord>
-            <eid>tB_tB</eid>
-            <durationType>eighth</durationType>
-            <Note>
-              <eid>uB_uB</eid>
-              <pitch>60</pitch>
-              <tpc>14</tpc>
-              <head>cross</head>
-              <fret>1</fret>
-              <string>1</string>
-              <dead>1</dead>
-              </Note>
-            </Chord>
-          <Chord>
-            <eid>vB_vB</eid>
-            <durationType>eighth</durationType>
-            <Note>
-              <eid>wB_wB</eid>
-              <pitch>60</pitch>
-              <tpc>14</tpc>
-              <head>cross</head>
-              <fret>1</fret>
-              <string>1</string>
-              <dead>1</dead>
-              </Note>
-            </Chord>
-          <Spanner type="PickScrape">
-            <prev>
-              <location>
-                <fractions>-1/4</fractions>
-                </location>
-              </prev>
-            </Spanner>
           <Rest>
-            <eid>xB_xB</eid>
-            <durationType>eighth</durationType>
-            </Rest>
-          <Spanner type="PickScrape">
-            <PickScrape>
-              <beginTextOffset x="0" y="0"/>
-              <eid>yB_yB</eid>
-              </PickScrape>
-            <next>
-              <location>
-                <fractions>1/8</fractions>
-                </location>
-              </next>
-            </Spanner>
-          <Chord>
-            <eid>zB_zB</eid>
-            <durationType>eighth</durationType>
-            <Note>
-              <eid>0B_0B</eid>
-              <pitch>60</pitch>
-              <tpc>14</tpc>
-              <head>cross</head>
-              <fret>1</fret>
-              <string>1</string>
-              <dead>1</dead>
-              </Note>
-            </Chord>
-          <Spanner type="PickScrape">
-            <prev>
-              <location>
-                <fractions>-1/8</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Rest>
-            <eid>1B_1B</eid>
-            <durationType>half</durationType>
-            </Rest>
-          <BarLine>
-            <eid>2B_2B</eid>
-            </BarLine>
-          </voice>
-        </Measure>
-      <Measure>
-        <voice>
-          <Rest>
-            <eid>3B_3B</eid>
+            <eid>rB_rB</eid>
             <durationType>measure</durationType>
             <duration>4/4</duration>
             </Rest>
@@ -1089,12 +750,12 @@
       <Measure>
         <voice>
           <KeySig>
-            <eid>4B_4B</eid>
+            <eid>sB_sB</eid>
             <concertKey>0</concertKey>
             <mode>major</mode>
             </KeySig>
           <TimeSig>
-            <eid>5B_5B</eid>
+            <eid>tB_tB</eid>
             <sigN>4</sigN>
             <sigD>4</sigD>
             </TimeSig>
@@ -1108,48 +769,25 @@
               <string useFlat="1">38</string>
               <string useFlat="1">43</string>
               </StringData>
-            <eid>6B_6B</eid>
             <style>string_tunings</style>
+            <eid>uB_uB</eid>
             <text/>
             </StringTunings>
           <Rest>
-            <eid>7B_7B</eid>
+            <eid>vB_vB</eid>
             <durationType>quarter</durationType>
             </Rest>
           <Dynamic>
             <subtype>mf</subtype>
             <velocity>80</velocity>
-            <eid>8B_8B</eid>
+            <eid>wB_wB</eid>
             </Dynamic>
-          <Spanner type="Vibrato">
-            <Vibrato>
-              <subtype>guitarVibrato</subtype>
-              <eid>9B_9B</eid>
-              </Vibrato>
-            <next>
-              <location>
-                <measures>1</measures>
-                <fractions>-1/8</fractions>
-                </location>
-              </next>
-            </Spanner>
           <Chord>
-            <eid>+B_+B</eid>
+            <eid>xB_xB</eid>
             <dots>1</dots>
             <durationType>half</durationType>
             <Note>
-              <eid>/B_/B</eid>
-              <Spanner type="Tie">
-                <Tie>
-                  <eid>AC_AC</eid>
-                  </Tie>
-                <next>
-                  <location>
-                    <measures>1</measures>
-                    <fractions>-1/4</fractions>
-                    </location>
-                  </next>
-                </Spanner>
+              <eid>yB_yB</eid>
               <pitch>48</pitch>
               <tpc>14</tpc>
               <fret>5</fret>
@@ -1158,113 +796,50 @@
             </Chord>
           <BarLine>
             <span>1</span>
-            <eid>BC_BC</eid>
+            <eid>zB_zB</eid>
             </BarLine>
           </voice>
         </Measure>
       <Measure>
         <voice>
-          <Spanner type="Vibrato">
-            <Vibrato>
-              <subtype>vibratoSawtooth</subtype>
-              <eid>CC_CC</eid>
-              </Vibrato>
-            <next>
-              <location>
-                <fractions>1/8</fractions>
-                </location>
-              </next>
-            </Spanner>
           <Chord>
-            <eid>DC_DC</eid>
+            <eid>0B_0B</eid>
             <durationType>eighth</durationType>
             <Note>
-              <eid>EC_EC</eid>
-              <Spanner type="Tie">
-                <prev>
-                  <location>
-                    <measures>-1</measures>
-                    <fractions>1/4</fractions>
-                    </location>
-                  </prev>
-                </Spanner>
+              <eid>1B_1B</eid>
+              <Tie>
+                <startElement>yB_yB</startElement>
+                <endElement>1B_1B</endElement>
+                <eid>2B_2B</eid>
+                <track>12</track>
+                </Tie>
               <pitch>48</pitch>
               <tpc>14</tpc>
               <fret>5</fret>
               <string>1</string>
               </Note>
             </Chord>
-          <Spanner type="Vibrato">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                <fractions>1/8</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="Vibrato">
-            <prev>
-              <location>
-                <fractions>-1/8</fractions>
-                </location>
-              </prev>
-            </Spanner>
           <Rest>
-            <eid>FC_FC</eid>
+            <eid>3B_3B</eid>
             <durationType>eighth</durationType>
             </Rest>
-          <Spanner type="HarmonicMark">
-            <HarmonicMark>
-              <beginText>AH</beginText>
-              <beginTextOffset x="0" y="0"/>
-              <continueText>AH</continueText>
-              <eid>GC_GC</eid>
-              </HarmonicMark>
-            <next>
-              <location>
-                <fractions>1/8</fractions>
-                </location>
-              </next>
-            </Spanner>
-          <Spanner type="Vibrato">
-            <Vibrato>
-              <subtype>guitarVibrato</subtype>
-              <eid>HC_HC</eid>
-              </Vibrato>
-            <next>
-              <location>
-                <fractions>1/8</fractions>
-                </location>
-              </next>
-            </Spanner>
-          <Spanner type="Vibrato">
-            <Vibrato>
-              <subtype>vibratoSawtooth</subtype>
-              <eid>IC_IC</eid>
-              </Vibrato>
-            <next>
-              <location>
-                <fractions>1/8</fractions>
-                </location>
-              </next>
-            </Spanner>
           <Beam>
-            <eid>JC_JC</eid>
+            <eid>4B_4B</eid>
             <l1>42</l1>
             <l2>42</l2>
             </Beam>
           <Chord>
-            <eid>KC_KC</eid>
+            <eid>5B_5B</eid>
             <durationType>eighth</durationType>
             <Note>
-              <eid>LC_LC</eid>
+              <eid>6B_6B</eid>
               <pitch>48</pitch>
               <tpc>14</tpc>
               <fret>5</fret>
               <string>1</string>
               </Note>
             <Note>
-              <eid>MC_MC</eid>
+              <eid>7B_7B</eid>
               <pitch>76</pitch>
               <tpc>18</tpc>
               <head>diamond</head>
@@ -1273,52 +848,18 @@
               <string>1</string>
               </Note>
             </Chord>
-          <Spanner type="HarmonicMark">
-            <prev>
-              <location>
-                <fractions>-1/8</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="Vibrato">
-            <prev>
-              <location>
-                <fractions>-1/8</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="Vibrato">
-            <prev>
-              <location>
-                <fractions>-1/8</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="HarmonicMark">
-            <HarmonicMark>
-              <beginText>Fdbk</beginText>
-              <beginTextOffset x="0" y="0"/>
-              <continueText>Fdbk</continueText>
-              <eid>NC_NC</eid>
-              </HarmonicMark>
-            <next>
-              <location>
-                <fractions>1/8</fractions>
-                </location>
-              </next>
-            </Spanner>
           <Chord>
-            <eid>OC_OC</eid>
+            <eid>8B_8B</eid>
             <durationType>eighth</durationType>
             <Note>
-              <eid>PC_PC</eid>
+              <eid>9B_9B</eid>
               <pitch>48</pitch>
               <tpc>14</tpc>
               <fret>5</fret>
               <string>1</string>
               </Note>
             <Note>
-              <eid>QC_QC</eid>
+              <eid>+B_+B</eid>
               <pitch>76</pitch>
               <tpc>18</tpc>
               <head>diamond</head>
@@ -1327,27 +868,20 @@
               <string>1</string>
               </Note>
             </Chord>
-          <Spanner type="HarmonicMark">
-            <prev>
-              <location>
-                <fractions>-1/8</fractions>
-                </location>
-              </prev>
-            </Spanner>
           <Rest>
-            <eid>RC_RC</eid>
+            <eid>/B_/B</eid>
             <durationType>half</durationType>
             </Rest>
           <BarLine>
             <span>1</span>
-            <eid>SC_SC</eid>
+            <eid>AC_AC</eid>
             </BarLine>
           </voice>
         </Measure>
       <Measure>
         <voice>
           <Rest>
-            <eid>TC_TC</eid>
+            <eid>BC_BC</eid>
             <durationType>measure</durationType>
             <duration>4/4</duration>
             </Rest>
@@ -1358,55 +892,28 @@
       <Measure>
         <voice>
           <KeySig>
-            <eid>UC_UC</eid>
+            <eid>CC_CC</eid>
             <concertKey>0</concertKey>
             <mode>major</mode>
             </KeySig>
           <TimeSig>
-            <eid>VC_VC</eid>
+            <eid>DC_DC</eid>
             <sigN>4</sigN>
             <sigD>4</sigD>
             </TimeSig>
           <Dynamic>
             <subtype>mf</subtype>
             <velocity>80</velocity>
-            <eid>WC_WC</eid>
+            <eid>EC_EC</eid>
             </Dynamic>
-          <Spanner type="HarmonicMark">
-            <HarmonicMark>
-              <beginText>AH</beginText>
-              <beginTextOffset x="0" y="0"/>
-              <continueText>AH</continueText>
-              <eid>XC_XC</eid>
-              </HarmonicMark>
-            <next>
-              <location>
-                <measures>1</measures>
-                <fractions>1/4</fractions>
-                </location>
-              </next>
-            </Spanner>
-          <Spanner type="HarmonicMark">
-            <HarmonicMark>
-              <beginText>TH</beginText>
-              <beginTextOffset x="0" y="0"/>
-              <continueText>TH</continueText>
-              <eid>YC_YC</eid>
-              </HarmonicMark>
-            <next>
-              <location>
-                <measures>1</measures>
-                </location>
-              </next>
-            </Spanner>
           <Chord>
-            <eid>ZC_ZC</eid>
+            <eid>FC_FC</eid>
             <durationType>whole</durationType>
             <Note>
-              <eid>aC_aC</eid>
+              <eid>GC_GC</eid>
               <Accidental>
                 <subtype>accidentalSharp</subtype>
-                <eid>bC_bC</eid>
+                <eid>HC_HC</eid>
                 </Accidental>
               <pitch>58</pitch>
               <tpc>24</tpc>
@@ -1414,17 +921,17 @@
               <string>2</string>
               </Note>
             <Note>
-              <eid>cC_cC</eid>
+              <eid>IC_IC</eid>
               <pitch>60</pitch>
               <tpc>14</tpc>
               <fret>1</fret>
               <string>1</string>
               </Note>
             <Note>
-              <eid>dC_dC</eid>
+              <eid>JC_JC</eid>
               <Accidental>
                 <subtype>accidentalFlat</subtype>
-                <eid>eC_eC</eid>
+                <eid>KC_KC</eid>
                 </Accidental>
               <pitch>70</pitch>
               <tpc>12</tpc>
@@ -1434,7 +941,7 @@
               <string>2</string>
               </Note>
             <Note>
-              <eid>fC_fC</eid>
+              <eid>LC_LC</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               <head>diamond</head>
@@ -1444,40 +951,20 @@
               </Note>
             </Chord>
           <BarLine>
-            <eid>gC_gC</eid>
+            <eid>MC_MC</eid>
             </BarLine>
           </voice>
         </Measure>
       <Measure>
         <voice>
-          <Spanner type="HarmonicMark">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="HarmonicMark">
-            <HarmonicMark>
-              <beginText>SH</beginText>
-              <beginTextOffset x="0" y="0"/>
-              <continueText>SH</continueText>
-              <eid>hC_hC</eid>
-              </HarmonicMark>
-            <next>
-              <location>
-                <fractions>1/4</fractions>
-                </location>
-              </next>
-            </Spanner>
           <Chord>
-            <eid>iC_iC</eid>
+            <eid>NC_NC</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>jC_jC</eid>
+              <eid>OC_OC</eid>
               <Accidental>
                 <subtype>accidentalSharp</subtype>
-                <eid>kC_kC</eid>
+                <eid>PC_PC</eid>
                 </Accidental>
               <pitch>49</pitch>
               <tpc>21</tpc>
@@ -1485,10 +972,10 @@
               <string>4</string>
               </Note>
             <Note>
-              <eid>lC_lC</eid>
+              <eid>QC_QC</eid>
               <Accidental>
                 <subtype>accidentalNatural</subtype>
-                <eid>mC_mC</eid>
+                <eid>RC_RC</eid>
                 </Accidental>
               <pitch>60</pitch>
               <tpc>14</tpc>
@@ -1496,10 +983,10 @@
               <string>1</string>
               </Note>
             <Note>
-              <eid>nC_nC</eid>
+              <eid>SC_SC</eid>
               <Accidental>
                 <subtype>accidentalSharp</subtype>
-                <eid>oC_oC</eid>
+                <eid>TC_TC</eid>
                 </Accidental>
               <pitch>61</pitch>
               <tpc>21</tpc>
@@ -1509,7 +996,7 @@
               <string>4</string>
               </Note>
             <Note>
-              <eid>pC_pC</eid>
+              <eid>UC_UC</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               <head>diamond</head>
@@ -1518,47 +1005,18 @@
               <string>1</string>
               </Note>
             </Chord>
-          <Spanner type="HarmonicMark">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                <fractions>-1/4</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="HarmonicMark">
-            <prev>
-              <location>
-                <fractions>-1/4</fractions>
-                </location>
-              </prev>
-            </Spanner>
           <Rest>
-            <eid>qC_qC</eid>
+            <eid>VC_VC</eid>
             <durationType>quarter</durationType>
             </Rest>
-          <Spanner type="HarmonicMark">
-            <HarmonicMark>
-              <beginText>SH</beginText>
-              <beginTextOffset x="0" y="0"/>
-              <continueText>SH</continueText>
-              <eid>rC_rC</eid>
-              </HarmonicMark>
-            <next>
-              <location>
-                <measures>1</measures>
-                <fractions>1/2</fractions>
-                </location>
-              </next>
-            </Spanner>
           <Chord>
-            <eid>sC_sC</eid>
+            <eid>WC_WC</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>tC_tC</eid>
+              <eid>XC_XC</eid>
               <Accidental>
                 <subtype>accidentalNatural</subtype>
-                <eid>uC_uC</eid>
+                <eid>YC_YC</eid>
                 </Accidental>
               <pitch>60</pitch>
               <tpc>14</tpc>
@@ -1566,7 +1024,7 @@
               <string>1</string>
               </Note>
             <Note>
-              <eid>vC_vC</eid>
+              <eid>ZC_ZC</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               <head>diamond</head>
@@ -1576,17 +1034,17 @@
               </Note>
             </Chord>
           <Chord>
-            <eid>wC_wC</eid>
+            <eid>aC_aC</eid>
             <durationType>quarter</durationType>
             <Note>
-              <eid>xC_xC</eid>
+              <eid>bC_bC</eid>
               <pitch>60</pitch>
               <tpc>14</tpc>
               <fret>1</fret>
               <string>1</string>
               </Note>
             <Note>
-              <eid>yC_yC</eid>
+              <eid>cC_cC</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               <head>diamond</head>
@@ -1596,24 +1054,24 @@
               </Note>
             </Chord>
           <BarLine>
-            <eid>zC_zC</eid>
+            <eid>dC_dC</eid>
             </BarLine>
           </voice>
         </Measure>
       <Measure>
         <voice>
           <Chord>
-            <eid>0C_0C</eid>
+            <eid>eC_eC</eid>
             <durationType>whole</durationType>
             <Note>
-              <eid>1C_1C</eid>
+              <eid>fC_fC</eid>
               <pitch>60</pitch>
               <tpc>14</tpc>
               <fret>1</fret>
               <string>1</string>
               </Note>
             <Note>
-              <eid>2C_2C</eid>
+              <eid>gC_gC</eid>
               <pitch>72</pitch>
               <tpc>14</tpc>
               <head>diamond</head>
@@ -1622,24 +1080,219 @@
               <string>1</string>
               </Note>
             </Chord>
-          <Spanner type="HarmonicMark">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                <fractions>-1/2</fractions>
-                </location>
-              </prev>
-            </Spanner>
-          <Spanner type="HarmonicMark">
-            <prev>
-              <location>
-                <measures>-1</measures>
-                <fractions>-1/2</fractions>
-                </location>
-              </prev>
-            </Spanner>
           </voice>
         </Measure>
       </Staff>
+    <SpannerMap>
+      <LetRing>
+        <track2>0</track2>
+        <startTick>0/1</startTick>
+        <ticks>2/4</ticks>
+        <eid>hC_hC</eid>
+        <track>0</track>
+        </LetRing>
+      <Vibrato>
+        <subtype>guitarVibrato</subtype>
+        <track2>8</track2>
+        <startTick>0/1</startTick>
+        <ticks>1/4</ticks>
+        <eid>iC_iC</eid>
+        <track>8</track>
+        </Vibrato>
+      <HarmonicMark>
+        <beginText>AH</beginText>
+        <beginTextOffset x="0" y="0"/>
+        <continueText>AH</continueText>
+        <track2>16</track2>
+        <startTick>0/1</startTick>
+        <ticks>5/4</ticks>
+        <eid>jC_jC</eid>
+        <track>16</track>
+        </HarmonicMark>
+      <HarmonicMark>
+        <beginText>TH</beginText>
+        <beginTextOffset x="0" y="0"/>
+        <continueText>TH</continueText>
+        <track2>16</track2>
+        <startTick>0/1</startTick>
+        <ticks>1/1</ticks>
+        <eid>kC_kC</eid>
+        <track>16</track>
+        </HarmonicMark>
+      <HairPin>
+        <subtype>0</subtype>
+        <track2>0</track2>
+        <startTick>1/4</startTick>
+        <ticks>4/4</ticks>
+        <eid>lC_lC</eid>
+        <track>0</track>
+        </HairPin>
+      <Rasgueado>
+        <beginTextOffset x="0" y="0"/>
+        <track2>0</track2>
+        <startTick>1/4</startTick>
+        <ticks>6/4</ticks>
+        <eid>mC_mC</eid>
+        <track>0</track>
+        </Rasgueado>
+      <Ottava>
+        <subtype>8vb</subtype>
+        <track2>8</track2>
+        <startTick>1/4</startTick>
+        <ticks>3/4</ticks>
+        <eid>nC_nC</eid>
+        <track>8</track>
+        </Ottava>
+      <Vibrato>
+        <subtype>guitarVibratoWide</subtype>
+        <track2>8</track2>
+        <startTick>1/4</startTick>
+        <ticks>1/4</ticks>
+        <eid>oC_oC</eid>
+        <track>8</track>
+        </Vibrato>
+      <Vibrato>
+        <subtype>guitarVibrato</subtype>
+        <track2>12</track2>
+        <startTick>1/4</startTick>
+        <ticks>7/8</ticks>
+        <eid>pC_pC</eid>
+        <track>12</track>
+        </Vibrato>
+      <Vibrato>
+        <subtype>vibratoSawtooth</subtype>
+        <track2>8</track2>
+        <startTick>2/4</startTick>
+        <ticks>1/4</ticks>
+        <eid>qC_qC</eid>
+        <track>8</track>
+        </Vibrato>
+      <PalmMute>
+        <track2>0</track2>
+        <startTick>3/4</startTick>
+        <ticks>2/4</ticks>
+        <eid>rC_rC</eid>
+        <track>0</track>
+        </PalmMute>
+      <Vibrato>
+        <subtype>vibratoSawtoothWide</subtype>
+        <track2>8</track2>
+        <startTick>3/4</startTick>
+        <ticks>1/4</ticks>
+        <eid>sC_sC</eid>
+        <track>8</track>
+        </Vibrato>
+      <PickScrape>
+        <beginTextOffset x="0" y="0"/>
+        <track2>8</track2>
+        <startTick>4/4</startTick>
+        <ticks>2/8</ticks>
+        <eid>tC_tC</eid>
+        <track>8</track>
+        </PickScrape>
+      <Vibrato>
+        <subtype>vibratoSawtooth</subtype>
+        <track2>12</track2>
+        <startTick>4/4</startTick>
+        <ticks>1/8</ticks>
+        <eid>uC_uC</eid>
+        <track>12</track>
+        </Vibrato>
+      <HarmonicMark>
+        <beginText>SH</beginText>
+        <beginTextOffset x="0" y="0"/>
+        <continueText>SH</continueText>
+        <track2>16</track2>
+        <startTick>4/4</startTick>
+        <ticks>1/4</ticks>
+        <eid>vC_vC</eid>
+        <track>16</track>
+        </HarmonicMark>
+      <LetRing>
+        <track2>4</track2>
+        <startTick>5/4</startTick>
+        <ticks>6/4</ticks>
+        <eid>wC_wC</eid>
+        <track>4</track>
+        </LetRing>
+      <HarmonicMark>
+        <beginText>AH</beginText>
+        <beginTextOffset x="0" y="0"/>
+        <continueText>AH</continueText>
+        <track2>12</track2>
+        <startTick>5/4</startTick>
+        <ticks>1/8</ticks>
+        <eid>xC_xC</eid>
+        <track>12</track>
+        </HarmonicMark>
+      <Vibrato>
+        <subtype>guitarVibrato</subtype>
+        <track2>12</track2>
+        <startTick>5/4</startTick>
+        <ticks>1/8</ticks>
+        <eid>yC_yC</eid>
+        <track>12</track>
+        </Vibrato>
+      <Vibrato>
+        <subtype>vibratoSawtooth</subtype>
+        <track2>12</track2>
+        <startTick>5/4</startTick>
+        <ticks>1/8</ticks>
+        <eid>zC_zC</eid>
+        <track>12</track>
+        </Vibrato>
+      <PickScrape>
+        <beginTextOffset x="0" y="0"/>
+        <track2>8</track2>
+        <startTick>11/8</startTick>
+        <ticks>1/8</ticks>
+        <eid>0C_0C</eid>
+        <track>8</track>
+        </PickScrape>
+      <HarmonicMark>
+        <beginText>Fdbk</beginText>
+        <beginTextOffset x="0" y="0"/>
+        <continueText>Fdbk</continueText>
+        <track2>12</track2>
+        <startTick>11/8</startTick>
+        <ticks>1/8</ticks>
+        <eid>1C_1C</eid>
+        <track>12</track>
+        </HarmonicMark>
+      <HairPin>
+        <subtype>1</subtype>
+        <track2>0</track2>
+        <startTick>6/4</startTick>
+        <ticks>4/4</ticks>
+        <eid>2C_2C</eid>
+        <track>0</track>
+        </HairPin>
+      <Ottava>
+        <subtype>8vb</subtype>
+        <track2>0</track2>
+        <startTick>6/4</startTick>
+        <ticks>4/4</ticks>
+        <eid>3C_3C</eid>
+        <track>0</track>
+        </Ottava>
+      <HarmonicMark>
+        <beginText>SH</beginText>
+        <beginTextOffset x="0" y="0"/>
+        <continueText>SH</continueText>
+        <track2>16</track2>
+        <startTick>6/4</startTick>
+        <ticks>6/4</ticks>
+        <eid>4C_4C</eid>
+        <track>16</track>
+        </HarmonicMark>
+      <Ottava>
+        <subtype>15ma</subtype>
+        <track2>0</track2>
+        <startTick>10/4</startTick>
+        <ticks>1/4</ticks>
+        <eid>5C_5C</eid>
+        <track>0</track>
+        </Ottava>
+      </SpannerMap>
     </Score>
   </museScore>

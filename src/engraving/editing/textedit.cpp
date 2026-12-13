@@ -24,6 +24,7 @@
 
 #include "mscoreview.h"
 #include "navigation.h"
+#include "transaction/transaction.h"
 #include "transaction/undostack.h"
 
 #include "iengravingfont.h"
@@ -31,9 +32,12 @@
 
 #include "../dom/fret.h"
 #include "../dom/lyrics.h"
+#include "../dom/masterscore.h"
 #include "../dom/score.h"
 #include "../dom/symbol.h"
 #include "../dom/utils.h"
+
+#include "../rendering/iscorerenderer.h"
 
 #include "log.h"
 
@@ -145,7 +149,7 @@ void TextBase::endEdit(EditData& ed)
 
     //! NOTE: Current index can be less than the start index if the text element is newly added and immediately removed through
     //! undo (the "add element" command will have been popped from the stack before the calling of this method)...
-    const bool textWasEdited = undo->currentIndex() > ted->startUndoIdx;
+    const bool textWasEdited = this->textWasEdited(ed);
     if (textWasEdited) {
         undo->mergeTransactions(ted->startUndoIdx);
         undo->last()->removeCommandsMatchingFilter(UndoableCommandFilter::TextEdit, this);
@@ -172,13 +176,13 @@ void TextBase::endEdit(EditData& ed)
     }
 
     // TBox'es manage their Text themselves and are not removed if text is empty
-    const bool removeTextIfEmpty = !(explicitParent() && explicitParent()->isTBox());
+    const bool removeTextIfEmpty = !(ownershipParent() && ownershipParent()->isTBox());
 
     if (actualPlainText.isEmpty() && removeTextIfEmpty) {
         LOGD("actual text is empty");
 
         if (newlyAdded) {
-            undo->reopen();
+            score()->masterScore()->transactionManager()->reopen();
             // Rollback the "AddElement" command, but don't delete the rolled-back element(s):
             score()->endCmd(true, false, /*keepRolledBackElements*/ true);
             // Defer deletion (to ~TextEditData):
@@ -186,7 +190,7 @@ void TextBase::endEdit(EditData& ed)
         } else {
             if (textWasEdited) {
                 // The text was just edited down to empty: the top transaction is this element's own edit:
-                undo->reopen();
+                score()->masterScore()->transactionManager()->reopen();
             } else {
                 /* The text was already empty before editing began (e.g. an empty text from a
                  * legacy/corrupt file). No undo command relevant to this text resides on undo
@@ -217,8 +221,8 @@ void TextBase::endEdit(EditData& ed)
             }
         }
 
-        if (isHarmony() && explicitParent()->isFretDiagram()) {
-            score()->select(toFretDiagram(explicitParent()), SelectType::SINGLE);
+        if (isHarmony() && ownershipParent()->isFretDiagram()) {
+            score()->select(toFretDiagram(ownershipParent()), SelectType::SINGLE);
         }
 
         return;
@@ -226,7 +230,7 @@ void TextBase::endEdit(EditData& ed)
 
     if (textWasEdited) {
         setXmlText(ted->oldXmlText); // reset text to value before editing
-        undo->reopen();
+        score()->masterScore()->transactionManager()->reopen();
         resetFormatting();
 
         // change property to set text to actual value again - this also changes text of linked elements
@@ -256,6 +260,22 @@ void TextBase::endEdit(EditData& ed)
 void TextBase::commitText()
 {
     score()->endCmd();
+}
+
+bool TextBase::textWasEdited(EditData& ed) const
+{
+    // Only for use in overriden endEdit functions BEFORE TextBase::endEdit is called
+    TextEditData* ted = static_cast<TextEditData*>(ed.getData(this).get());
+    IF_ASSERT_FAILED(ted) {
+        return false;
+    }
+
+    UndoStack* undo = score()->undoStack();
+    IF_ASSERT_FAILED(undo) {
+        return false;
+    }
+
+    return undo->currentIndex() > ted->startUndoIdx;
 }
 
 //---------------------------------------------------------
@@ -342,6 +362,11 @@ bool TextBase::isEditAllowed(EditData& ed) const
             return true;
         }
         break;
+    case Key_Z:
+        if (ctrlPressed /* undo */ || (ctrlPressed && shiftPressed) /* redo */) {
+            return false;
+        }
+        break;
     // Several commands
     // TODO: looks like we're hard-coding keyboard shortcuts here, but what if user has edited those?
     case Key_B:
@@ -351,7 +376,6 @@ bool TextBase::isEditAllowed(EditData& ed) const
     case Key_V:
     case Key_X:
     case Key_Y:
-    case Key_Z:
         if (ctrlPressed && !shiftPressed) {
             return false; // handled at application level
         }
@@ -378,7 +402,6 @@ bool TextBase::isEditAllowed(EditData& ed) const
         case Key_P:
         case Key_S:
         case Key_R:
-        case Key_Z:
             return true;
         }
     }
@@ -657,6 +680,11 @@ bool TextBase::edit(EditData& ed)
                 notifyAboutTextCursorChanged();
             }
             break;
+        case Key_Z:
+            if (ctrlPressed /* undo */ || (ctrlPressed && shiftPressed) /* redo */) {
+                return false;
+            }
+            break;
         case Key_B:
         case Key_C:
         case Key_I:
@@ -664,7 +692,6 @@ bool TextBase::edit(EditData& ed)
         case Key_V:
         case Key_X:
         case Key_Y:
-        case Key_Z:
             if (ctrlPressed && !shiftPressed) {
                 return false; // handled at application level
             }

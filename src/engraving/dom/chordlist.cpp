@@ -22,6 +22,7 @@
 
 #include "chordlist.h"
 
+#include "global/containers.h"
 #include "global/io/buffer.h"
 #include "global/io/file.h"
 #include "global/io/fileinfo.h"
@@ -39,7 +40,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse;
 using namespace muse::io;
 
@@ -2283,6 +2283,11 @@ const ChordDescription* ChordList::description(int id) const
         return nullptr;
     }
     return &it->second;
+}
+
+ChordSymbol ChordList::symbol(const String& s) const
+{
+    return muse::value(m_symbols, s);
 }
 
 ChordToken ChordList::token(const String& s, ChordTokenClass type) const

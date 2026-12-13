@@ -39,6 +39,7 @@
 #include "notation/inotationelements.h" // IWYU pragma: keep
 #include "notation/inotationinteraction.h"
 #include "notation/inotationnoteinput.h" // IWYU pragma: keep
+#include "notation/notationcommands.h"
 
 #include "braille.h"
 #include "braillecode.h"
@@ -82,7 +83,7 @@ void NotationBraille::init()
         setIntervalDirection(direction);
     });
 
-    globalContext()->currentNotationChanged().onNotify(this, [this]() {
+    projectSession()->currentNotationChanged().onNotify(this, [this]() {
         if (notation()) {
             notation()->interaction()->selectionChanged().onNotify(this, [this]() {
                 doBraille();
@@ -322,7 +323,7 @@ void NotationBraille::setCurrentItemPosition(const int start, const int end)
 
 INotationPtr NotationBraille::notation()
 {
-    return globalContext()->currentNotation();
+    return projectSession()->currentNotation();
 }
 
 INotationInteractionPtr NotationBraille::interaction()
@@ -520,7 +521,7 @@ void NotationBraille::setKeys(const QString& sequence)
                 String pitchName;
                 String accidental; // needed for tpc2name
                 tpc2name(rootNote->tpc(), NoteSpellingType::STANDARD, NoteCaseType::UPPER, pitchName, accidental);
-                size_t inote = String("CDEFGAB").indexOf(pitchName.at(0));
+                size_t inote = String(u"CDEFGAB").indexOf(pitchName.at(0));
                 IF_ASSERT_FAILED(inote <= 6) {
                 } else {
                     prevNoteName = static_cast<NoteName>(inote);
@@ -560,6 +561,11 @@ void NotationBraille::setKeys(const QString& sequence)
             const int note = static_cast<int>(brailleInput()->noteName());
             bool ok = mu::engraving::NoteInput::resolveNoteInputParams(score(), note, /*addFlag*/ false, params);
             if (!ok) {
+                return;
+            }
+
+            //! NOTE There is no one to ask whether to remove a measure repeat for it
+            if (!interaction()->noteInput()->canAddNote(NoteAddingMode::NextChord)) {
                 return;
             }
 
@@ -623,6 +629,11 @@ void NotationBraille::setKeys(const QString& sequence)
             const int note = static_cast<int>(brailleInput()->noteName());
             bool ok = mu::engraving::NoteInput::resolveNoteInputParams(score(), note, /*addFlag*/ true, params);
             if (!ok) {
+                return;
+            }
+
+            //! NOTE There is no one to ask whether to remove a measure repeat for it
+            if (!interaction()->noteInput()->canAddNote(NoteAddingMode::CurrentChord)) {
                 return;
             }
 
@@ -718,14 +729,16 @@ bool NotationBraille::addTie()
     }
 
     score()->startCmd(TranslatableString("undoableAction", "Add tie"));
-    Note* note = toNote(currentEngravingItem());
 
-    Tie* tie = Factory::createTie(score()->dummy());
-    tie->setStartNote(brailleInput()->tieStartNote());
-    tie->setEndNote(note);
-    tie->setTrack(brailleInput()->tieStartNote()->track());
-    tie->setTick(brailleInput()->tieStartNote()->chord()->segment()->tick());
-    tie->setTicks(note->chord()->segment()->tick() - brailleInput()->tieStartNote()->chord()->segment()->tick());
+    Note* startNote = brailleInput()->tieStartNote();
+    Note* endNote = toNote(currentEngravingItem());
+
+    Tie* tie = Factory::createTie(startNote);
+    tie->setStartNote(startNote);
+    tie->setEndNote(endNote);
+    tie->setTrack(startNote->track());
+    tie->setTick(startNote->chord()->segment()->tick());
+    tie->setTicks(endNote->chord()->segment()->tick() - startNote->chord()->segment()->tick());
     score()->undoAddElement(tie);
     score()->endCmd();
     return true;
@@ -745,7 +758,7 @@ bool NotationBraille::addSlur()
 
             score()->startCmd(TranslatableString("undoableAction", "Add slur"));
 
-            Slur* slur = Factory::createSlur(firstChordRest->measure()->system());
+            Slur* slur = Factory::createSlur(firstChordRest->score()->dummy());
             slur->setScore(firstChordRest->score());
             slur->setTick(firstChordRest->tick());
             slur->setTick2(secondChordRest->tick());
@@ -760,7 +773,7 @@ bool NotationBraille::addSlur()
             slur->setEndElement(secondChordRest);
 
             firstChordRest->score()->undoAddElement(slur);
-            SlurSegment* ss = new SlurSegment(firstChordRest->score()->dummy()->system());
+            SlurSegment* ss = new SlurSegment(slur);
             ss->setSpannerSegmentType(SpannerSegmentType::SINGLE);
             if (firstChordRest == secondChordRest) {
                 ss->setSlurOffset(Grip::END, PointF(3.0 * firstChordRest->spatium(), 0.0));
@@ -790,7 +803,7 @@ bool NotationBraille::addLongSlur()
 
             score()->startCmd(TranslatableString("undoableAction", "Add long slur"));
 
-            Slur* slur = Factory::createSlur(firstChordRest->measure()->system());
+            Slur* slur = Factory::createSlur(firstChordRest->score()->dummy());
             slur->setScore(firstChordRest->score());
             slur->setTick(firstChordRest->tick());
             slur->setTick2(secondChordRest->tick());
@@ -805,7 +818,7 @@ bool NotationBraille::addLongSlur()
             slur->setEndElement(secondChordRest);
 
             firstChordRest->score()->undoAddElement(slur);
-            SlurSegment* ss = new SlurSegment(firstChordRest->score()->dummy()->system());
+            SlurSegment* ss = new SlurSegment(slur);
             ss->setSpannerSegmentType(SpannerSegmentType::SINGLE);
             if (firstChordRest == secondChordRest) {
                 ss->setSlurOffset(Grip::END, PointF(3.0 * firstChordRest->spatium(), 0.0));
@@ -881,7 +894,7 @@ void NotationBraille::toggleMode()
         break;
     }
 
-    dispatcher()->dispatch("command://notation/toggle-note-input");
+    commandDispatcher()->dispatch(notation::ToggleNoteInputDefaultCommand {});
 
     const QString stateTitle = interaction()->noteInput()->isNoteInputMode()
                                //: Braille input with 6 keyboard keys (F,D,S & J,K,L) to represent the 6 dots in a braille cell.

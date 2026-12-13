@@ -22,30 +22,46 @@
 
 #include "transpose.h"
 
+#include "iengravingconfiguration.h" // IWYU pragma: keep
+
+#include "../dom/factory.h"
+#include "../dom/fret.h"
 #include "../dom/harmony.h"
+#include "../dom/keysig.h"
+#include "../dom/linkedobjects.h"
+#include "../dom/measure.h"
+#include "../dom/note.h"
 #include "../dom/part.h"
 #include "../dom/segment.h"
 #include "../dom/staff.h"
 #include "../dom/utils.h"
-#include "../dom/note.h"
-#include "../dom/factory.h"
-#include "../dom/keysig.h"
-#include "../dom/linkedobjects.h"
 #include "../dom/utils.h"
-#include "../dom/fret.h"
 
 #include "editenharmonicspelling.h"
 #include "editfretboarddiagram.h"
+#include "editerror.h"
 #include "editkeysig.h"
 #include "transaction/transaction.h"
 
 using namespace mu::engraving;
 
-bool Transpose::transpose(Transaction& tx, Score* score, TransposeMode mode, TransposeDirection direction, Key trKey, int transposeInterval,
-                          bool trKeys, bool transposeChordNames, bool useDoubleSharpsFlats)
+static muse::Ret transposeResult(bool allNotesTransposed, bool fretDiagramsCleared)
+{
+    if (!allNotesTransposed) {
+        // The transaction is not rolled back, so the fret diagrams stay cleared
+        return fretDiagramsCleared ? make_ret(EditError::TRANSPOSE_NO_FRET_DIAGRAM)
+               : muse::make_ret(muse::Ret::Code::UnknownError);
+    }
+
+    return fretDiagramsCleared ? make_ok_with_warning(EditError::TRANSPOSE_NO_FRET_DIAGRAM) : muse::make_ok();
+}
+
+muse::Ret Transpose::transpose(Transaction& tx, Score* score, TransposeMode mode, TransposeDirection direction, Key trKey,
+                               int transposeInterval, bool trKeys, bool transposeChordNames, bool useDoubleSharpsFlats)
 {
     const Selection& selection = score->selection();
     bool result = true;
+    bool fretDiagramsCleared = false;
     bool rangeSelection = selection.isRange();
     staff_idx_t startStaffIdx   = 0;
     staff_idx_t endStaffIdx     = 0;
@@ -81,7 +97,7 @@ bool Transpose::transpose(Transaction& tx, Score* score, TransposeMode mode, Tra
                 } else if (direction == TransposeDirection::DOWN) {
                     interval = Interval(-7, -12);
                 } else {      //don't do anything for same key and closest direction
-                    return true;
+                    return muse::make_ok();
                 }
             }
         } else {
@@ -94,7 +110,7 @@ bool Transpose::transpose(Transaction& tx, Score* score, TransposeMode mode, Tra
         if (!rangeSelection) {
             trKeys = false;
         }
-        bool fullOctave = (interval.chromatic % PITCH_DELTA_OCTAVE) == 0;
+        bool fullOctave = interval.chromatic % PITCH_DELTA_OCTAVE == 0 && interval.diatonic % STEP_DELTA_OCTAVE == 0;
         if (fullOctave && (mode != TransposeMode::TO_KEY)) {
             trKeys = false;
             transposeChordNames = false;
@@ -127,12 +143,17 @@ bool Transpose::transpose(Transaction& tx, Score* score, TransposeMode mode, Tra
                     }
 
                     FretDiagram* fd = toFretDiagram(parent);
-                    transposeFretDiagram(tx, toFretDiagram(fd), score, interval, mode, transposeInterval, trKeys, useDoubleSharpsFlats);
+                    if (!transposeFretDiagram(tx, toFretDiagram(fd), score, interval, mode, transposeInterval, trKeys,
+                                              useDoubleSharpsFlats)) {
+                        fretDiagramsCleared = true;
+                    }
                 } else {
                     transposeHarmony(tx, toHarmony(e), score, interval, mode, transposeInterval, trKeys, useDoubleSharpsFlats);
                 }
             } else if (e->isFretDiagram() && transposeChordNames) {
-                transposeFretDiagram(tx, toFretDiagram(e), score, interval, mode, transposeInterval, trKeys, useDoubleSharpsFlats);
+                if (!transposeFretDiagram(tx, toFretDiagram(e), score, interval, mode, transposeInterval, trKeys, useDoubleSharpsFlats)) {
+                    fretDiagramsCleared = true;
+                }
             } else if (e->isKeySig() && mode != TransposeMode::DIATONICALLY && trKeys) {
                 // TODO: this currently is disabled in dialog
                 // if we enabled it, then it will need work
@@ -189,7 +210,7 @@ bool Transpose::transpose(Transaction& tx, Score* score, TransposeMode mode, Tra
 
     Segment* s1 = selection.startSegment();
     if (!s1) {
-        return result;
+        return transposeResult(result, fretDiagramsCleared);
     }
     // if range start on mmRest, get the actual segment instead
     if (s1->measure()->isMMRest()) {
@@ -268,7 +289,10 @@ bool Transpose::transpose(Transaction& tx, Score* score, TransposeMode mode, Tra
                 }
 
                 if (e->isFretDiagram()) {
-                    transposeFretDiagram(tx, toFretDiagram(e), score, interval, mode, transposeInterval, trKeys, useDoubleSharpsFlats);
+                    if (!transposeFretDiagram(tx, toFretDiagram(e), score, interval, mode, transposeInterval, trKeys,
+                                              useDoubleSharpsFlats)) {
+                        fretDiagramsCleared = true;
+                    }
                 }
             }
         }
@@ -288,12 +312,11 @@ bool Transpose::transpose(Transaction& tx, Score* score, TransposeMode mode, Tra
                 ks->setTrack(track);
                 Key nKey = transposeKey(Key::C, interval);
                 ks->setKey(nKey);
-                ks->setParent(seg);
                 score->undoAddElement(ks);
             }
         }
     }
-    return result;
+    return transposeResult(result, fretDiagramsCleared);
 }
 
 //---------------------------------------------------------
@@ -327,10 +350,11 @@ void Transpose::transposeKeys(Transaction& tx, Score* score, staff_idx_t staffSt
             if (!ks || ks->generated()) {
                 continue;
             }
+            Part* part = st->originPart(s->tick());
             if (!ks->isAtonal()) {
-                Interval v = st->part()->instrument(s->tick())->transpose();
+                Interval v = part->instrument(s->tick())->transpose();
                 KeySigEvent ke = st->keySigEvent(s->tick());
-                PreferSharpFlat pref = ks->part()->preferSharpFlat();
+                PreferSharpFlat pref = part->preferSharpFlat();
                 Key nKey = ke.concertKey();
                 if (flip && !v.isZero()) {
                     v.flip();
@@ -349,20 +373,19 @@ void Transpose::transposeKeys(Transaction& tx, Score* score, staff_idx_t staffSt
             seg->setHeader(true);
             KeySig* ks = Factory::createKeySig(seg);
             ks->setTrack(staffIdx * VOICES);
-            Interval v = ks->part()->instrument()->transpose();
+            Interval v = ks->originPart()->instrument()->transpose();
             Key cKey = Key::C;
             Key nKey = cKey;
             if (flip) {
                 if (!v.isZero()) {
                     v.flip();
-                    nKey = transposeKey(Key::C, v, ks->part()->preferSharpFlat());
+                    nKey = transposeKey(Key::C, v, ks->originPart()->preferSharpFlat());
                 }
             } else {
                 cKey = transposeKey(Key::C, v);
                 nKey = cKey;
             }
             ks->setKey(cKey, nKey);
-            ks->setParent(seg);
             score->undoAddElement(ks);
         }
     }
@@ -372,33 +395,38 @@ void Transpose::transposeKeys(Transaction& tx, Score* score, staff_idx_t staffSt
 //   transposeSemitone
 //---------------------------------------------------------
 
-void Transpose::transposeSemitone(Transaction& tx, Score* score, int step)
+muse::Ret Transpose::transposeSemitone(Transaction& tx, Score* score, int step)
 {
     if (step == 0) {
-        return;
+        return muse::make_ok();
     }
 
     TransposeDirection dir = step > 0 ? TransposeDirection::UP : TransposeDirection::DOWN;
 
-    if (!transpose(tx, score, TransposeMode::BY_INTERVAL, dir, Key::C, 1, true, true, false)) {
+    const muse::Ret ret = transpose(tx, score, TransposeMode::BY_INTERVAL, dir, Key::C, 1, true, true, false);
+    if (!ret) {
         LOGD("Score::transposeSemitone: failed");
     } else {
         score->setSelectionChanged(true);
     }
+    return ret;
 }
 
 //---------------------------------------------------------
 //   transposeDiatonicAlterations
 //---------------------------------------------------------
-void Transpose::transposeDiatonicAlterations(Transaction& tx, Score* score, TransposeDirection direction)
+muse::Ret Transpose::transposeDiatonicAlterations(Transaction& tx, Score* score, TransposeDirection direction)
 {
     // Transpose current selection diatonically (up/down) while keeping degree alterations
     // Note: Score::transpose() absolutely requires valid selection before invocation.
-    if (!score->selection().isNone()) {
-        transpose(tx, score, TransposeMode::DIATONICALLY, direction, Key::C, 1, true, true, true);
-        score->setPlayNote(true);     // For when selection is a single note, also playback that note
-        score->setSelectionChanged(true);     // This will update the on-screen keyboard
+    if (score->selection().isNone()) {
+        return muse::make_ok();
     }
+
+    const muse::Ret ret = transpose(tx, score, TransposeMode::DIATONICALLY, direction, Key::C, 1, true, true, true);
+    score->setPlayNote(true);     // For when selection is a single note, also playback that note
+    score->setSelectionChanged(true);     // This will update the on-screen keyboard
+    return ret;
 }
 
 //---------------------------------------------------------
@@ -572,7 +600,7 @@ void Transpose::transposeHarmony(Transaction& tx, Harmony* harmony, Score* score
     score->rebuildFretBox();
 }
 
-void Transpose::transposeFretDiagram(Transaction& tx, FretDiagram* diagram, Score* score, Interval interval, TransposeMode mode,
+bool Transpose::transposeFretDiagram(Transaction& tx, FretDiagram* diagram, Score* score, Interval interval, TransposeMode mode,
                                      int transposeInterval, bool trKeys, bool useDoubleSharpsFlats)
 {
     Harmony* harmony = diagram->harmony();
@@ -583,13 +611,12 @@ void Transpose::transposeFretDiagram(Transaction& tx, FretDiagram* diagram, Scor
         std::vector<DiagramInfo> availableDiagrams = diagram->patternsFromHarmony(harmony->plainText());
         if (availableDiagrams.empty()) {
             diagram->undoFretClear();
-            MScore::setError(MsError::TRANSPOSE_NO_FRET_DIAGRAM, true);
-            return;
+            return false;
         }
         tx.push(new FretDataChange(diagram, harmony->plainText()));
 
         score->rebuildFretBox();
-        return;
+        return true;
     }
 
     // No chord symbol attached. Create harmony from diagram, transpose it, then use the new harmony to update the fret diagram
@@ -597,8 +624,7 @@ void Transpose::transposeFretDiagram(Transaction& tx, FretDiagram* diagram, Scor
     std::vector<String> names = diagram->harmoniesFromPattern(pattern);
     if (names.empty()) {
         diagram->undoFretClear();
-        MScore::setError(MsError::TRANSPOSE_NO_FRET_DIAGRAM, true);
-        return;
+        return false;
     }
 
     Fraction tick = Fraction(0, 1);
@@ -630,17 +656,17 @@ void Transpose::transposeFretDiagram(Transaction& tx, FretDiagram* diagram, Scor
     std::vector<DiagramInfo> availableDiagrams = diagram->patternsFromHarmony(transposed);
     if (availableDiagrams.empty()) {
         diagram->undoFretClear();
-        MScore::setError(MsError::TRANSPOSE_NO_FRET_DIAGRAM, true);
-        return;
+        return false;
     }
     tx.push(new FretDataChange(diagram, transposed));
 
     score->rebuildFretBox();
+    return true;
 }
 
 String Transpose::transposedChordName(Score* score, const String& name, const std::function<int(int tpc)>& transformTpc)
 {
-    Harmony h(score->dummy()->segment());
+    Harmony h(score->dummy());
     h.setHarmony(name);
     for (HarmonyInfo* info : h.chords()) {
         info->setRootTpc(transformTpc(info->rootTpc()));
@@ -770,21 +796,26 @@ private:
 
 void TransposeHarmony::flip()
 {
-    m_harmony->realizedHarmony().setDirty(true);   // harmony should be re-realized after transposition
-
-    for (HarmonyInfo* info : m_harmony->chords()) {
-        info->setRootTpc(Transpose::transposeTpc(info->rootTpc(), m_interval, m_useDoubleSharpsFlats));
-        info->setBassTpc(Transpose::transposeTpc(info->bassTpc(), m_interval, m_useDoubleSharpsFlats));
-    }
-
-    m_harmony->setXmlText(m_harmony->harmonyName());
-    m_harmony->triggerLayout();
+    Transpose::doUndoTransposeHarmony(m_harmony, m_interval, m_useDoubleSharpsFlats);
     m_interval.flip();
 }
 
 void Transpose::undoTransposeHarmony(Transaction& tx, Harmony* harmony, Interval interval, bool doubleSharpFlat)
 {
     tx.push(new TransposeHarmony(harmony, interval, doubleSharpFlat));
+}
+
+void Transpose::doUndoTransposeHarmony(Harmony* harmony, Interval interval, bool useDoubleSharpsFlats)
+{
+    harmony->realizedHarmony().setDirty(true);   // harmony should be re-realized after transposition
+
+    for (HarmonyInfo* info : harmony->chords()) {
+        info->setRootTpc(Transpose::transposeTpc(info->rootTpc(), interval, useDoubleSharpsFlats));
+        info->setBassTpc(Transpose::transposeTpc(info->bassTpc(), interval, useDoubleSharpsFlats));
+    }
+
+    harmony->setXmlText(harmony->harmonyName());
+    harmony->triggerLayout();
 }
 
 //---------------------------------------------------------
@@ -821,22 +852,7 @@ private:
 
 void TransposeHarmonyDiatonic::flip()
 {
-    m_harmony->realizedHarmony().setDirty(true);   // harmony should be re-realized after transposition
-
-    Fraction tick = Fraction(0, 1);
-    Segment* seg = m_harmony->getParentSeg();
-    if (seg) {
-        tick = seg->tick();
-    }
-    Key key = !m_harmony->staff() ? Key::C : m_harmony->staff()->key(tick);
-
-    for (HarmonyInfo* info : m_harmony->chords()) {
-        info->setRootTpc(Transpose::transposeTpcDiatonicByKey(info->rootTpc(), m_interval, key, m_transposeKeys, m_useDoubleSharpsFlats));
-        info->setBassTpc(Transpose::transposeTpcDiatonicByKey(info->bassTpc(), m_interval, key, m_transposeKeys, m_useDoubleSharpsFlats));
-    }
-
-    m_harmony->setXmlText(m_harmony->harmonyName());
-    m_harmony->triggerLayout();
+    Transpose::doUndoTransposeHarmonyDiatonic(m_harmony, m_interval, m_useDoubleSharpsFlats, m_transposeKeys);
 
     m_interval *= -1;
 }
@@ -844,4 +860,24 @@ void TransposeHarmonyDiatonic::flip()
 void Transpose::undoTransposeHarmonyDiatonic(Transaction& tx, Harmony* harmony, int interval, bool doubleSharpFlat, bool transposeKeys)
 {
     tx.push(new TransposeHarmonyDiatonic(harmony, interval, doubleSharpFlat, transposeKeys));
+}
+
+void Transpose::doUndoTransposeHarmonyDiatonic(Harmony* harmony, int interval, bool useDoubleSharpsFlats, bool transposeKeys)
+{
+    harmony->realizedHarmony().setDirty(true);   // harmony should be re-realized after transposition
+
+    Fraction tick = Fraction(0, 1);
+    Segment* seg = harmony->getParentSeg();
+    if (seg) {
+        tick = seg->tick();
+    }
+    Key key = !harmony->staff() ? Key::C : harmony->staff()->key(tick);
+
+    for (HarmonyInfo* info : harmony->chords()) {
+        info->setRootTpc(Transpose::transposeTpcDiatonicByKey(info->rootTpc(), interval, key, transposeKeys, useDoubleSharpsFlats));
+        info->setBassTpc(Transpose::transposeTpcDiatonicByKey(info->bassTpc(), interval, key, transposeKeys, useDoubleSharpsFlats));
+    }
+
+    harmony->setXmlText(harmony->harmonyName());
+    harmony->triggerLayout();
 }

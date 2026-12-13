@@ -85,6 +85,7 @@ EditStaff::EditStaff(QWidget* parent)
     connect(showTimesig,      &QCheckBox::clicked, this, &EditStaff::showTimeSigChanged);
     connect(showBarlines,     &QCheckBox::clicked, this, &EditStaff::showBarlinesChanged);
     connect(invisible,        &QCheckBox::clicked, this, &EditStaff::invisibleChanged);
+    connect(instrumentLabelVisibility, &QComboBox::currentIndexChanged, this, &EditStaff::instrumentLabelVisibilityChanged);
 
     connect(useDefaultName, &QRadioButton::clicked, this, [&]() {
         useCustomNameChanged(!useDefaultName->isChecked());
@@ -158,7 +159,6 @@ void EditStaff::setStaff(Staff* s, const Fraction& tick)
     }
 
     m_instrument = *it->second;
-    m_orgInstrument = m_instrument;
 
     m_instrumentKey.instrumentId = m_instrument.id();
     m_instrumentKey.partId = part->id();
@@ -214,6 +214,7 @@ void EditStaff::updateStaffType(const mu::engraving::StaffType& staffType)
     showTimesig->setChecked(staffType.genTimesig());
     showBarlines->setChecked(staffType.showBarlines());
     invisible->setChecked(staffType.invisible());
+    instrumentLabelVisibility->setCurrentIndex(static_cast<int>(staffType.instrumentLabelVisibility()));
     staffGroupName->setText(staffType.translatedGroupName());
 
     longStaffName->setPlainText(TextBase::unEscape(staffType.longName()));
@@ -256,7 +257,7 @@ void EditStaff::updateInstrument()
 
     const InstrumentTemplate* templ = mu::engraving::searchTemplate(m_instrument.id());
     if (templ) {
-        instrumentName->setText(formatInstrumentTitle(templ->trackName, templ->trait));
+        instrumentName->setText(formatInstrumentTitle(templ->trackName, templ->trait).toQString());
     } else {
         instrumentName->setText(muse::qtrc("notation/editstaff", "Unknown"));
     }
@@ -447,6 +448,11 @@ void EditStaff::invisibleChanged()
     m_staff->staffType(m_tick)->setInvisible(invisible->isChecked());
 }
 
+void EditStaff::instrumentLabelVisibilityChanged(int index)
+{
+    m_staff->staffType(m_tick)->setInstrumentLabelVisibility(static_cast<InstrumentLabelVisibility>(index));
+}
+
 void EditStaff::colorChanged()
 {
     m_staff->staffType(m_tick)->setColor(color->color());
@@ -501,12 +507,12 @@ void EditStaff::useCustomIndividualNameChanged(bool useCustomIndividual)
 
 INotationPtr EditStaff::notation() const
 {
-    return globalContext()->currentNotation();
+    return projectSession()->currentNotation();
 }
 
 IMasterNotationPtr EditStaff::masterNotation() const
 {
-    return globalContext()->currentMasterNotation();
+    return projectSession()->masterNotation();
 }
 
 INotationPartsPtr EditStaff::notationParts() const
@@ -528,11 +534,11 @@ void EditStaff::initStaff()
     Staff* staff = context.staff;
 
     if (interaction && !element) {
-        INotationSelectionPtr selection = interaction->selection();
+        const INotationSelectionPtr selection = interaction->selection();
         if (selection->isRange()) {
-            INotationSelectionRangePtr range = selection->range();
-            element = range->measureRange().endMeasure;
-            staff = element->score()->staff(range->endStaffIndex() - 1);
+            const INotationSelectionRangePtr range = selection->range();
+            element = range->measureBaseRange().endMeasureBase;
+            staff = element ? element->score()->staff(range->endStaffIndex() - 1) : nullptr;
         }
     }
 
@@ -545,10 +551,10 @@ void EditStaff::initStaff()
         tick = mu::engraving::toChordRest(element)->tick();
     } else if (element->isNote()) {
         tick = mu::engraving::toNote(element)->chord()->tick();
-    } else if (element->isMeasure()) {
-        tick = mu::engraving::toMeasure(element)->tick();
+    } else if (element->isMeasureBase()) {
+        tick = mu::engraving::toMeasureBase(element)->tick();
     } else if (element->isInstrumentName()) {
-        const mu::engraving::System* system = mu::engraving::toSystem(mu::engraving::toInstrumentName(element)->explicitParent());
+        const mu::engraving::System* system = mu::engraving::toSystem(mu::engraving::toInstrumentName(element)->ownershipParent());
         const Measure* measure = system ? system->firstMeasure() : nullptr;
         staff = element->staff();
 
@@ -668,8 +674,7 @@ void EditStaff::applyPartProperties()
         interval.flip();
     }
 
-    Instrument prevInstrument = m_instrument;
-
+    Instrument prevInstrument = instrument();
     m_instrument.setTranspose(interval);
     m_instrument.setMinPitchA(m_minPitchA);
     m_instrument.setMaxPitchA(m_maxPitchA);
@@ -706,8 +711,11 @@ void EditStaff::applyPartProperties()
     size_t staffIdxInPart = muse::indexOf(part->staves(), m_orgStaff);
     DO_ASSERT(staffIdxInPart != muse::nidx);
 
+    bool instrumentChanged = false;
+
     if (m_instrument.id() != prevInstrument.id()) {
         masterNotationParts()->replaceInstrument(m_instrumentKey, m_instrument);
+        instrumentChanged = true;
     } else if (m_instrument != prevInstrument) {
         bool groupNameChanged = name.useCustomGroupName() != prevInstrument.instrumentLabel().useCustomGroupName()
                                 || name.customNameLongGroup() != prevInstrument.instrumentLabel().customNameLongGroup()
@@ -718,16 +726,21 @@ void EditStaff::applyPartProperties()
                                                            name.customNameShortGroup());
         }
         notationParts()->replaceInstrument(m_instrumentKey, m_instrument);
+        instrumentChanged = true;
     }
 
     SharpFlat newSharpFlat = SharpFlat(preferSharpFlat->currentIndex());
     if ((iList->currentIndex() == 0) || (iList->currentIndex() == 25)) {
         // instrument becomes non/octave-transposing, preferSharpFlat isn't useful anymore
-        newSharpFlat = SharpFlat::NONE;
+        newSharpFlat = SharpFlat::AUTO;
     }
 
     if (part->preferSharpFlat() != newSharpFlat) {
         notationParts()->setPartSharpFlat(m_instrumentKey.partId, newSharpFlat);
+    }
+
+    if (instrumentChanged) {
+        m_instrumentKey.instrumentId = m_instrument.id();
     }
 }
 
