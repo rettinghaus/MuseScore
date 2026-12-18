@@ -40,15 +40,15 @@
     <showUnprintable>1</showUnprintable>
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
-    <metaTag name="arranger"></metaTag>
+    <metaTag name="arranger" />
     <metaTag name="composer">Composer / arranger</metaTag>
-    <metaTag name="copyright"></metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
-    <metaTag name="movementTitle"></metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
+    <metaTag name="copyright" />
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
+    <metaTag name="movementTitle" />
+    <metaTag name="source" />
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
     <metaTag name="workTitle">Untitled score</metaTag>
     <SystemObjects>
       <Instance staffId="1"/>
@@ -603,7 +603,7 @@
             </Tempo>
           <RehearsalMark>
             <eid>Y_Y</eid>
-            <text><font size="12"/><b>A</b></text>
+            <text><font size="12"/><b>A</b />
             </RehearsalMark>
           <Rest>
             <eid>Z_Z</eid>
@@ -691,7 +691,7 @@
           <RehearsalMark>
             <eid>m_m</eid>
             <linkedTo>Y_Y</linkedTo>
-            <text><font size="12"/><b>A</b></text>
+            <text><font size="12"/><b>A</b />
             </RehearsalMark>
           <Rest>
             <eid>n_n</eid>
@@ -843,7 +843,7 @@
           <RehearsalMark>
             <eid>8_8</eid>
             <linkedTo>Y_Y</linkedTo>
-            <text><font size="12"/><b>A</b></text>
+            <text><font size="12"/><b>A</b />
             </RehearsalMark>
           <Rest>
             <eid>9_9</eid>

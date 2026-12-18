@@ -3,7 +3,7 @@
   <programVersion>3.6.2</programVersion>
   <programRevision>3224f34</programRevision>
   <Score>
-    <LayerTag id="0" tag="default"></LayerTag>
+    <LayerTag id="0" tag="default" />
     <currentLayer>0</currentLayer>
     <Division>480</Division>
     <Style>
@@ -46,18 +46,18 @@
     <showUnprintable>1</showUnprintable>
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
-    <metaTag name="arranger"></metaTag>
+    <metaTag name="arranger" />
     <metaTag name="composer">Klaus Rettinghaus</metaTag>
-    <metaTag name="copyright"></metaTag>
+    <metaTag name="copyright" />
     <metaTag name="creationDate">2023-09-30</metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
-    <metaTag name="movementTitle"></metaTag>
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
+    <metaTag name="movementTitle" />
     <metaTag name="originalFormat">xml</metaTag>
     <metaTag name="platform">Apple Macintosh</metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
+    <metaTag name="source" />
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
     <metaTag name="workTitle">Multi-Measure Rest Test</metaTag>
     <Part>
       <Staff id="1">

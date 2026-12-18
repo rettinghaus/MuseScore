@@ -92,16 +92,16 @@
     <showUnprintable>1</showUnprintable>
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
-    <metaTag name="arranger"></metaTag>
+    <metaTag name="arranger" />
     <metaTag name="composer">James M</metaTag>
-    <metaTag name="copyright"></metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
+    <metaTag name="copyright" />
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
     <metaTag name="movementTitle">testInferCodaII</metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
-    <metaTag name="workTitle"></metaTag>
+    <metaTag name="source" />
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
+    <metaTag name="workTitle" />
     <Part id="1">
       <eid>C_C</eid>
       <Staff>
@@ -114,7 +114,7 @@
         <InstrumentLabel>
           <longName>[Unnamed (treble staff)]</longName>
           </InstrumentLabel>
-        <trackName></trackName>
+        <trackName />
         <minPitchP>21</minPitchP>
         <maxPitchP>108</maxPitchP>
         <minPitchA>21</minPitchA>
@@ -302,7 +302,7 @@
         <Marker>
           <style>repeat_left</style>
           <eid>f_f</eid>
-          <text><sym>segno</sym></text>
+          <text><sym>segno</sym />
           <label>segno</label>
           <markerType>segno</markerType>
           </Marker>
@@ -412,7 +412,7 @@
         <Marker>
           <style>repeat_right</style>
           <eid>1_1</eid>
-          <text>To coda II<br/><sym>coda</sym><sym>coda</sym></text>
+          <text>To coda II<br/><sym>coda</sym><sym>coda</sym />
           <label>codaii</label>
           <markerType>coda</markerType>
           </Marker>
@@ -637,7 +637,7 @@
         <Marker>
           <style>repeat_right</style>
           <eid>jB_jB</eid>
-          <text>To coda I<br/><sym>coda</sym></text>
+          <text>To coda I<br/><sym>coda</sym />
           <label>coda</label>
           <markerType>coda</markerType>
           </Marker>
@@ -1218,7 +1218,7 @@
         <Marker>
           <style>repeat_left</style>
           <eid>YD_YD</eid>
-          <text>CODA I<br/><sym>coda</sym></text>
+          <text>CODA I<br/><sym>coda</sym />
           <label>codab</label>
           <markerType>codab</markerType>
           </Marker>
@@ -1744,7 +1744,7 @@
         <Marker>
           <style>repeat_left</style>
           <eid>GF_GF</eid>
-          <text>Coda II<br/><sym>coda</sym><sym>coda</sym></text>
+          <text>Coda II<br/><sym>coda</sym><sym>coda</sym />
           <label>codabii</label>
           <markerType>codab</markerType>
           </Marker>

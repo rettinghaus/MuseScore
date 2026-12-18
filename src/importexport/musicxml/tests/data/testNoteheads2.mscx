@@ -9,15 +9,15 @@
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
     <open>1</open>
-    <metaTag name="arranger"></metaTag>
+    <metaTag name="arranger" />
     <metaTag name="composer">Klaus Rettinghaus</metaTag>
-    <metaTag name="copyright"></metaTag>
+    <metaTag name="copyright" />
     <metaTag name="creationDate">2023-09-30</metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="platform"></metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="subtitle"></metaTag>
-    <metaTag name="translator"></metaTag>
+    <metaTag name="lyricist" />
+    <metaTag name="platform" />
+    <metaTag name="source" />
+    <metaTag name="subtitle" />
+    <metaTag name="translator" />
     <metaTag name="workTitle">Full range of noteheads</metaTag>
     <Part id="1">
       <Staff id="1">

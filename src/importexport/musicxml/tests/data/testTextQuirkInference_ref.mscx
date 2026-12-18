@@ -41,15 +41,15 @@
     <showUnprintable>1</showUnprintable>
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
-    <metaTag name="arranger"></metaTag>
+    <metaTag name="arranger" />
     <metaTag name="composer">Henry Ives</metaTag>
-    <metaTag name="copyright"></metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
-    <metaTag name="movementTitle"></metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
+    <metaTag name="copyright" />
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
+    <metaTag name="movementTitle" />
+    <metaTag name="source" />
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
     <metaTag name="workTitle">Text Quirk Inference</metaTag>
     <Part id="1">
       <eid>C_C</eid>
@@ -393,7 +393,7 @@
         <Marker>
           <style>repeat_left</style>
           <eid>8_8</eid>
-          <text><sym>segno</sym></text>
+          <text><sym>segno</sym />
           <label>segno</label>
           <markerType>segno</markerType>
           </Marker>
@@ -495,7 +495,7 @@
         <Jump>
           <style>repeat_right</style>
           <eid>QB_QB</eid>
-          <text><b>D.<sym>segno</sym>. al Coda</b></text>
+          <text><b>D.<sym>segno</sym>. al Coda</b />
           <jumpTo>segno</jumpTo>
           <playUntil>coda</playUntil>
           <continueAt>codab</continueAt>
@@ -746,7 +746,7 @@
         <Marker>
           <style>repeat_right</style>
           <eid>CC_CC</eid>
-          <text><b>To Coda <sym>coda</sym></b></text>
+          <text><b>To Coda <sym>coda</sym />
           <label>coda</label>
           <markerType>coda</markerType>
           </Marker>
@@ -831,7 +831,7 @@
         <Marker>
           <style>repeat_left</style>
           <eid>TC_TC</eid>
-          <text><b><sym>coda</sym> Coda</b></text>
+          <text><b><sym>coda</sym> Coda</b />
           <label>codab</label>
           <markerType>codab</markerType>
           </Marker>

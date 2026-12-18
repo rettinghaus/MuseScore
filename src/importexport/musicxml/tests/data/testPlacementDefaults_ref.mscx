@@ -39,15 +39,15 @@
     <showUnprintable>1</showUnprintable>
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
-    <metaTag name="arranger"></metaTag>
+    <metaTag name="arranger" />
     <metaTag name="composer">Henry Ives</metaTag>
-    <metaTag name="copyright"></metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
-    <metaTag name="movementTitle"></metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
+    <metaTag name="copyright" />
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
+    <metaTag name="movementTitle" />
+    <metaTag name="source" />
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
     <metaTag name="workTitle">Placement Defaults</metaTag>
     <Part id="1">
       <eid>C_C</eid>
@@ -228,7 +228,7 @@
           <Tempo>
             <tempo>0.583333</tempo>
             <eid>O_O</eid>
-            <text><font size="12"/><b>Grave</b></text>
+            <text><font size="12"/><b>Grave</b />
             </Tempo>
           <Chord>
             <eid>P_P</eid>
@@ -291,7 +291,7 @@
         <voice>
           <StaffText>
             <eid>b_b</eid>
-            <text><i>increasingly grave in spirit</i></text>
+            <text><i>increasingly grave in spirit</i />
             </StaffText>
           <Chord>
             <eid>c_c</eid>
@@ -553,7 +553,7 @@
         <voice>
           <StaffText>
             <eid>LB_LB</eid>
-            <text><i>with care</i></text>
+            <text><i>with care</i />
             </StaffText>
           <Chord>
             <eid>MB_MB</eid>
