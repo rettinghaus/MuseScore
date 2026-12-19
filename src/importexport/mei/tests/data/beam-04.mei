@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-model href="https://music-encoding.org/schema/5.1/mei-basic.rng" type="application/xml" schematypens="http://relaxng.org/ns/structure/1.0"?>
+<?xml-model href="https://music-encoding.org/schema/5.1/mei-basic.rng" type="application/xml" schematypens="http://purl.oclc.org/dsdl/schematron"?>
+<mei xmlns="http://www.music-encoding.org/ns/mei" xml:id="mscore-Tip3hjpN9kG_lvyx-0cK-wN" meiversion="5.1+basic">
+   <meiHead>
+      <fileDesc>
+         <titleStmt>
+            <title>Untitled score</title>
+            <respStmt>
+               <persName role="composer">Composer / arranger</persName>
+            </respStmt>
+         </titleStmt>
+         <pubStmt>
+            <date isodate="2023-08-11T14:50:54" />
+         </pubStmt>
+      </fileDesc>
+   </meiHead>
+   <music>
+      <body>
+         <mdiv>
+            <score>
+               <scoreDef>
+                  <pgHead func="first">
+                     <rend halign="center" valign="top">
+                        <rend type="title" fontsize="x-large">Beam over rests</rend>
+                     </rend>
+                  </pgHead>
+                  <staffGrp>
+                     <staffDef n="1" lines="5" meter.count="4" meter.unit="4">
+                        <label>Oboe</label>
+                        <labelAbbr>Ob.</labelAbbr>
+                        <clef shape="G" line="2" />
+                     </staffDef>
+                  </staffGrp>
+               </scoreDef>
+               <section xml:id="s1">
+                  <measure xml:id="mscore-GqBdA1ndURL_13oAKVvkjBB" n="1">
+                     <staff xml:id="m1s1" n="1">
+                        <layer xml:id="m1s1l1" n="1">
+                           <beam>
+                              <note xml:id="mscore-us7ed5mZ-7C_gNFYAVfcAIO" type="mscore-beam-begin" dur="8" pname="c" oct="5" />
+                              <rest xml:id="mscore-jiI2aO8cPLO_uYczOpe0AeM" dur="4" />
+                              <note xml:id="mscore-k2Lv0L8fR.B_mb16GOgKYYN" dur="8" pname="b" oct="4" />
+                           </beam>
+                           <beam>
+                              <note xml:id="mscore-ZU8WZXh263H_WjOoPfbyM-L" type="mscore-beam-begin" dur="8" pname="a" oct="4" />
+                              <rest xml:id="mscore-5CxApLvbGfD_u1I7wKq3dWM" dur="4" />
+                              <note xml:id="mscore-2cTzi-YVi.N_XwDwd8njtwJ" dur="8" pname="b" oct="4" />
+                           </beam>
+                        </layer>
+                     </staff>
+                  </measure>
+                  <measure xml:id="mscore-2eNQqnN3aU_oJlv5CbkWCG" n="2">
+                     <staff xml:id="m2s1" n="1">
+                        <layer xml:id="m2s1l1" n="1">
+                           <note xml:id="mscore-SRcHEx0lFNH_t9.hfF.7czE" dur="8" pname="c" oct="5" />
+                           <rest xml:id="mscore-fsDFhNd4.7K_qXQNacIKWsC" dur="8" />
+                           <beam>
+                              <note xml:id="mscore-Ux0GFKcUA9K_eGihE9nbHlF" type="mscore-beam-mid" dur="8" pname="a" oct="4" />
+                              <rest xml:id="mscore-htKEjsRtlhC_BJTgll83heO" type="mscore-beam-mid" dur="8" />
+                              <note xml:id="mscore-mPjjMYf0hhF_vZ7okN8XaQF" type="mscore-beam-mid" dur="8" pname="d" oct="5" />
+                           </beam>
+                           <rest xml:id="mscore-yjdFLMmHjeO_I2e-i9BKVJK" type="mscore-beam-none" dur="8" />
+                           <note xml:id="mscore-4JQHXckxStE_L4bCc34u8CC" dur="8" pname="g" oct="4" />
+                           <rest xml:id="mscore-jjcuzYJcxHL_wjBYNamN9GM" type="mscore-beam-none" dur="8" />
+                        </layer>
+                     </staff>
+                  </measure>
+                  <measure xml:id="mscore-pHM5Id17S2N_k2cBQhlGEJN" right="end" n="3">
+                     <staff xml:id="m3s1" n="1">
+                        <layer xml:id="m3s1l1" n="1">
+                           <beam>
+                              <note xml:id="mscore-Kc4oe4DrOWO_pB.T8WlnTiL" type="mscore-beam-begin" dur="8" pname="c" oct="5" />
+                              <rest xml:id="mscore-mClJcmVV84_qFN8wR.VWiI" dur="2" />
+                              <rest xml:id="mscore-.fYpI9KTMmD_AuAOWzWo3uH" dur="4" />
+                              <note xml:id="mscore-A0SwLBq2HaH_H1FqpmUWMtL" dur="8" pname="f" oct="5" />
+                           </beam>
+                        </layer>
+                     </staff>
+                  </measure>
+               </section>
+            </score>
+         </mdiv>
+      </body>
+   </music>
+</mei>

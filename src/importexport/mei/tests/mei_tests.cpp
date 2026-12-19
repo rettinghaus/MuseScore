@@ -154,6 +154,10 @@ TEST_F(Mei_Tests, mei_beam_03) {
     meiReadTest("beam-03");
 }
 
+TEST_F(Mei_Tests, mei_beam_04) {
+    meiReadTest("beam-04");
+}
+
 TEST_F(Mei_Tests, mei_breaks_01) {
     meiReadTest("breaks-01");
 }
