@@ -2252,8 +2252,8 @@ bool MeiExporter::writeBeamTypeAtt(const ChordRest* chordRest, libmei::AttTyped&
         return false;
     }
 
-    // Make sure we do not add a @type for notes / rests longer the 8th with a hanging beam flag
-    if (int(chordRest->durationType().type()) < int(DurationType::V_EIGHTH)) {
+    // Make sure we do not add a @type for notes longer the 8th with a hanging beam flag
+    if (chordRest->isChord() && int(chordRest->durationType().type()) < int(DurationType::V_EIGHTH)) {
         return true;
     }
 
