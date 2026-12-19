@@ -334,18 +334,20 @@ ChordRest* MeiImporter::addChordRest(pugi::xml_node node, Measure* measure, int 
         }
     }
 
-    BeamMode beamMode = Convert::beamFromMEI(typedAtt->GetType(), BEAM_ELEMENT_TYPE, warning);
-    if (beamMode != BeamMode::AUTO) {
-        chordRest->setBeamMode(beamMode);
-    }
-    // Set BeamMode::BEGIN16 or BeamMode::BEGIN32 (we have a distinct flag for grace notes for handling nested beams)
-    else {
-        if (!m_readingGraceNotes) {
-            chordRest->setBeamMode(m_beamBeginMode);
-            m_beamBeginMode = BeamMode::AUTO;
-        } else {
-            chordRest->setBeamMode(m_graceBeamBeginMode);
-            m_graceBeamBeginMode = BeamMode::AUTO;
+    if (duration.type() > engraving::DurationType::V_QUARTER) {
+        BeamMode beamMode = Convert::beamFromMEI(typedAtt->GetType(), BEAM_ELEMENT_TYPE, warning);
+        if (beamMode != BeamMode::AUTO) {
+            chordRest->setBeamMode(beamMode);
+        }
+        // Set BeamMode::BEGIN16 or BeamMode::BEGIN32 (we have a distinct flag for grace notes for handling nested beams)
+        else {
+            if (!m_readingGraceNotes) {
+                chordRest->setBeamMode(m_beamBeginMode);
+                m_beamBeginMode = BeamMode::AUTO;
+            } else {
+                chordRest->setBeamMode(m_graceBeamBeginMode);
+                m_graceBeamBeginMode = BeamMode::AUTO;
+            }
         }
     }
 
