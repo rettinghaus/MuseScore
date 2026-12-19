@@ -39,12 +39,12 @@
                         <layer xml:id="m1s1l1" n="1">
                            <beam>
                               <note xml:id="mscore-us7ed5mZ-7C_gNFYAVfcAIO" type="mscore-beam-begin" dur="8" pname="c" oct="5" />
-                              <rest xml:id="mscore-jiI2aO8cPLO_uYczOpe0AeM" dur="4" />
+                              <rest xml:id="mscore-jiI2aO8cPLO_uYczOpe0AeM" type="mscore-beam-mid" dur="4" />
                               <note xml:id="mscore-k2Lv0L8fR.B_mb16GOgKYYN" dur="8" pname="b" oct="4" />
                            </beam>
                            <beam>
                               <note xml:id="mscore-ZU8WZXh263H_WjOoPfbyM-L" type="mscore-beam-begin" dur="8" pname="a" oct="4" />
-                              <rest xml:id="mscore-5CxApLvbGfD_u1I7wKq3dWM" dur="4" />
+                              <rest xml:id="mscore-5CxApLvbGfD_u1I7wKq3dWM" type="mscore-beam-mid" dur="4" />
                               <note xml:id="mscore-2cTzi-YVi.N_XwDwd8njtwJ" dur="8" pname="b" oct="4" />
                            </beam>
                         </layer>
