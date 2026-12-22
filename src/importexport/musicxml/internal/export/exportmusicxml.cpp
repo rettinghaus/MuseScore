@@ -1051,12 +1051,12 @@ void GlissandoHandler::doGlissandoStart(Glissando* gliss, Notations& notations, 
 {
     GlissandoType type = gliss->glissandoType();
     if (type != GlissandoType::STRAIGHT && type != GlissandoType::WAVY) {
-        LOGD("doGlissandoStart: unknown glissando subtype %d", int(type));
+        LOGD("doGlissandoStart: unknown glissando subtype %d", static_cast<int>(type));
         return;
     }
     Note* note = toNote(gliss->startElement());
     // check if on chord list
-    int i = findNote(note, int(type));
+    int i = findNote(note, static_cast<int>(type));
     if (i >= 0) {
         // print error and remove from list
         LOGD("doGlissandoStart: note for glissando/slide %p already on list", gliss);
@@ -1068,7 +1068,7 @@ void GlissandoHandler::doGlissandoStart(Glissando* gliss, Notations& notations, 
         }
     }
     // find free slot to store it
-    i = findNote(0, int(type));
+    i = findNote(0, static_cast<int>(type));
     if (i >= 0) {
         if (type == GlissandoType::STRAIGHT) {
             m_slideNote[i] = note;
@@ -1090,7 +1090,7 @@ void GlissandoHandler::doGlissandoStop(Glissando* gliss, Notations& notations, X
 {
     GlissandoType type = gliss->glissandoType();
     if (type != GlissandoType::STRAIGHT && type != GlissandoType::WAVY) {
-        LOGD("doGlissandoStart: unknown glissando subtype %d", int(type));
+        LOGD("doGlissandoStart: unknown glissando subtype %d", static_cast<int>(type));
         return;
     }
     Note* note = toNote(gliss->startElement());
@@ -1254,7 +1254,7 @@ void ExportMusicXml::calcDivisions()
             if (!mb->isMeasure()) {
                 continue;
             }
-            Measure* m = (Measure*)mb;
+            Measure* m = reinterpret_cast<Measure*>(mb);
 
             for (track_idx_t st = strack; st < etrack; ++st) {
                 for (Segment* seg = m->first(); seg; seg = seg->next()) {
@@ -1814,7 +1814,7 @@ static void ending(XmlWriter& xml, Volta* v, bool left)
             type = u"stop";
             break;
         default:
-            LOGD("unknown volta subtype %d", int(st));
+            LOGD("unknown volta subtype %d", static_cast<int>(st));
             return;
         }
     }
@@ -1908,7 +1908,7 @@ static String normalBarlineStyle(const BarLine* bl)
     case BarLineType::DOUBLE_HEAVY:
         return u"heavy-heavy";
     default:
-        LOGD("bar subtype %d not supported", int(bst));
+        LOGD("bar subtype %d not supported", static_cast<int>(bst));
     }
 
     return String();
@@ -2116,7 +2116,7 @@ void ExportMusicXml::barlineRight(const Measure* const m, const track_idx_t stra
                 m_xml.tagRaw(tagName, "heavy-heavy");
                 break;
             default:
-                LOGD("ExportMusicXml::bar(): bar subtype %d not supported", int(bst));
+                LOGD("ExportMusicXml::bar(): bar subtype %d not supported", static_cast<int>(bst));
                 break;
             }
         }
@@ -3066,7 +3066,7 @@ static void tremoloSingleStartStop(Chord* chord, Notations& notations, XmlWriter
                     break;
                 case TremoloType::R256: count = 6;
                     break;
-                default: LOGD("unknown tremolo single %d", int(st));
+                default: LOGD("unknown tremolo single %d", static_cast<int>(st));
                     break;
                 }
             }
@@ -3085,7 +3085,7 @@ static void tremoloSingleStartStop(Chord* chord, Notations& notations, XmlWriter
                 break;
             case TremoloType::C256: count = 6;
                 break;
-            default: LOGD("unknown tremolo double %d", int(st));
+            default: LOGD("unknown tremolo double %d", static_cast<int>(st));
                 break;
             }
         } else if (chord->tremoloChordType() == TremoloChordType::TremoloSecondChord) {
@@ -3103,11 +3103,11 @@ static void tremoloSingleStartStop(Chord* chord, Notations& notations, XmlWriter
                 break;
             case TremoloType::C256: count = 6;
                 break;
-            default: LOGD("unknown tremolo double %d", int(st));
+            default: LOGD("unknown tremolo double %d", static_cast<int>(st));
                 break;
             }
         } else {
-            LOGD("unknown tremolo subtype %d", int(st));
+            LOGD("unknown tremolo subtype %d", static_cast<int>(st));
         }
 
         if (!type.empty() && ((count > 0 && type != u"unmeasured") || (count == 0 && type == u"unmeasured"))) {
@@ -3729,7 +3729,7 @@ static void arpeggiate(Arpeggio* arp, bool front, bool back, XmlWriter& xml, Not
         }
         break;
     default:
-        LOGD("unknown arpeggio subtype %d", int(arp->arpeggioType()));
+        LOGD("unknown arpeggio subtype %d", static_cast<int>(arp->arpeggioType()));
         break;
     }
 
@@ -3772,7 +3772,7 @@ static int determineTupletNormalTicks(Tuplet const* const t)
             return t->baseLen().ticks().ticks();
         }
     }
-    if (t->elements().size() != (unsigned)(t->ratio().numerator())) {
+    if (t->elements().size() != static_cast<unsigned>(t->ratio().numerator())) {
         return t->baseLen().ticks().ticks();
     }
     return 0;
@@ -4601,7 +4601,7 @@ void ExportMusicXml::rest(Rest* rest, staff_idx_t staff, const std::vector<Lyric
 
     if (clef != ClefType::TAB && clef != ClefType::TAB_SERIF && clef != ClefType::TAB4 && clef != ClefType::TAB4_SERIF) {
         double yOffsSp = -2 * rest->offset().y() / rest->spatium();              // positive = up, one spatium is two pitches
-        yOffsSt = int(yOffsSp > 0.0 ? yOffsSp + 0.5 : yOffsSp - 0.5);            // same rounded to int
+        yOffsSt = static_cast<int>(yOffsSp > 0.0 ? yOffsSp + 0.5 : yOffsSp - 0.5);            // same rounded to int
 
         po -= 4;        // pitch middle staff line (two lines times two steps lower than top line)
         po += yOffsSt;  // rest "pitch"
@@ -4622,7 +4622,7 @@ void ExportMusicXml::rest(Rest* rest, staff_idx_t staff, const std::vector<Lyric
             << " po " << po
             << " oct " << oct
             << " stp " << stp
-            << " (" << char(table2[stp]) << oct << ")";
+            << " (" << static_cast<char>(table2[stp]) << oct << ")";
     }
 
     String restTag = u"rest";
@@ -4768,7 +4768,7 @@ static void partGroupStart(XmlWriter& xml, int number, const BracketItem* const 
         br = u"square";
         break;
     default:
-        LOGD("bracket subtype %d not understood", int(bracket->bracketType()));
+        LOGD("bracket subtype %d not understood", static_cast<int>(bracket->bracketType()));
     }
     if (!br.empty()) {
         String tag = u"group-symbol";
@@ -4843,7 +4843,7 @@ static bool findMetronome(const std::list<TextFragment>& list,
     std::wsmatch equationMatch;
     size_t posEq = indexOf(words, equationRegEx, pos1 + len1, &equationMatch);
 
-    if (posEq != muse::nidx && int(posEq) == pos1 + len1) {
+    if (posEq != muse::nidx && static_cast<int>(posEq) == pos1 + len1) {
         int lenEq = equationMatch.length();
         String sAfterEq = words.mid(posEq + lenEq);
         int len3 = 0;
@@ -4869,7 +4869,7 @@ static bool findMetronome(const std::list<TextFragment>& list,
     }
 
     if (metroPos > 0 && words.at(metroPos - 1) == '(') {
-        if (words.size() > size_t(metroPos + metroLen) && words.at(metroPos + metroLen) == ')') {
+        if (words.size() > static_cast<size_t>(metroPos + metroLen) && words.at(metroPos + metroLen) == ')') {
             hasParen = true;
             metroPos -= 1;
             metroLen += 2;
@@ -5684,7 +5684,7 @@ void ExportMusicXml::ottava(Ottava const* const ot, staff_idx_t staff, const Fra
             tp = u"up";
             break;
         default:
-            LOGD("ottava subtype %d not understood", int(st));
+            LOGD("ottava subtype %d not understood", static_cast<int>(st));
         }
         if (!sz.empty() && !tp.empty()) {
             octaveShiftXml = String(u"octave-shift type=\"%1\" size=\"%2\" number=\"%3\"").arg(tp, sz).arg(n + 1);
@@ -5697,7 +5697,7 @@ void ExportMusicXml::ottava(Ottava const* const ot, staff_idx_t staff, const Fra
         } else if (st == OttavaType::OTTAVA_22MA || st == OttavaType::OTTAVA_22MB) {
             octaveShiftXml = String(u"octave-shift type=\"stop\" size=\"22\" number=\"%1\"").arg(n + 1);
         } else {
-            LOGD("ottava subtype %d not understood", int(st));
+            LOGD("ottava subtype %d not understood", static_cast<int>(st));
         }
     }
 
@@ -5894,7 +5894,7 @@ void ExportMusicXml::textLine(TextLineBase const* const tl, staff_idx_t staff, c
         break;
     default:
         lineEnd = u"none";
-        LOGD("HookType %d not supported", int(hookType));
+        LOGD("HookType %d not supported", static_cast<int>(hookType));
     }
 
     rest += color2xml(tl);
@@ -6344,7 +6344,7 @@ static void directionMarker(XmlWriter& xml, const Marker* const m, const std::ve
         break;
     }
     case MarkerType::USER:
-        LOGD("marker type=%d not implemented", int(mtp));
+        LOGD("marker type=%d not implemented", static_cast<int>(mtp));
         break;
     }
 
@@ -7362,7 +7362,7 @@ static void midiInstrument(XmlWriter& xml, const size_t partNr, const int instrN
         xml.tag("midi-unpitched", unpitched);
     }
     xml.tag("volume", (instr->channel(0)->volume() / 127.0) * 100);    //percent
-    xml.tag("pan", int(((instr->channel(0)->pan() - 63.5) / 63.5) * 90));   //-90 hard left, +90 hard right      xml.etag();
+    xml.tag("pan", static_cast<int>(((instr->channel(0)->pan() - 63.5) / 63.5) * 90));   //-90 hard left, +90 hard right      xml.etag();
     xml.endElement();
 }
 
