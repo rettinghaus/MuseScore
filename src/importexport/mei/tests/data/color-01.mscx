@@ -289,6 +289,7 @@
             </Beam>
           <Chord>
             <eid>1_1</eid>
+            <BeamMode>begin</BeamMode>
             <durationType>eighth</durationType>
             <Note>
               <eid>2_2</eid>
@@ -298,6 +299,7 @@
             </Chord>
           <Chord>
             <eid>3_3</eid>
+            <BeamMode>mid</BeamMode>
             <durationType>eighth</durationType>
             <Note>
               <eid>4_4</eid>
@@ -307,6 +309,7 @@
             </Chord>
           <Chord>
             <eid>5_5</eid>
+            <BeamMode>end</BeamMode>
             <durationType>eighth</durationType>
             <Note>
               <eid>6_6</eid>
@@ -407,6 +410,7 @@
             </Beam>
           <Chord>
             <eid>MB_MB</eid>
+            <BeamMode>begin</BeamMode>
             <durationType>eighth</durationType>
             <Articulation>
               <subtype>articAccentAbove</subtype>
@@ -421,6 +425,7 @@
             </Chord>
           <Chord>
             <eid>PB_PB</eid>
+            <BeamMode>end</BeamMode>
             <durationType>eighth</durationType>
             <Articulation>
               <subtype>articAccentAbove</subtype>
