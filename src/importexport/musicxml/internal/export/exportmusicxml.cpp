@@ -35,6 +35,7 @@
 
 #include "exportmusicxml.h"
 
+#include <algorithm>
 #include <math.h>
 #include <set>
 
@@ -71,6 +72,7 @@
 #include "engraving/dom/fret.h"
 #include "engraving/dom/glissando.h"
 #include "engraving/dom/gradualtempochange.h"
+#include "engraving/dom/groups.h"
 #include "engraving/dom/guitarbend.h"
 #include "engraving/dom/hairpin.h"
 #include "engraving/dom/hammeronpulloff.h"
@@ -3813,6 +3815,37 @@ static String beamFanAttribute(const Beam* const b)
 //    <beam number="1">backward hook</beam>
 //    <beam number="1">forward hook</beam>
 
+static bool isAutoBeamBreak(const ChordRest* cr, const ChordRest* prev, int level)
+{
+    if (!cr || cr->beamMode() != BeamMode::AUTO) {
+        return false;
+    }
+
+    const BeamMode defaultMode = Groups::baseBeamMode(cr, prev);
+    if ((defaultMode == BeamMode::BEGIN16 && level > 1)
+        || (defaultMode == BeamMode::BEGIN32 && level > 2)) {
+        return true;
+    }
+
+    const Tuplet* tuplet = cr->tuplet();
+    const Tuplet* prevTuplet = prev ? prev->tuplet() : nullptr;
+    if (tuplet != prevTuplet) {
+        const Tuplet* boundaryTuplet = tuplet ? tuplet : prevTuplet;
+        if (boundaryTuplet) {
+            const int beams = std::max(TDuration(boundaryTuplet->ticks(), /*truncate*/ true).hooks(), 1);
+            const int beamLevel = level - 1;
+            if (beamLevel == 1 && beams <= beamLevel) {
+                return true;
+            }
+            if (beamLevel >= 2 && beams <= beamLevel) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
 static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
 {
     const auto& elements = b->elements();
@@ -3826,6 +3859,8 @@ static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
     int bln = -1;   // beam level next chord or rest
     BeamMode bmc = BeamMode::AUTO; // beam mode current chord or rest
     BeamMode bmn = BeamMode::AUTO; // beam mode next chord or rest
+    const ChordRest* prevCr = idx > 0 ? elements[idx - 1] : nullptr;
+    const ChordRest* nextCr = idx + 1 < elements.size() ? elements[idx + 1] : nullptr;
     // find beam level previous chord or rest
     for (size_t i = idx - 1; blp == -1 && i != muse::nidx; --i) {
         const ChordRest* crst = elements[i];
@@ -3843,11 +3878,10 @@ static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
     // find beam type and write
     for (int i = 1; i <= blc; ++i) {
         String text;
-        // TODO: correctly handle Beam::Mode::AUTO
-        // when equivalent to BEGIN32 or BEGIN64
         if ((blp < i && bln >= i)
             || (bmc == BeamMode::BEGIN16 && i > 1)
-            || (bmc == BeamMode::BEGIN32 && i > 2)) {
+            || (bmc == BeamMode::BEGIN32 && i > 2)
+            || isAutoBeamBreak(cr, prevCr, i)) {
             text = u"begin";
         } else if (blp < i && bln < i) {
             if (bln > 0) {
@@ -3857,7 +3891,8 @@ static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
             }
         } else if ((blp >= i && bln < i)
                    || (bmn == BeamMode::BEGIN16 && i > 1)
-                   || (bmn == BeamMode::BEGIN32 && i > 2)) {
+                   || (bmn == BeamMode::BEGIN32 && i > 2)
+                   || isAutoBeamBreak(nextCr, cr, i)) {
             text = u"end";
         } else if (blp >= i && bln >= i) {
             text = u"continue";
