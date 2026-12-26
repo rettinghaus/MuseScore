@@ -316,6 +316,7 @@
             </Chord>
           <Chord>
             <eid>1_1</eid>
+            <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <Lyrics>
               <eid>2_2</eid>
@@ -694,6 +695,7 @@
             </Chord>
           <Chord>
             <eid>9B_9B</eid>
+            <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <Lyrics>
               <eid>+B_+B</eid>
@@ -817,6 +819,7 @@
             </Chord>
           <Chord>
             <eid>VC_VC</eid>
+            <BeamMode>end</BeamMode>
             <durationType>eighth</durationType>
             <Note>
               <eid>WC_WC</eid>
@@ -1105,6 +1108,7 @@
             </Chord>
           <Chord>
             <eid>LD_LD</eid>
+            <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <Lyrics>
               <eid>MD_MD</eid>

@@ -474,6 +474,7 @@
             </Rest>
           <Chord>
             <eid>VB_VB</eid>
+            <BeamMode>no</BeamMode>
             <staffMove>-1</staffMove>
             <durationType>16th</durationType>
             <StemDirection>up</StemDirection>

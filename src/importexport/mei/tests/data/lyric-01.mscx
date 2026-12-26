@@ -134,6 +134,7 @@
             </Beam>
           <Chord>
             <eid>Y_Y</eid>
+            <BeamMode>begin</BeamMode>
             <durationType>eighth</durationType>
             <Lyrics>
               <ticks_f>4/8</ticks_f>
@@ -148,6 +149,7 @@
             </Chord>
           <Chord>
             <eid>b_b</eid>
+            <BeamMode>mid</BeamMode>
             <durationType>eighth</durationType>
             <Note>
               <eid>c_c</eid>
@@ -157,6 +159,7 @@
             </Chord>
           <Chord>
             <eid>d_d</eid>
+            <BeamMode>mid</BeamMode>
             <durationType>eighth</durationType>
             <Note>
               <eid>e_e</eid>
@@ -166,6 +169,7 @@
             </Chord>
           <Chord>
             <eid>f_f</eid>
+            <BeamMode>end</BeamMode>
             <durationType>eighth</durationType>
             <Note>
               <eid>g_g</eid>
@@ -222,6 +226,7 @@
             </Beam>
           <Chord>
             <eid>r_r</eid>
+            <BeamMode>begin</BeamMode>
             <durationType>16th</durationType>
             <Note>
               <eid>s_s</eid>
@@ -231,6 +236,7 @@
             </Chord>
           <Chord>
             <eid>t_t</eid>
+            <BeamMode>end</BeamMode>
             <durationType>16th</durationType>
             <Note>
               <eid>u_u</eid>
