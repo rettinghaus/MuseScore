@@ -102,16 +102,16 @@
     <showUnprintable>1</showUnprintable>
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
-    <metaTag name="arranger"></metaTag>
-    <metaTag name="composer"></metaTag>
-    <metaTag name="copyright"></metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
-    <metaTag name="movementTitle"></metaTag>
+    <metaTag name="arranger" />
+    <metaTag name="composer" />
+    <metaTag name="copyright" />
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
+    <metaTag name="movementTitle" />
     <metaTag name="source">http://musescore.com/score/658031</metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
-    <metaTag name="workTitle"></metaTag>
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
+    <metaTag name="workTitle" />
     <Part id="1">
       <eid>C_C</eid>
       <Staff>
@@ -243,7 +243,7 @@
             <tempo>3.233333</tempo>
             <eid>P_P</eid>
             <family>Times New Roman</family>
-            <text><font size="12"/><font face="Times New Roman"/><b>Allegro vivace (quasi presto)</b></text>
+            <text><font size="12"/><font face="Times New Roman"/><b>Allegro vivace (quasi presto)</b />
             </Tempo>
           <Chord>
             <eid>Q_Q</eid>

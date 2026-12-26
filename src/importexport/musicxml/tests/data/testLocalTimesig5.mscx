@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <museScore version="4.20">
   <programVersion>4.4.0</programVersion>
-  <programRevision></programRevision>
+  <programRevision />
   <Score>
     <Division>480</Division>
     <showInvisible>1</showInvisible>
@@ -9,20 +9,20 @@
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
     <open>1</open>
-    <metaTag name="arranger"></metaTag>
-    <metaTag name="audioComUrl"></metaTag>
+    <metaTag name="arranger" />
+    <metaTag name="audioComUrl" />
     <metaTag name="composer">Composer / arranger</metaTag>
-    <metaTag name="copyright"></metaTag>
+    <metaTag name="copyright" />
     <metaTag name="creationDate">2024-02-20</metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
-    <metaTag name="movementTitle"></metaTag>
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
+    <metaTag name="movementTitle" />
     <metaTag name="platform">Apple Macintosh</metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="sourceRevisionId"></metaTag>
+    <metaTag name="source" />
+    <metaTag name="sourceRevisionId" />
     <metaTag name="subtitle">Subtitle</metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
     <metaTag name="workTitle">Untitled score</metaTag>
     <Order id="orchestral">
       <name>Orchestral</name>
@@ -128,7 +128,7 @@
         <Text>
           <style>subtitle</style>
           <family>FreeSerif</family>
-          <text><font face="FreeSerif"></font>MuseScore testfile</text>
+          <text><font face="FreeSerif" />
           </Text>
         </VBox>
       <Measure>

@@ -7,20 +7,20 @@
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
     <open>1</open>
-    <metaTag name="arranger"></metaTag>
-    <metaTag name="audioComUrl"></metaTag>
+    <metaTag name="arranger" />
+    <metaTag name="audioComUrl" />
     <metaTag name="composer">Composer</metaTag>
-    <metaTag name="copyright"></metaTag>
+    <metaTag name="copyright" />
     <metaTag name="creationDate">2024-03-04</metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
-    <metaTag name="movementTitle"></metaTag>
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
+    <metaTag name="movementTitle" />
     <metaTag name="platform">Apple Macintosh</metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="sourceRevisionId"></metaTag>
+    <metaTag name="source" />
+    <metaTag name="sourceRevisionId" />
     <metaTag name="subtitle">Subtitle</metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
     <metaTag name="workTitle">Harp pedals test</metaTag>
     <Order id="orchestral">
       <name>Orchestral</name>
@@ -125,7 +125,7 @@
               </pedalState>
             <placement>below</placement>
             <color r="0" g="150" b="255" a="255"/>
-            <text><sym>harpPedalRaised</sym><sym>harpPedalCentered</sym><sym>harpPedalLowered</sym><sym>harpPedalDivider</sym><sym>harpPedalCentered</sym><sym>harpPedalRaised</sym><sym>harpPedalRaised</sym><sym>harpPedalRaised</sym></text>
+            <text><sym>harpPedalRaised</sym><sym>harpPedalCentered</sym><sym>harpPedalLowered</sym><sym>harpPedalDivider</sym><sym>harpPedalCentered</sym><sym>harpPedalRaised</sym><sym>harpPedalRaised</sym><sym>harpPedalRaised</sym />
             </HarpPedalDiagram>
           <Rest>
             <durationType>measure</durationType>
@@ -145,7 +145,7 @@
               <string name="5">1</string>
               <string name="6">1</string>
               </pedalState>
-            <text><sym>harpPedalCentered</sym><sym>harpPedalLowered</sym><sym>harpPedalCentered</sym><sym>harpPedalDivider</sym><sym>harpPedalCentered</sym><sym>harpPedalLowered</sym><sym>harpPedalCentered</sym><sym>harpPedalCentered</sym></text>
+            <text><sym>harpPedalCentered</sym><sym>harpPedalLowered</sym><sym>harpPedalCentered</sym><sym>harpPedalDivider</sym><sym>harpPedalCentered</sym><sym>harpPedalLowered</sym><sym>harpPedalCentered</sym><sym>harpPedalCentered</sym />
             </HarpPedalDiagram>
           <Rest>
             <durationType>measure</durationType>
@@ -165,7 +165,7 @@
               <string name="5">1</string>
               <string name="6">1</string>
               </pedalState>
-            <text><sym>harpPedalCentered</sym><sym>harpPedalLowered</sym><sym>harpPedalCentered</sym><sym>harpPedalDivider</sym><sym>harpPedalCentered</sym><sym>harpPedalLowered</sym><sym>harpPedalCentered</sym><sym>harpPedalCentered</sym></text>
+            <text><sym>harpPedalCentered</sym><sym>harpPedalLowered</sym><sym>harpPedalCentered</sym><sym>harpPedalDivider</sym><sym>harpPedalCentered</sym><sym>harpPedalLowered</sym><sym>harpPedalCentered</sym><sym>harpPedalCentered</sym />
             </HarpPedalDiagram>
           <Rest>
             <durationType>measure</durationType>
