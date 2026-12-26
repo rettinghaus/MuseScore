@@ -72,6 +72,7 @@
 #include "engraving/dom/glissando.h"
 #include "engraving/dom/gradualtempochange.h"
 #include "engraving/dom/guitarbend.h"
+#include "engraving/dom/groups.h"
 #include "engraving/dom/hairpin.h"
 #include "engraving/dom/hammeronpulloff.h"
 #include "engraving/dom/harmonicmark.h"
@@ -3826,6 +3827,8 @@ static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
     int bln = -1;   // beam level next chord or rest
     BeamMode bmc = BeamMode::AUTO; // beam mode current chord or rest
     BeamMode bmn = BeamMode::AUTO; // beam mode next chord or rest
+    const ChordRest* prevCr = idx > 0 ? elements[idx - 1] : nullptr;
+    const ChordRest* nextCr = nullptr;
     // find beam level previous chord or rest
     for (size_t i = idx - 1; blp == -1 && i != muse::nidx; --i) {
         const ChordRest* crst = elements[i];
@@ -3839,27 +3842,92 @@ static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
         const ChordRest* crst = elements[i];
         bln = crst->beams();
         bmn = crst->beamMode();
+        nextCr = crst;
+    }
+    if (bmc == BeamMode::AUTO) {
+        bmc = Groups::baseBeamMode(cr, prevCr);
+    }
+    if (bmn == BeamMode::AUTO && nextCr) {
+        bmn = Groups::baseBeamMode(nextCr, cr);
+    }
+    int beamLevelCount = blc;
+    if (cr->isRest() && cr->beamMode() == BeamMode::MID) {
+        const ChordRest* previousChord = nullptr;
+        for (size_t i = idx; i > 0;) {
+            --i;
+            if (elements[i]->isChord()) {
+                previousChord = elements[i];
+                break;
+            }
+        }
+        const ChordRest* nextChord = nullptr;
+        for (size_t i = idx + 1; i < elements.size(); ++i) {
+            if (elements[i]->isChord()) {
+                nextChord = elements[i];
+                break;
+            }
+        }
+        if (previousChord && nextChord) {
+            beamLevelCount = std::max(beamLevelCount, std::max(previousChord->beams(), nextChord->beams()));
+        }
     }
     // find beam type and write
-    for (int i = 1; i <= blc; ++i) {
+    for (int i = 1; i <= beamLevelCount; ++i) {
         String text;
-        // TODO: correctly handle Beam::Mode::AUTO
-        // when equivalent to BEGIN32 or BEGIN64
-        if ((blp < i && bln >= i)
-            || (bmc == BeamMode::BEGIN16 && i > 1)
-            || (bmc == BeamMode::BEGIN32 && i > 2)) {
-            text = u"begin";
-        } else if (blp < i && bln < i) {
-            if (bln > 0) {
+        bool skipRest = false;
+        if (cr->isRest() && cr->beamMode() == BeamMode::MID && i - 1 >= cr->beams()) {
+            const ChordRest* previousChord = nullptr;
+            for (size_t j = idx; j > 0;) {
+                --j;
+                if (elements[j]->isChord()) {
+                    previousChord = elements[j];
+                    break;
+                }
+            }
+            const ChordRest* nextChord = nullptr;
+            for (size_t j = idx + 1; j < elements.size(); ++j) {
+                if (elements[j]->isChord()) {
+                    nextChord = elements[j];
+                    break;
+                }
+            }
+            if (previousChord && nextChord
+                && i - 1 < previousChord->beams() && i - 1 < nextChord->beams()) {
+                bool isBroken16 = false;
+                bool isBroken32 = false;
+                b->calcBeamBreaks(cr, prevCr, i - 1, isBroken16, isBroken32);
+                skipRest = (isBroken16 && i - 1 < 1) || (isBroken32 && i - 1 < 2) || (!isBroken16 && !isBroken32);
+            }
+        }
+        bool connectedToPrevious = blp >= i;
+        bool connectedToNext = bln >= i;
+        if (skipRest) {
+            connectedToPrevious = true;
+            connectedToNext = true;
+        }
+        if ((bmc == BeamMode::BEGIN16 && i > 1) || (bmc == BeamMode::BEGIN32 && i > 2)) {
+            connectedToPrevious = false;
+        }
+        if ((bmn == BeamMode::BEGIN16 && i > 1) || (bmn == BeamMode::BEGIN32 && i > 2)) {
+            connectedToNext = false;
+        }
+        if (!connectedToPrevious && connectedToNext) {
+            if (skipRest) {
+                text = u"continue";
+            } else {
+                text = u"begin";
+            }
+        } else if (!connectedToPrevious && !connectedToNext) {
+            if (skipRest) {
+                text = u"continue";
+            } else if (bln > 0) {
                 text = u"forward hook";
             } else if (blp > 0) {
                 text = u"backward hook";
             }
-        } else if ((blp >= i && bln < i)
-                   || (bmn == BeamMode::BEGIN16 && i > 1)
-                   || (bmn == BeamMode::BEGIN32 && i > 2)) {
-            text = u"end";
-        } else if (blp >= i && bln >= i) {
+        } else if (connectedToPrevious && !connectedToNext) {
+            text = skipRest ? u"continue" : u"end";
+        } else {
             text = u"continue";
         }
         if (!text.empty()) {
