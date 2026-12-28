@@ -892,7 +892,7 @@
             </Chord>
           <Chord>
             <eid>rC_rC</eid>
-            <BeamMode>begin</BeamMode>
+            <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <Note>
               <eid>sC_sC</eid>
@@ -931,7 +931,6 @@
             </Breath>
           <Rest>
             <eid>zC_zC</eid>
-            <BeamMode>end</BeamMode>
             <durationType>eighth</durationType>
             </Rest>
           <BarLine>
@@ -1779,7 +1778,7 @@
             </Harmony>
           <Chord>
             <eid>SF_SF</eid>
-            <BeamMode>begin</BeamMode>
+            <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <Note>
               <eid>TF_TF</eid>
@@ -1838,7 +1837,6 @@
             </Breath>
           <Rest>
             <eid>eF_eF</eid>
-            <BeamMode>end</BeamMode>
             <durationType>eighth</durationType>
             </Rest>
           <BarLine>

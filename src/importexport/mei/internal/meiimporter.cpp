@@ -371,9 +371,7 @@ ChordRest* MeiImporter::addChordRest(pugi::xml_node node, Measure* measure, int 
         }
     }
     if (!isRest && chordRest->beamMode() == BeamMode::AUTO
-        && !node.select_node("ancestor::beam")
-        && !node.select_node("ancestor::fTrem")
-        && !node.select_node("ancestor::bTrem")
+        && isNode(node.parent(), u"layer")
         && chordRest->durationType().hooks() > 0) {
         chordRest->setBeamMode(BeamMode::NONE);
     }
