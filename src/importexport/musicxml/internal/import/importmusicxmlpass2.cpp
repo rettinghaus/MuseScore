@@ -6781,6 +6781,14 @@ static void setNoteHead(Note* note, const String& noteheadFilled)
 
 static BeamMode computeBeamMode(const std::map<int, String>& beamTypes)
 {
+    const String secondaryBeamType = muse::value(beamTypes, 2);
+    const String tertiaryBeamType = muse::value(beamTypes, 3);
+    if (tertiaryBeamType == u"backward hook" || tertiaryBeamType == u"forward hook") {
+        return BeamMode::BEGIN32;
+    }
+    if (secondaryBeamType == u"backward hook" || secondaryBeamType == u"forward hook") {
+        return BeamMode::BEGIN16;
+    }
     // Start with uniquely-handled beam modes
     if (muse::value(beamTypes, 1) == u"continue"
         && muse::value(beamTypes, 2) == u"begin") {
