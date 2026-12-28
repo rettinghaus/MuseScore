@@ -370,8 +370,11 @@ ChordRest* MeiImporter::addChordRest(pugi::xml_node node, Measure* measure, int 
             m_graceBeamBeginMode = BeamMode::AUTO;
         }
     }
-    if (!isRest && chordRest->beamMode() == BeamMode::AUTO && !node.select_node("ancestor::beam")
-        && chordRest->durationType().type() > DurationType::V_QUARTER) {
+    if (!isRest && chordRest->beamMode() == BeamMode::AUTO
+        && !node.select_node("ancestor::beam")
+        && !node.select_node("ancestor::fTrem")
+        && !node.select_node("ancestor::bTrem")
+        && chordRest->durationType().hooks() > 0) {
         chordRest->setBeamMode(BeamMode::NONE);
     }
 
