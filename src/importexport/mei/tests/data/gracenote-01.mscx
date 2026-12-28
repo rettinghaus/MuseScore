@@ -76,6 +76,7 @@
             </TimeSig>
           <Chord>
             <eid>L_L</eid>
+            <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <acciaccatura/>
             <Note>
@@ -95,6 +96,7 @@
             </Chord>
           <Chord>
             <eid>P_P</eid>
+            <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <appoggiatura/>
             <Note>
@@ -133,6 +135,7 @@
             </Chord>
           <Chord>
             <eid>X_X</eid>
+            <BeamMode>no</BeamMode>
             <durationType>16th</durationType>
             <grace16/>
             <Note>
@@ -157,6 +160,7 @@
         <voice>
           <Chord>
             <eid>c_c</eid>
+            <BeamMode>no</BeamMode>
             <durationType>32nd</durationType>
             <grace32/>
             <Note>
@@ -210,6 +214,7 @@
             </Chord>
           <Chord>
             <eid>n_n</eid>
+            <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <acciaccatura/>
             <Note>
@@ -279,6 +284,7 @@
         <voice>
           <Chord>
             <eid>1_1</eid>
+            <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <appoggiatura/>
             <Note>
@@ -294,6 +300,7 @@
             </Beam>
           <Chord>
             <eid>4_4</eid>
+            <BeamMode>begin</BeamMode>
             <durationType>eighth</durationType>
             <Note>
               <eid>5_5</eid>
