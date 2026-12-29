@@ -6779,36 +6779,50 @@ static void setNoteHead(Note* note, const String& noteheadFilled)
  Calculate the beam mode based on the collected beamTypes.
  */
 
-static BeamMode computeBeamMode(const std::map<int, String>& beamTypes)
+struct BeamModeInfo {
+    BeamMode primary;
+    BeamMode marker;
+};
+
+static BeamModeInfo computeBeamMode(const std::map<int, String>& beamTypes)
 {
     const String secondaryBeamType = muse::value(beamTypes, 2);
     const String tertiaryBeamType = muse::value(beamTypes, 3);
-    if (tertiaryBeamType == u"backward hook" || tertiaryBeamType == u"forward hook") {
-        return BeamMode::BEGIN32;
-    }
-    if (secondaryBeamType == u"backward hook" || secondaryBeamType == u"forward hook") {
-        return BeamMode::BEGIN16;
-    }
+    BeamMode primary = BeamMode::AUTO;
     // Start with uniquely-handled beam modes
     if (muse::value(beamTypes, 1) == u"continue"
         && muse::value(beamTypes, 2) == u"begin") {
-        return BeamMode::BEGIN16;
+        primary = BeamMode::BEGIN16;
     } else if (muse::value(beamTypes, 1) == u"continue"
                && muse::value(beamTypes, 2) == u"continue"
                && muse::value(beamTypes, 3) == u"begin") {
-        return BeamMode::BEGIN32;
+        primary = BeamMode::BEGIN32;
     }
     // Generic beam modes are naive to all except the first beam
     else if (muse::value(beamTypes, 1) == u"begin") {
-        return BeamMode::BEGIN;
+        primary = BeamMode::BEGIN;
     } else if (muse::value(beamTypes, 1) == u"continue") {
-        return BeamMode::MID;
+        primary = BeamMode::MID;
     } else if (muse::value(beamTypes, 1) == u"end") {
-        return BeamMode::END;
+        primary = BeamMode::END;
     } else {
         // backward-hook, forward-hook, and other unknown combinations
-        return BeamMode::AUTO;
+        primary = BeamMode::AUTO;
     }
+
+    if (tertiaryBeamType == u"backward hook") {
+        return { primary, BeamMode::BEGIN16 };
+    }
+    if (tertiaryBeamType == u"forward hook") {
+        return { primary, BeamMode::BEGIN32 };
+    }
+    if (secondaryBeamType == u"backward hook") {
+        return { primary, BeamMode::END };
+    }
+    if (secondaryBeamType == u"forward hook") {
+        return { primary, BeamMode::BEGIN16 };
+    }
+    return { primary, primary };
 }
 
 //---------------------------------------------------------
@@ -7141,6 +7155,7 @@ Note* MusicXmlParserPass2::note(const String& partId,
     bool printLyric = (printObject && m_e.asciiAttribute("print-lyric") != "no") || m_e.asciiAttribute("print-lyric") == "yes";
     bool isSingleDrumset = false;
     BeamMode bm;
+    BeamMode primaryBm;
     std::map<int, String> beamTypes;
     String beamFan;
     String instrumentId;
@@ -7264,7 +7279,9 @@ Note* MusicXmlParserPass2::note(const String& partId,
     }
     Beam*& currBeam = currBeams[currentVoice];
 
-    bm = computeBeamMode(beamTypes);
+    const BeamModeInfo beamModeInfo = computeBeamMode(beamTypes);
+    bm = beamModeInfo.marker;
+    primaryBm = beamModeInfo.primary;
 
     // check for timing error(s) and set dura
     // keep in this order as checkTiming() might change dura
@@ -7439,7 +7456,7 @@ Note* MusicXmlParserPass2::note(const String& partId,
             // regular note
             // handle beam
             if (!chord) {
-                handleBeamAndStemDir(c, bm, stemDir, currBeam, m_pass1.hasBeamingInfo(), beamColor, beamFan);
+                handleBeamAndStemDir(c, primaryBm, stemDir, currBeam, m_pass1.hasBeamingInfo(), beamColor, beamFan);
             }
 
             // append any grace chord after chord to the previous chord
