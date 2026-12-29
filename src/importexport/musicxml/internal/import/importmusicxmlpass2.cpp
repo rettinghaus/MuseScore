@@ -118,6 +118,7 @@ static std::shared_ptr<mu::iex::musicxml::IMusicXmlConfiguration> configuration(
 {
     return muse::modularity::globalIoc()->resolve<mu::iex::musicxml::IMusicXmlConfiguration>("iex_musicxml");
 }
+static void removeBeam(Beam*& beam);
 
 static std::shared_ptr<mu::engraving::IEngravingFontsProvider> engravingFonts()
 {
@@ -196,6 +197,7 @@ static Fraction lastChordTicks(const Segment* s, const Fraction& tick, const tra
                     return cr->actualTicks();
                 }
             }
+
         }
         s = s->nextCR(muse::nidx, true);
     }
@@ -1910,7 +1912,7 @@ static void resetTuplets(Tuplets& tuplets)
 
 void MusicXmlParserPass2::initPartState(const String& partId)
 {
-    UNUSED(partId);
+    m_beams[partId].clear();
     m_timeSigDura = Fraction(0, 0);               // invalid
     m_ties.clear();
     m_unstartedTieNotes.clear();
@@ -2409,6 +2411,13 @@ void MusicXmlParserPass2::part()
         }
     }
 
+    for (auto& [_, beam] : m_beams[id]) {
+        if (beam) {
+            removeBeam(beam);
+        }
+    }
+    m_beams[id].clear();
+
     // stop all remaining extends for this part and add remaining ottava if present
     Measure* lm = part->score()->lastMeasure();
     if (lm) {
@@ -2897,7 +2906,7 @@ void MusicXmlParserPass2::measure(const String& partId, const Fraction time, con
     Fraction mDura;   // current total measure duration
     GraceChordList gcl;   // grace chords collected sofar
     size_t gac = 0;         // grace after count in the grace chord list
-    Beams beams; // Current beam for each voice in the current part
+    Beams& beams = m_beams[partId]; // Current beam for each voice in the current part
     String cv = u"1";         // current voice for chords, default is 1
     FiguredBassList fbl;                 // List of figured bass elements under a single note
     MusicXmlTupletStates tupletStates;         // Tuplet state for each voice in the current part
@@ -3060,13 +3069,6 @@ void MusicXmlParserPass2::measure(const String& partId, const Fraction time, con
     // fill possible gaps in voice 1
     Part* part = m_pass1.getPart(partId);   // should not fail, we only get here if the part exists
     fillGapsInFirstVoices(measure, part);
-
-    // Prevent any beams from extending into the next measure
-    for (auto& [_, beam] : beams) {
-        if (beam) {
-            removeBeam(beam);
-        }
-    }
 
     // Sort and add inferred fingerings
     std::sort(inferredFingerings.begin(), inferredFingerings.end(),
