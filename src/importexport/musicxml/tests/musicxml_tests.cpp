@@ -446,6 +446,9 @@ TEST_F(MusicXml_Tests, beams4) {
 TEST_F(MusicXml_Tests, beams5) {
     musicXmlIoTest("testBeams5");
 }
+TEST_F(MusicXml_Tests, beams6) {
+    musicXmlIoTest("testBeams6");
+}
 TEST_F(MusicXml_Tests, breaksImplExpl) {
     musicXmlMscxExportTestRefBreaks("testBreaksImplExpl");
 }
