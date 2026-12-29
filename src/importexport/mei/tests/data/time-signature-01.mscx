@@ -253,6 +253,7 @@
             </Chord>
           <Chord>
             <eid>v_v</eid>
+            <BeamMode>no</BeamMode>
             <durationType>eighth</durationType>
             <StemDirection>up</StemDirection>
             <Note>
