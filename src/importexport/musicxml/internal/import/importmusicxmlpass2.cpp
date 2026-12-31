@@ -2607,8 +2607,6 @@ static void handleBeamAndStemDir(ChordRest* cr, const BeamMode bm, const Directi
     if (!cr) {
         return;
     }
-    LOGD("handleBeamAndStemDir() tick %lld bm %d beam %p track %zu",
-         cr->tick().ticks(), static_cast<int>(bm), beam, cr->track());
     // create a new beam
     if (bm == BeamMode::BEGIN) {
         // if currently in a beam, delete it
@@ -2665,7 +2663,6 @@ static void handleBeamAndStemDir(ChordRest* cr, const BeamMode bm, const Directi
     }
     // terminate the current beam and add to the score
     if (beam && bm == BeamMode::END) {
-        LOGD("handleBeamAndStemDir() terminate tick %lld beam %p", cr->tick().ticks(), beam);
         beam = nullptr;
     }
 }
@@ -7417,10 +7414,30 @@ Note* MusicXmlParserPass2::note(const String& partId,
     if (rest) {
         const track_idx_t track = msTrack + msVoice;
         if (cr) {
+            if (bm == BeamMode::BEGIN) {
+                if (currBeam) {
+                    removeBeam(currBeam);
+                }
+                currBeam = Factory::createBeam(cr->score());
+                currBeam->setTrack(track);
+                colorItem(currBeam, beamColor);
+                if (!beamFan.empty() && beamFan != u"none") {
+                    currBeam->setAsFeathered(beamFan == u"rit");
+                }
+            }
             if (currBeam) {
                 if (currBeam->track() == track) {
-                    cr->setBeamMode(BeamMode::MID);
+                    if (bm == BeamMode::BEGIN) {
+                        cr->setBeamMode(BeamMode::BEGIN);
+                    } else if (bm == BeamMode::END) {
+                        cr->setBeamMode(BeamMode::END);
+                    } else {
+                        cr->setBeamMode(BeamMode::MID);
+                    }
                     currBeam->add(cr);
+                    if (bm == BeamMode::END) {
+                        currBeam = nullptr;
+                    }
                 } else {
                     removeBeam(currBeam);
                 }

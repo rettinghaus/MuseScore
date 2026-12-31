@@ -3854,8 +3854,6 @@ static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
         LOGD("writeBeam: cannot find ChordRest");
         return;
     }
-    LOGD("writeBeam tick %lld beam %p size %zu idx %zu beams %d",
-         cr->tick().ticks(), b, elements.size(), idx, cr->beams());
     int blp = -1;   // beam level previous chord or rest
     int blc = -1;   // beam level current chord or rest
     int bln = -1;   // beam level next chord or rest
@@ -3920,8 +3918,6 @@ static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
             }
             xml.tagRaw(tag, text);
         }
-        LOGD("writeBeam tick %lld level %d blp %d blc %d bln %d text %s",
-             cr->tick().ticks(), i, blp, blc, bln, text.toStdString().c_str());
     }
 }
 
@@ -4528,7 +4524,6 @@ void ExportMusicXml::chord(Chord* chord, staff_idx_t staff, const std::vector<Ly
             m_xml.tag("staff", static_cast<int>(staff + note->chord()->staffMove()));
         }
 
-        LOGD("export chord beam tick %lld beam %p", chord->tick().ticks(), chord->beam());
         if (note == nl.front() && chord->beam()) {
             writeBeam(m_xml, chord, chord->beam());
         }
@@ -4734,7 +4729,6 @@ void ExportMusicXml::rest(Rest* rest, staff_idx_t staff, const std::vector<Lyric
         m_xml.tag("staff", static_cast<int>(staff));
     }
 
-    LOGD("export rest beam tick %lld beam %p", rest->tick().ticks(), rest->beam());
     if (rest->beam()) {
         writeBeam(m_xml, rest, rest->beam());
     }
