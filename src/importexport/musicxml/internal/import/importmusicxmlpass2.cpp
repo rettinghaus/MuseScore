@@ -2607,6 +2607,8 @@ static void handleBeamAndStemDir(ChordRest* cr, const BeamMode bm, const Directi
     if (!cr) {
         return;
     }
+    LOGD("handleBeamAndStemDir() tick %lld bm %d beam %p track %zu",
+         cr->tick().ticks(), static_cast<int>(bm), beam, cr->track());
     // create a new beam
     if (bm == BeamMode::BEGIN) {
         // if currently in a beam, delete it
@@ -2663,6 +2665,7 @@ static void handleBeamAndStemDir(ChordRest* cr, const BeamMode bm, const Directi
     }
     // terminate the current beam and add to the score
     if (beam && bm == BeamMode::END) {
+        LOGD("handleBeamAndStemDir() terminate tick %lld beam %p", cr->tick().ticks(), beam);
         beam = nullptr;
     }
 }
