@@ -3879,7 +3879,7 @@ static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
     for (int i = 1; i <= blc; ++i) {
         String text;
         if ((bmc == BeamMode::END && i == 2 && blp < i && bln >= i)
-            || (bmc == BeamMode::BEGIN16 && i == 3 && blp < i && bln < i)
+            || (bmc == BeamMode::END && i == 3 && blp < i && bln < i)
             || (bmc == BeamMode::BEGIN16 && i == 2 && blp >= i && bln < i)
             || (bmc == BeamMode::BEGIN32 && i == 3 && blp >= i && bln < i)
             || (blp < i && bln >= i)
@@ -3887,7 +3887,7 @@ static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
             || (bmc == BeamMode::BEGIN32 && i > 2)
             || isAutoBeamBreak(cr, prevCr, i)) {
             if ((bmc == BeamMode::END && i == 2 && blp < i && bln >= i)
-                || (bmc == BeamMode::BEGIN16 && i == 3 && blp < i && bln < i)) {
+                || (bmc == BeamMode::END && i == 3 && blp < i && bln < i)) {
                 text = u"backward hook";
             } else if ((bmc == BeamMode::BEGIN16 && i == 2 && blp >= i && bln < i)
                        || (bmc == BeamMode::BEGIN32 && i == 3 && blp >= i && bln < i)) {

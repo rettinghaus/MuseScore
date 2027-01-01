@@ -6640,7 +6640,7 @@ static TDuration determineDuration(const bool isRest, const bool measureRest, co
 static Chord* findOrCreateChord(Score*, Measure* m,
                                 const Fraction& tick, const int track, const int move,
                                 const TDuration duration, const Fraction dura,
-                                BeamMode bm, bool small)
+                                BeamMode bm, bool small, bool preserveBeamMode)
 {
     //LOGD("findOrCreateChord tick %d track %d dur ticks %d ticks %s bm %hhd",
     //       tick, track, duration.ticks(), muPrintable(dura.print()), bm);
@@ -6649,7 +6649,7 @@ static Chord* findOrCreateChord(Score*, Measure* m,
         Segment* s = m->getSegment(SegmentType::ChordRest, tick);
         c = Factory::createChord(s);
         // better not to force beam end, as the beam palette does not support it
-        if (bm == BeamMode::END) {
+        if (bm == BeamMode::END && !preserveBeamMode) {
             c->setBeamMode(BeamMode::AUTO);
         } else {
             c->setBeamMode(bm);
@@ -6784,6 +6784,7 @@ static void setNoteHead(Note* note, const String& noteheadFilled)
 struct BeamModeInfo {
     BeamMode primary;
     BeamMode marker;
+    bool hasHook;
 };
 
 static BeamModeInfo computeBeamMode(const std::map<int, String>& beamTypes)
@@ -6813,18 +6814,18 @@ static BeamModeInfo computeBeamMode(const std::map<int, String>& beamTypes)
     }
 
     if (tertiaryBeamType == u"backward hook") {
-        return { primary, BeamMode::BEGIN16 };
+        return { primary, BeamMode::END, true };
     }
     if (tertiaryBeamType == u"forward hook") {
-        return { primary, BeamMode::BEGIN32 };
+        return { primary, BeamMode::BEGIN32, true };
     }
     if (secondaryBeamType == u"backward hook") {
-        return { primary, BeamMode::END };
+        return { primary, BeamMode::END, true };
     }
     if (secondaryBeamType == u"forward hook") {
-        return { primary, BeamMode::BEGIN16 };
+        return { primary, BeamMode::BEGIN16, true };
     }
-    return { primary, primary };
+    return { primary, primary, false };
 }
 
 //---------------------------------------------------------
@@ -7158,6 +7159,7 @@ Note* MusicXmlParserPass2::note(const String& partId,
     bool isSingleDrumset = false;
     BeamMode bm;
     BeamMode primaryBm;
+    bool hasHook;
     std::map<int, String> beamTypes;
     String beamFan;
     String instrumentId;
@@ -7284,6 +7286,7 @@ Note* MusicXmlParserPass2::note(const String& partId,
     const BeamModeInfo beamModeInfo = computeBeamMode(beamTypes);
     bm = beamModeInfo.marker;
     primaryBm = beamModeInfo.primary;
+    hasHook = beamModeInfo.hasHook;
 
     // check for timing error(s) and set dura
     // keep in this order as checkTiming() might change dura
@@ -7373,7 +7376,7 @@ Note* MusicXmlParserPass2::note(const String& partId,
             c = findOrCreateChord(m_score, measure,
                                   noteStartTime,
                                   msTrack + msVoice, msMove,
-                                  duration, dura, bm, isSmall || cue);
+                                  duration, dura, bm, isSmall || cue, hasHook);
         } else {
             // grace note
             // TODO: check if explicit stem direction should also be set for grace notes
