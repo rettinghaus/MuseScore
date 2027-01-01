@@ -97,6 +97,7 @@
 #include "importmusicxmlnotepitch.h"
 #include "importmusicxmlpass1.h"
 #include "importmusicxmlpass2.h"
+#include "../export/exportmusicxml.h"
 #include "../shared/musicxmlfonthandler.h"
 #include "../shared/musicxmlsupport.h"
 #include "../shared/musicxmltypes.h"
@@ -6640,7 +6641,7 @@ static TDuration determineDuration(const bool isRest, const bool measureRest, co
 static Chord* findOrCreateChord(Score*, Measure* m,
                                 const Fraction& tick, const int track, const int move,
                                 const TDuration duration, const Fraction dura,
-                                BeamMode bm, bool small, bool preserveBeamMode)
+                                BeamMode bm, BeamMode primaryBm, bool small, bool hasHook)
 {
     //LOGD("findOrCreateChord tick %d track %d dur ticks %d ticks %s bm %hhd",
     //       tick, track, duration.ticks(), muPrintable(dura.print()), bm);
@@ -6649,11 +6650,12 @@ static Chord* findOrCreateChord(Score*, Measure* m,
         Segment* s = m->getSegment(SegmentType::ChordRest, tick);
         c = Factory::createChord(s);
         // better not to force beam end, as the beam palette does not support it
-        if (bm == BeamMode::END && !preserveBeamMode) {
+        if (primaryBm == BeamMode::END) {
             c->setBeamMode(BeamMode::AUTO);
         } else {
-            c->setBeamMode(bm);
+            c->setBeamMode(primaryBm);
         }
+        setMusicXmlBeamHookMarker(c, hasHook ? bm : BeamMode::AUTO);
         c->setTrack(track);
         // Chord is initialized with the smallness of its first note.
         // If a non-small note is added later, this is handled in handleSmallness.
@@ -7376,7 +7378,7 @@ Note* MusicXmlParserPass2::note(const String& partId,
             c = findOrCreateChord(m_score, measure,
                                   noteStartTime,
                                   msTrack + msVoice, msMove,
-                                  duration, dura, bm, isSmall || cue, hasHook);
+                                  duration, dura, bm, primaryBm, isSmall || cue, hasHook);
         } else {
             // grace note
             // TODO: check if explicit stem direction should also be set for grace notes

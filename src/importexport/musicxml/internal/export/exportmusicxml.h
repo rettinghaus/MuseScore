@@ -29,6 +29,8 @@ struct path_t;
 
 namespace mu::engraving {
 class Score;
+class ChordRest;
+enum class BeamMode : signed char;
 }
 
 namespace mu::iex::musicxml {
@@ -36,4 +38,6 @@ bool saveMxl(engraving::Score* score, muse::io::IODevice*);
 bool saveMxl(engraving::Score* score, const muse::io::path_t& path);
 bool saveXml(engraving::Score* score, muse::io::IODevice*);
 bool saveXml(engraving::Score* score, const muse::io::path_t& path);
+void setMusicXmlBeamHookMarker(const engraving::ChordRest* chordRest, engraving::BeamMode mode);
+engraving::BeamMode musicXmlBeamHookMarker(const engraving::ChordRest* chordRest);
 }

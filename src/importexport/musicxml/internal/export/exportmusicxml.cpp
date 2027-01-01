@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <math.h>
+#include <map>
 #include <set>
 
 #include "containers.h"
@@ -147,6 +148,19 @@ using namespace mu::iex::musicxml;
 using namespace mu::engraving;
 
 namespace mu::iex::musicxml {
+static std::map<const ChordRest*, BeamMode> musicXmlBeamHookMarkers;
+
+void setMusicXmlBeamHookMarker(const ChordRest* chordRest, BeamMode mode)
+{
+    musicXmlBeamHookMarkers[chordRest] = mode;
+}
+
+BeamMode musicXmlBeamHookMarker(const ChordRest* chordRest)
+{
+    const auto it = musicXmlBeamHookMarkers.find(chordRest);
+    return it != musicXmlBeamHookMarkers.end() ? it->second : BeamMode::AUTO;
+}
+
 //---------------------------------------------------------
 //   local defines for debug output
 //---------------------------------------------------------
@@ -3859,6 +3873,7 @@ static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
     int bln = -1;   // beam level next chord or rest
     BeamMode bmc = BeamMode::AUTO; // beam mode current chord or rest
     BeamMode bmn = BeamMode::AUTO; // beam mode next chord or rest
+    BeamMode bmhc = BeamMode::AUTO; // hook marker current chord or rest
     const ChordRest* prevCr = idx > 0 ? elements[idx - 1] : nullptr;
     const ChordRest* nextCr = idx + 1 < elements.size() ? elements[idx + 1] : nullptr;
     // find beam level previous chord or rest
@@ -3869,6 +3884,7 @@ static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
     // find beam level current chord or rest
     blc = cr->beams();
     bmc = cr->beamMode();
+    bmhc = musicXmlBeamHookMarker(cr);
     // find beam level next chord or rest
     for (size_t i = idx + 1; bln == -1 && i < elements.size(); ++i) {
         const ChordRest* crst = elements[i];
@@ -3878,19 +3894,19 @@ static void writeBeam(XmlWriter& xml, ChordRest* const cr, Beam* const b)
     // find beam type and write
     for (int i = 1; i <= blc; ++i) {
         String text;
-        if ((bmc == BeamMode::END && i == 2 && blp < i && bln >= i)
-            || (bmc == BeamMode::END && i == 3 && blp < i && bln < i)
-            || (bmc == BeamMode::BEGIN16 && i == 2 && blp >= i && bln < i)
-            || (bmc == BeamMode::BEGIN32 && i == 3 && blp >= i && bln < i)
+        if ((bmhc == BeamMode::END && i == 2 && blp < i && bln >= i)
+            || (bmhc == BeamMode::END && i == 3 && blp < i && bln < i)
+            || (bmhc == BeamMode::BEGIN16 && i == 2 && blp >= i && bln < i)
+            || (bmhc == BeamMode::BEGIN32 && i == 3 && blp >= i && bln < i)
             || (blp < i && bln >= i)
             || (bmc == BeamMode::BEGIN16 && i > 1)
             || (bmc == BeamMode::BEGIN32 && i > 2)
             || isAutoBeamBreak(cr, prevCr, i)) {
-            if ((bmc == BeamMode::END && i == 2 && blp < i && bln >= i)
-                || (bmc == BeamMode::END && i == 3 && blp < i && bln < i)) {
+            if ((bmhc == BeamMode::END && i == 2 && blp < i && bln >= i)
+                || (bmhc == BeamMode::END && i == 3 && blp < i && bln < i)) {
                 text = u"backward hook";
-            } else if ((bmc == BeamMode::BEGIN16 && i == 2 && blp >= i && bln < i)
-                       || (bmc == BeamMode::BEGIN32 && i == 3 && blp >= i && bln < i)) {
+            } else if ((bmhc == BeamMode::BEGIN16 && i == 2 && blp >= i && bln < i)
+                       || (bmhc == BeamMode::BEGIN32 && i == 3 && blp >= i && bln < i)) {
                 text = u"forward hook";
             } else {
                 text = u"begin";
