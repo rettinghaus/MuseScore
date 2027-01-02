@@ -149,13 +149,13 @@
     <metaTag name="composer">[COMPOSER]
 Arranged by [Arranger]</metaTag>
     <metaTag name="copyright">Copyright © 2023 by [Copyright Holder]</metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
     <metaTag name="movementTitle">[Title]</metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
-    <metaTag name="workTitle"></metaTag>
+    <metaTag name="source" />
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
+    <metaTag name="workTitle" />
     <Part id="1">
       <eid>C_C</eid>
       <Staff>
@@ -241,7 +241,7 @@ Arranged by [Arranger]</metaTag>
         <Text>
           <style>title</style>
           <eid>G_G</eid>
-          <text><b>[Title]</b></text>
+          <text><b>[Title]</b />
           </Text>
         <Text>
           <style>subtitle</style>
@@ -251,7 +251,7 @@ Arranged by [Arranger]</metaTag>
         <Text>
           <style>composer</style>
           <eid>I_I</eid>
-          <text><font size="11"/><b>[COMPOSER]</b><i>Arranged by [Arranger]</i></text>
+          <text><font size="11"/><b>[COMPOSER]</b><i>Arranged by [Arranger]</i />
           </Text>
         </VBox>
       <HBox>

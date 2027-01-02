@@ -10,20 +10,20 @@
     <showUnprintable>1</showUnprintable>
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
-    <metaTag name="arranger"></metaTag>
-    <metaTag name="composer"></metaTag>
-    <metaTag name="copyright"></metaTag>
+    <metaTag name="arranger" />
+    <metaTag name="composer" />
+    <metaTag name="copyright" />
     <metaTag name="description">
 	  	Due to limitations of lower division values, tuplets
 		are sometimes rounded to incorrect ticks. Additionally,
 		backups surrounding those tuplets can be further incorrect.
 		These improper placements cause layout issues.
         </metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
-    <metaTag name="movementTitle"></metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="translator"></metaTag>
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
+    <metaTag name="movementTitle" />
+    <metaTag name="source" />
+    <metaTag name="translator" />
     <metaTag name="workNumber">MuseScore testfile</metaTag>
     <metaTag name="workTitle">Backup Rounding Error</metaTag>
     <Part id="1">

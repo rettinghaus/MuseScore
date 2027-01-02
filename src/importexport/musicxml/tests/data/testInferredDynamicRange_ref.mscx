@@ -41,15 +41,15 @@
     <showUnprintable>1</showUnprintable>
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
-    <metaTag name="arranger"></metaTag>
+    <metaTag name="arranger" />
     <metaTag name="composer">Composer / arranger</metaTag>
-    <metaTag name="copyright"></metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
-    <metaTag name="movementTitle"></metaTag>
-    <metaTag name="source"></metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
+    <metaTag name="copyright" />
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
+    <metaTag name="movementTitle" />
+    <metaTag name="source" />
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
     <metaTag name="workTitle">Untitled score</metaTag>
     <Part id="1">
       <eid>C_C</eid>
@@ -170,7 +170,7 @@
             <velocity>88</velocity>
             <direction>down</direction>
             <eid>O_O</eid>
-            <text><sym>dynamicMezzo</sym><sym>dynamicForte</sym><sym>dynamicCombinedSeparatorHyphen</sym><sym>dynamicForte</sym></text>
+            <text><sym>dynamicMezzo</sym><sym>dynamicForte</sym><sym>dynamicCombinedSeparatorHyphen</sym><sym>dynamicForte</sym />
             </Dynamic>
           <Chord>
             <eid>P_P</eid>
@@ -191,7 +191,7 @@
             <velocity>88</velocity>
             <direction>down</direction>
             <eid>S_S</eid>
-            <text><sym>dynamicMezzo</sym><sym>dynamicForte</sym><sym>dynamicCombinedSeparatorHyphen</sym><sym>dynamicForte</sym></text>
+            <text><sym>dynamicMezzo</sym><sym>dynamicForte</sym><sym>dynamicCombinedSeparatorHyphen</sym><sym>dynamicForte</sym />
             </Dynamic>
           <Chord>
             <eid>T_T</eid>

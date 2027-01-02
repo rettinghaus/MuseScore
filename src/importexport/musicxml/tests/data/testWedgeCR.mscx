@@ -10,19 +10,19 @@
     <showFrames>1</showFrames>
     <showMargins>0</showMargins>
     <open>1</open>
-    <metaTag name="arranger"></metaTag>
-    <metaTag name="audioComUrl"></metaTag>
+    <metaTag name="arranger" />
+    <metaTag name="audioComUrl" />
     <metaTag name="composer">shoogle</metaTag>
-    <metaTag name="copyright"></metaTag>
+    <metaTag name="copyright" />
     <metaTag name="creationDate">2025-12-03</metaTag>
-    <metaTag name="lyricist"></metaTag>
-    <metaTag name="movementNumber"></metaTag>
-    <metaTag name="movementTitle"></metaTag>
+    <metaTag name="lyricist" />
+    <metaTag name="movementNumber" />
+    <metaTag name="movementTitle" />
     <metaTag name="platform">Apple Macintosh</metaTag>
-    <metaTag name="source"></metaTag>
+    <metaTag name="source" />
     <metaTag name="subtitle">Test hairpins that are anchored to a chord or rest in...</metaTag>
-    <metaTag name="translator"></metaTag>
-    <metaTag name="workNumber"></metaTag>
+    <metaTag name="translator" />
+    <metaTag name="workNumber" />
     <metaTag name="workTitle">Wedge ChordRest</metaTag>
     <Order id="orchestra">
       <name>Orchestra</name>
