@@ -40,4 +40,5 @@ bool saveXml(engraving::Score* score, muse::io::IODevice*);
 bool saveXml(engraving::Score* score, const muse::io::path_t& path);
 void setMusicXmlBeamHookMarker(const engraving::ChordRest* chordRest, engraving::BeamMode mode);
 engraving::BeamMode musicXmlBeamHookMarker(const engraving::ChordRest* chordRest);
+void clearMusicXmlBeamHookMarkers();
 }

@@ -2116,6 +2116,7 @@ void MusicXmlParserPass2::skipLogCurrElem()
 Err MusicXmlParserPass2::parse(const ByteArray& data)
 {
     //LOGD("MusicXmlParserPass2::parse()");
+    clearMusicXmlBeamHookMarkers();
     m_e.setData(data);
     Err res = parse();
     //LOGD("MusicXmlParserPass2::parse() res %d", int(res));

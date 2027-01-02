@@ -161,6 +161,11 @@ BeamMode musicXmlBeamHookMarker(const ChordRest* chordRest)
     return it != musicXmlBeamHookMarkers.end() ? it->second : BeamMode::AUTO;
 }
 
+void clearMusicXmlBeamHookMarkers()
+{
+    musicXmlBeamHookMarkers.clear();
+}
+
 //---------------------------------------------------------
 //   local defines for debug output
 //---------------------------------------------------------
