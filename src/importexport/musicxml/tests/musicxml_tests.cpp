@@ -1129,6 +1129,9 @@ TEST_F(MusicXml_Tests, octaveShift) {
 TEST_F(MusicXml_Tests, ornaments) {
     musicXmlIoTest("testOrnaments");
 }
+TEST_F(MusicXml_Tests, ornamentAccids) {
+    musicXmlIoTest("testOrnamentAccids");
+}
 TEST_F(MusicXml_Tests, otherNotationNoSmufl) {
     musicXmlImportTestRef("testOtherNotationNoSmufl");
 }

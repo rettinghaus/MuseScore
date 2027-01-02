@@ -65,6 +65,7 @@
 #include "engraving/dom/measure.h"
 #include "engraving/dom/mscore.h"
 #include "engraving/dom/note.h"
+#include "engraving/dom/ornament.h"
 #include "engraving/dom/ottava.h"
 #include "engraving/dom/part.h"
 #include "engraving/dom/pedal.h"
@@ -117,6 +118,53 @@ namespace mu::iex::musicxml {
 static std::shared_ptr<mu::iex::musicxml::IMusicXmlConfiguration> configuration()
 {
     return muse::modularity::globalIoc()->resolve<mu::iex::musicxml::IMusicXmlConfiguration>("iex_musicxml");
+}
+
+static void setOrnamentIntervalFromAccidental(Ornament* ornam, Note* mainNote, AccidentalType accType, bool above)
+{
+    if (!mainNote) {
+        return;
+    }
+
+    // Desired alter value
+    AccidentalVal desiredAlter = Accidental::subtype2value(accType);
+
+    // Try different interval types
+    // MAJOR, MINOR, PERFECT, AUGMENTED, DIMINISHED
+    static const std::vector<IntervalType> types = {
+        IntervalType::MAJOR, IntervalType::MINOR,
+        IntervalType::AUGMENTED, IntervalType::DIMINISHED,
+        IntervalType::PERFECT
+    };
+
+    for (IntervalType it : types) {
+        OrnamentInterval oi;
+        oi.type = it;
+        oi.step = IntervalStep::SECOND;
+
+        Interval interval = Interval::fromOrnamentInterval(oi);
+        if (!above) {
+            interval.flip();
+        }
+
+        int tpc = mainNote->tpc();
+        int transposedTpc = Transpose::transposeTpc(tpc, interval, true);
+        if (tpcIsValid(transposedTpc)) {
+            if (tpc2alter(transposedTpc) == desiredAlter) {
+                if (above) {
+                    ornam->setIntervalAbove(oi);
+                } else {
+                    ornam->setIntervalBelow(oi);
+                }
+                ornam->setShowAccidental(OrnamentShowAccidental::ALWAYS);
+                return;
+            }
+        }
+    }
+
+    // Fallback: if no match found with SECOND step, try UNISON for unusual accidentals?
+    // Or just force the accidental visibility anyway.
+    ornam->setShowAccidental(OrnamentShowAccidental::ALWAYS);
 }
 
 static std::shared_ptr<mu::engraving::IEngravingFontsProvider> engravingFonts()
@@ -1473,6 +1521,25 @@ static void addMordentToChord(const Notation& notation, ChordRest* cr)
         mordent->setVisible(notation.visible());
         colorItem(mordent, Color::fromString(notation.attribute(u"color")));
         cr->add(mordent);
+
+        const String accidAbove = notation.attribute(u"above");
+        if (!accidAbove.empty()) {
+            const AccidentalType type = musicXmlString2accidentalType(accidAbove, notation.attribute(u"above-smufl"));
+            if (type != AccidentalType::NONE) {
+                Chord* chord = cr->isChord() ? toChord(cr) : nullptr;
+                Note* mainNote = chord ? chord->upNote() : nullptr;
+                setOrnamentIntervalFromAccidental(mordent, mainNote, type, true);
+            }
+        }
+        const String accidBelow = notation.attribute(u"below");
+        if (!accidBelow.empty()) {
+            const AccidentalType type = musicXmlString2accidentalType(accidBelow, notation.attribute(u"below-smufl"));
+            if (type != AccidentalType::NONE) {
+                Chord* chord = cr->isChord() ? toChord(cr) : nullptr;
+                Note* mainNote = chord ? chord->upNote() : nullptr;
+                setOrnamentIntervalFromAccidental(mordent, mainNote, type, false);
+            }
+        }
     } else {
         LOGD("unknown ornament: name '%s' long '%s' approach '%s' departure '%s'",
              muPrintable(name), muPrintable(attrLong), muPrintable(attrAppr), muPrintable(attrDep));        // TODO
@@ -1490,6 +1557,9 @@ static void addMordentToChord(const Notation& notation, ChordRest* cr)
 static void addTurnToChord(const Notation& notation, ChordRest* cr)
 {
     SymId turnSym = notation.symId();
+    const String accidAbove = notation.attribute(u"above");
+    const String accidBelow = notation.attribute(u"below");
+    const Color color = Color::fromString(notation.attribute(u"color"));
     const String place = notation.attribute(u"placement");
     if (notation.attribute(u"slash") == "yes") {
         // TODO: currently this is the only available SMuFL turn with a slash
@@ -1507,6 +1577,23 @@ static void addTurnToChord(const Notation& notation, ChordRest* cr)
     turn->setVisible(notation.visible());
     colorItem(turn, Color::fromString(notation.attribute(u"color")));
     cr->add(turn);
+
+    if (!accidAbove.empty()) {
+        const AccidentalType type = musicXmlString2accidentalType(accidAbove, notation.attribute(u"above-smufl"));
+        if (type != AccidentalType::NONE) {
+            Chord* chord = cr->isChord() ? toChord(cr) : nullptr;
+            Note* mainNote = chord ? chord->upNote() : nullptr;
+            setOrnamentIntervalFromAccidental(turn, mainNote, type, true);
+        }
+    }
+    if (!accidBelow.empty()) {
+        const AccidentalType type = musicXmlString2accidentalType(accidBelow, notation.attribute(u"below-smufl"));
+        if (type != AccidentalType::NONE) {
+            Chord* chord = cr->isChord() ? toChord(cr) : nullptr;
+            Note* mainNote = chord ? chord->upNote() : nullptr;
+            setOrnamentIntervalFromAccidental(turn, mainNote, type, false);
+        }
+    }
 }
 
 //---------------------------------------------------------
@@ -1530,6 +1617,25 @@ static void addOtherOrnamentToChord(const Notation& notation, ChordRest* cr)
         ornam->setVisible(notation.visible());
         colorItem(ornam, Color::fromString(notation.attribute(u"color")));
         cr->add(ornam);
+
+        const String accidAbove = notation.attribute(u"above");
+        if (!accidAbove.empty()) {
+            const AccidentalType type = musicXmlString2accidentalType(accidAbove, notation.attribute(u"above-smufl"));
+            if (type != AccidentalType::NONE) {
+                Chord* chord = cr->isChord() ? toChord(cr) : nullptr;
+                Note* mainNote = chord ? chord->upNote() : nullptr;
+                setOrnamentIntervalFromAccidental(ornam, mainNote, type, true);
+            }
+        }
+        const String accidBelow = notation.attribute(u"below");
+        if (!accidBelow.empty()) {
+            const AccidentalType type = musicXmlString2accidentalType(accidBelow, notation.attribute(u"below-smufl"));
+            if (type != AccidentalType::NONE) {
+                Chord* chord = cr->isChord() ? toChord(cr) : nullptr;
+                Note* mainNote = chord ? chord->upNote() : nullptr;
+                setOrnamentIntervalFromAccidental(ornam, mainNote, type, false);
+            }
+        }
     } else {
         LOGD("unknown ornament: name '%s': '%s'.", muPrintable(name), muPrintable(symname));
     }
@@ -8713,6 +8819,8 @@ void MusicXmlParserNotations::articulations()
 void MusicXmlParserNotations::ornaments()
 {
     bool trillMark = false;
+    String trillAccidAbove, trillAccidBelow, trillAccidAboveSmufl, trillAccidBelowSmufl;
+
     // <trill-mark placement="above"/>
     while (m_e.readNextStartElement()) {
         SymId id { SymId::noSym };
@@ -8724,6 +8832,9 @@ void MusicXmlParserNotations::ornaments()
             m_e.skipCurrentElement();  // skip but don't log
         } else if (m_e.name() == "trill-mark") {
             trillMark = true;
+            Notation notation = Notation::notationWithAttributes(u"trill-mark", m_e.attributes(), u"ornaments", SymId::ornamentTrill);
+            notation.setVisible(m_visible);
+            m_notations.push_back(notation);
             m_e.skipCurrentElement();  // skip but don't log
         } else if (m_e.name() == "wavy-line") {
             bool wavyLineTypeWasStart = (m_wavyLineType == "start");
@@ -8742,6 +8853,13 @@ void MusicXmlParserNotations::ornaments()
             if (wavyLineTypeWasStart && m_wavyLineType == u"stop") {
                 m_wavyLineType = u"startstop";
             }
+            // If it is a start, it might be associated with a preceding trill-mark's accidentals
+            if (m_wavyLineType == u"start" || m_wavyLineType == u"startstop") {
+                m_wavyLineAccidAbove = trillAccidAbove;
+                m_wavyLineAccidBelow = trillAccidBelow;
+                m_wavyLineAccidAboveSmufl = trillAccidAboveSmufl;
+                m_wavyLineAccidBelowSmufl = trillAccidBelowSmufl;
+            }
             m_e.skipCurrentElement();  // skip but don't log
         } else if (m_e.name() == "tremolo") {
             m_hasTremolo = true;
@@ -8758,17 +8876,59 @@ void MusicXmlParserNotations::ornaments()
             notation.setVisible(m_visible);
             m_notations.push_back(notation);
             m_e.skipCurrentElement();  // skip but don't log
+        } else if (m_e.name() == "accidental-mark") {
+            if (!m_notations.empty()) {
+                Notation& lastNotation = m_notations.back();
+                String placement = m_e.attribute("placement");
+                String smufl = m_e.attribute("smufl");
+                if (lastNotation.parent() == u"ornaments") {
+                    if (placement.empty()) {
+                        if (lastNotation.name() == u"turn" || lastNotation.name() == u"inverted-turn") {
+                            if (lastNotation.attribute(u"above").empty()) {
+                                placement = u"above";
+                            } else {
+                                placement = u"below";
+                            }
+                        } else {
+                            placement = (lastNotation.name() == u"mordent" ? u"below" : u"above");
+                        }
+                    }
+                    String text = m_e.readText();
+                    lastNotation.addAttribute(placement, text);
+                    if (!smufl.empty()) {
+                        lastNotation.addAttribute(placement + u"-smufl", smufl);
+                    }
+
+                    // Also store if it's a trill-mark, for possible wavy-line association
+                    if (lastNotation.name() == u"trill-mark") {
+                        if (placement == u"above") {
+                            trillAccidAbove = text;
+                            trillAccidAboveSmufl = smufl;
+                        } else {
+                            trillAccidBelow = text;
+                            trillAccidBelowSmufl = smufl;
+                        }
+                    }
+                } else {
+                    m_e.skipCurrentElement();
+                }
+            } else {
+                m_e.skipCurrentElement();  // skip but don't log
+            }
         } else {
             skipLogCurrElem();
         }
     }
 
     // note that mscore wavy line already implicitly includes a trillsym
-    // so don't add an additional one
-    if (trillMark && m_wavyLineType != "start" && m_wavyLineType != "startstop") {
-        Notation ornament = Notation::notationWithAttributes(u"trill-mark", m_e.attributes(), u"ornaments", SymId::ornamentTrill);
-        ornament.setVisible(m_visible);
-        m_notations.push_back(ornament);
+    // so remove it if it was added
+    if (trillMark && (m_wavyLineType == "start" || m_wavyLineType == "startstop")) {
+        for (auto it = m_notations.begin(); it != m_notations.end(); ++it) {
+            if (it->name() == u"trill-mark") {
+                m_notations.erase(it);
+                break;
+            }
+        }
     }
 }
 
@@ -9312,7 +9472,9 @@ static void addTie(const Notation& notation, Note* note, const track_idx_t track
 static void addWavyLine(ChordRest* cr, const Fraction& tick,
                         const int wavyLineNo, const String& wavyLineType,
                         MusicXmlSpannerMap& spanners, TrillStack& trills,
-                        MusicXmlLogger* logger, const XmlStreamReader* const xmlreader)
+                        MusicXmlLogger* logger, const XmlStreamReader* const xmlreader,
+                        const String& accidAbove = {}, const String& accidBelow = {},
+                        const String& accidAboveSmufl = {}, const String& accidBelowSmufl = {})
 {
     if (!wavyLineType.empty()) {
         const Fraction ticks = cr->ticks();
@@ -9328,6 +9490,22 @@ static void addWavyLine(ChordRest* cr, const Fraction& tick,
 
                 trill->setOrnament(Factory::createOrnament(cr));
                 trill->ornament()->setAnchor(ArticulationAnchor::AUTO);
+
+                Chord* chord = cr->isChord() ? toChord(cr) : nullptr;
+                Note* mainNote = chord ? chord->upNote() : nullptr;
+
+                if (!accidAbove.empty()) {
+                    const AccidentalType type = musicXmlString2accidentalType(accidAbove, accidAboveSmufl);
+                    if (type != AccidentalType::NONE) {
+                        setOrnamentIntervalFromAccidental(trill->ornament(), mainNote, type, true);
+                    }
+                }
+                if (!accidBelow.empty()) {
+                    const AccidentalType type = musicXmlString2accidentalType(accidBelow, accidBelowSmufl);
+                    if (type != AccidentalType::NONE) {
+                        setOrnamentIntervalFromAccidental(trill->ornament(), mainNote, type, false);
+                    }
+                }
 
                 if (wavyLineType == u"start") {
                     spanners[trill] = std::pair<int, int>(tick.ticks(), -1);
@@ -9621,7 +9799,8 @@ void MusicXmlParserNotations::addToScore(ChordRest* const cr, Note* const note, 
                                          DelayedArpMap& delayedArps)
 {
     addArpeggio(cr, m_arpeggioType, m_arpeggioNo, m_arpeggioColor, arpMap, delayedArps);
-    addWavyLine(cr, tick, m_wavyLineNo, m_wavyLineType, spanners, trills, m_logger, &m_e);
+    addWavyLine(cr, tick, m_wavyLineNo, m_wavyLineType, spanners, trills, m_logger, &m_e,
+                m_wavyLineAccidAbove, m_wavyLineAccidBelow, m_wavyLineAccidAboveSmufl, m_wavyLineAccidBelowSmufl);
 
     for (const Notation& notation : m_notations) {
         if (notation.symId() != SymId::noSym) {
